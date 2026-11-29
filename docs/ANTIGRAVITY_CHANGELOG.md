@@ -2593,3 +2593,19 @@
 - **Test Results**: All tests PASS (100%).
 - **Current Status**: COMPLETE
 - **Known Issues**: None.
+
+
+## [2026-11-29 22:45:00] - Production Parametric Laser Cut Box Generator with Live 3D Studio (Three.js), Fold Animation & SVG/DXF Exporters
+- **Task**: Build a production-grade, 100% client-side Parametric Laser Cut Box Generator for 0Machine (`/tools/box-generator`). Supports custom dimensions (inner/outer, mm/in), interlocking finger joints algorithm with kerf offset compensation, interactive Three.js 3D viewport with realistic double-sided birch wood and charred laser edges, real-time folding kinematics (0% flat layout to 100% assembled 3D box), 2D sheet nesting inspector modal, and zero-server standalone SVG and AutoCAD R12 DXF exporters.
+- **Files Changed**:
+  - `0machine-landing/app/tools/box-generator/lib/BoxGeometryEngine.js` (Created - Core geometric engine: odd-finger tab calculation, kerf compensation, 2D panel contour generation, sheet shelf-nesting, SVG hairline exporter, and AutoCAD R12 AC1009 DXF exporter)
+  - `0machine-landing/app/tools/box-generator/components/ThreeBoxViewer.js` (Created - Three.js WebGL studio: double-sided birch face and charred cut edge procedural materials, soft shadow maps, ambient/directional lighting, floor grid, kinematic fold hierarchy linked to foldPercent, camera angle presets, and auto-rotation)
+  - `0machine-landing/app/tools/box-generator/components/SheetLayoutModal.js` (Created - Interactive 2D cut sheet modal with zoom, pan, part count, cut path length, and direct download actions)
+  - `0machine-landing/app/tools/box-generator/page.js` (Modified - Master tool page with SSR-safe dynamic ThreeBoxViewer import, unit toggles, dimension type toggles, workshop presets, real-time telemetry cards, SVG/DXF instant downloads, and 0Machine Pro conversion banner)
+  - `0machine-landing/test/box-geometry.test.mjs` (Created - Automated unit test suite verifying finger layout, interlocking edges, kerf offset, 5/6 panel setups, inner/outer volume calculations, SVG XML structure, and DXF R12 compatibility)
+- **Tests Performed**:
+  - Geometric Engine Test Suite (`node test/box-geometry.test.mjs`): PASS (8/8 test suites passed: calcFingerLayout odd tab rules, male/female edge offsets, polygon contours, Open/Lid/Slide box types, inner/outer dimension volume expansion, inch-to-mm conversions, SVG XML/hairline compliance, and AutoCAD R12 DXF compliance).
+  - Next.js Production Build (`cd 0machine-landing && npm run build`): PASS (Turbopack compiled 73/73 static/SSG pages in 6.3s with zero errors or warnings; `/tools/box-generator` prerendered cleanly as static route).
+- **Test Results**: All tests PASS (100%).
+- **Current Status**: COMPLETE
+- **Known Issues**: None.

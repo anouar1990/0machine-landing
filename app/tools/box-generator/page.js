@@ -1,313 +1,209 @@
 "use client";
-import { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import ParticleField from "../../components/ParticleField";
-import { Box, Download, Settings, RefreshCw, Calculator, ArrowRight, ShieldCheck, Check, Copy } from "lucide-react";
+import SheetLayoutModal from "./components/SheetLayoutModal";
+import {
+  calculateBoxPanels,
+  generateSvgString,
+  generateDxfString,
+} from "./lib/BoxGeometryEngine";
+import {
+  Box,
+  Download,
+  Settings,
+  RefreshCw,
+  Calculator,
+  ArrowRight,
+  ShieldCheck,
+  Check,
+  Copy,
+  Layers,
+  Sliders,
+  Eye,
+  Maximize2,
+  Sparkles,
+  Zap,
+  Info,
+  Clock,
+  Ruler,
+} from "lucide-react";
 import Link from "next/link";
 
+// Dynamically import ThreeBoxViewer (Client-side only WebGL)
+const ThreeBoxViewer = dynamic(() => import("./components/ThreeBoxViewer"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full min-h-[460px] bg-[#111317] rounded-2xl flex flex-col items-center justify-center border border-[#23262f] gap-3">
+      <div className="w-8 h-8 rounded-full border-2 border-[#fe7733] border-t-transparent animate-spin" />
+      <span className="text-xs font-mono text-neutral-400">Loading 3D WebGL Studio...</span>
+    </div>
+  ),
+});
+
+const PRESETS = [
+  {
+    name: "Keepsake Box",
+    w: 150,
+    h: 60,
+    d: 100,
+    t: 3.0,
+    f: 15,
+    type: "lid",
+  },
+  {
+    name: "Business Card Box",
+    w: 105,
+    h: 45,
+    d: 65,
+    t: 3.0,
+    f: 12,
+    type: "lid",
+  },
+  {
+    name: "Game Token Box",
+    w: 120,
+    h: 80,
+    d: 120,
+    t: 4.0,
+    f: 18,
+    type: "open",
+  },
+  {
+    name: "Tea / Spice Organizer",
+    w: 180,
+    h: 90,
+    d: 100,
+    t: 3.0,
+    f: 20,
+    type: "slide",
+  },
+];
+
 export default function LaserBoxGeneratorPage() {
-  const [width, setWidth] = useState(120); // mm
-  const [height, setHeight] = useState(80); // mm
-  const [depth, setDepth] = useState(80); // mm
-  const [thickness, setThickness] = useState(3.0); // mm
-  const [tabWidth, setTabWidth] = useState(12); // mm
-  const [kerf, setKerf] = useState(0.15); // mm
-  const [boxType, setBoxType] = useState("closed"); // 'open' | 'closed'
-  const [downloadSuccess, setDownloadSuccess] = useState(null);
+  // Parametric State
+  const [unit, setUnit] = useState("mm"); // 'mm' | 'in'
+  const [dimType, setDimType] = useState("outer"); // 'outer' | 'inner'
+  const [width, setWidth] = useState(150);
+  const [height, setHeight] = useState(60);
+  const [depth, setDepth] = useState(100);
+  const [thickness, setThickness] = useState(3.0);
+  const [fingerSize, setFingerSize] = useState(15);
+  const [kerf, setKerf] = useState(0.15);
+  const [boxType, setBoxType] = useState("lid"); // 'open' | 'lid' | 'slide'
+  const [spacing, setSpacing] = useState(6); // Cut sheet spacing
+
+  // 3D Viewport State
+  const [foldPercent, setFoldPercent] = useState(100);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState(null);
 
-  // Helper: Create a closed finger-joint boundary polygon
-  const createPanelPolygon = (w, h, topEdge, rightEdge, bottomEdge, leftEdge, T, tabSize, k) => {
-    function buildEdgePoints(len, edgeType) {
-      if (edgeType === "flat") {
-        return [{ t1: 0, t2: len, offset: 0 }];
-      }
-      const rawCount = Math.max(3, Math.floor(len / tabSize));
-      const count = rawCount % 2 === 0 ? rawCount + 1 : rawCount;
-      const nominalTab = len / count;
-      const isMale = edgeType === "male";
-      const segs = [];
+  // Auto-play fold animation loop
+  const autoPlayDirectionRef = useRef(1); // 1 = folding to 100, -1 = unfolding to 0
+  useEffect(() => {
+    if (!isAutoPlaying) return;
+    const interval = setInterval(() => {
+      setFoldPercent((prev) => {
+        let next = prev + autoPlayDirectionRef.current * 2;
+        if (next >= 100) {
+          next = 100;
+          autoPlayDirectionRef.current = -1;
+        } else if (next <= 0) {
+          next = 0;
+          autoPlayDirectionRef.current = 1;
+        }
+        return next;
+      });
+    }, 40);
+    return () => clearInterval(interval);
+  }, [isAutoPlaying]);
 
-      for (let i = 0; i < count; i++) {
-        const segStart = i * nominalTab;
-        const segEnd = (i + 1) * nominalTab;
-        const isTab = i % 2 === 0;
-
-        let kAdj = 0;
-        if (isMale && isTab) kAdj = k / 2;
-        else if (!isMale && !isTab) kAdj = -k / 2;
-
-        const t1 = Math.max(0, segStart - (i > 0 ? kAdj : 0));
-        const t2 = Math.min(len, segEnd + (i < count - 1 ? kAdj : 0));
-        const offset = isMale ? (isTab ? T : 0) : (isTab ? 0 : -T);
-        segs.push({ t1, t2, offset });
-      }
-      return segs;
+  // Unit switch helper
+  const handleUnitChange = (newUnit) => {
+    if (newUnit === unit) return;
+    if (newUnit === "in") {
+      setWidth(Number((width / 25.4).toFixed(2)));
+      setHeight(Number((height / 25.4).toFixed(2)));
+      setDepth(Number((depth / 25.4).toFixed(2)));
+      setThickness(Number((thickness / 25.4).toFixed(3)));
+      setFingerSize(Number((fingerSize / 25.4).toFixed(2)));
+      setKerf(Number((kerf / 25.4).toFixed(4)));
+      setSpacing(Number((spacing / 25.4).toFixed(2)));
+    } else {
+      setWidth(Math.round(width * 25.4));
+      setHeight(Math.round(height * 25.4));
+      setDepth(Math.round(depth * 25.4));
+      setThickness(Number((thickness * 25.4).toFixed(1)));
+      setFingerSize(Math.round(fingerSize * 25.4));
+      setKerf(Number((kerf * 25.4).toFixed(2)));
+      setSpacing(Math.round(spacing * 25.4));
     }
-
-    const poly = [];
-
-    // 1. Top edge (x: 0 -> w, y: 0)
-    const topSegs = buildEdgePoints(w, topEdge);
-    topSegs.forEach((seg) => {
-      const yOff = -seg.offset;
-      poly.push({ x: seg.t1, y: yOff });
-      poly.push({ x: seg.t2, y: yOff });
-    });
-
-    // 2. Right edge (x: w, y: 0 -> h)
-    const rightSegs = buildEdgePoints(h, rightEdge);
-    rightSegs.forEach((seg) => {
-      const xOff = w + seg.offset;
-      poly.push({ x: xOff, y: seg.t1 });
-      poly.push({ x: xOff, y: seg.t2 });
-    });
-
-    // 3. Bottom edge (x: w -> 0, y: h)
-    const bottomSegs = buildEdgePoints(w, bottomEdge);
-    bottomSegs.forEach((seg) => {
-      const yOff = h + seg.offset;
-      const x1 = w - seg.t1;
-      const x2 = w - seg.t2;
-      poly.push({ x: x1, y: yOff });
-      poly.push({ x: x2, y: yOff });
-    });
-
-    // 4. Left edge (x: 0, y: h -> 0)
-    const leftSegs = buildEdgePoints(h, leftEdge);
-    leftSegs.forEach((seg) => {
-      const xOff = -seg.offset;
-      const y1 = h - seg.t1;
-      const y2 = h - seg.t2;
-      poly.push({ x: xOff, y: y1 });
-      poly.push({ x: xOff, y: y2 });
-    });
-
-    return poly;
+    setUnit(newUnit);
   };
 
-  // Compute Finger Joint Paths & Sheet Layout
-  const panels = useMemo(() => {
-    const W = Math.max(30, Number(width) || 100);
-    const H = Math.max(30, Number(height) || 80);
-    const D = Math.max(30, Number(depth) || 80);
-    const T = Math.max(1, Number(thickness) || 3);
-    const tabSize = Math.max(6, Number(tabWidth) || 12);
-    const k = Number(kerf) || 0;
-
-    // Panel definitions with interlocking edges:
-    // Bottom & Top Lid: All female notches
-    // Front & Back: All male tabs (or flat top if open box)
-    // Left & Right: Bottom male, Top male (or flat if open), Vertical edges female to mate with Front & Back
-    const panelSpecs = [
-      {
-        name: "Bottom",
-        w: W,
-        h: D,
-        type: "bottom",
-        edges: { top: "female", right: "female", bottom: "female", left: "female" },
-      },
-      {
-        name: "Front",
-        w: W,
-        h: H,
-        type: "front",
-        edges: {
-          top: boxType === "closed" ? "male" : "flat",
-          right: "male",
-          bottom: "male",
-          left: "male",
-        },
-      },
-      {
-        name: "Back",
-        w: W,
-        h: H,
-        type: "back",
-        edges: {
-          top: boxType === "closed" ? "male" : "flat",
-          right: "male",
-          bottom: "male",
-          left: "male",
-        },
-      },
-      {
-        name: "Left",
-        w: D,
-        h: H,
-        type: "left",
-        edges: {
-          top: boxType === "closed" ? "male" : "flat",
-          right: "female",
-          bottom: "male",
-          left: "female",
-        },
-      },
-      {
-        name: "Right",
-        w: D,
-        h: H,
-        type: "right",
-        edges: {
-          top: boxType === "closed" ? "male" : "flat",
-          right: "female",
-          bottom: "male",
-          left: "female",
-        },
-      },
-    ];
-
-    if (boxType === "closed") {
-      panelSpecs.push({
-        name: "Top Lid",
-        w: W,
-        h: D,
-        type: "top",
-        edges: { top: "female", right: "female", bottom: "female", left: "female" },
-      });
-    }
-
-    // Build polygons & arrange on sheet
-    const sheetW = 600;
-    const margin = 15;
-    let currentX = margin;
-    let currentY = margin;
-    let rowMaxH = 0;
-    const positioned = [];
-
-    panelSpecs.forEach((spec) => {
-      const pts = createPanelPolygon(
-        spec.w,
-        spec.h,
-        spec.edges.top,
-        spec.edges.right,
-        spec.edges.bottom,
-        spec.edges.left,
-        T,
-        tabSize,
-        k
-      );
-
-      // Total panel footprint including outer tabs
-      const panelFootprintW = spec.w + 2 * T;
-      const panelFootprintH = spec.h + 2 * T;
-
-      if (currentX + panelFootprintW + margin > sheetW) {
-        currentX = margin;
-        currentY += rowMaxH + margin + 10;
-        rowMaxH = 0;
-      }
-
-      const pX = currentX + T;
-      const pY = currentY + T;
-
-      // Construct SVG path string
-      const pathD = pts
-        .map((p, i) => `${i === 0 ? "M" : "L"} ${(pX + p.x).toFixed(2)},${(pY + p.y).toFixed(2)}`)
-        .join(" ") + " Z";
-
-      positioned.push({
-        ...spec,
-        x: pX,
-        y: pY,
-        pts,
-        pathD,
-      });
-
-      currentX += panelFootprintW + margin;
-      if (panelFootprintH > rowMaxH) rowMaxH = panelFootprintH;
-    });
-
-    const totalSheetH = Math.max(300, currentY + rowMaxH + margin + 15);
-
-    return {
-      items: positioned,
-      sheetWidth: sheetW,
-      sheetHeight: totalSheetH,
-      W,
-      H,
-      D,
-      T,
-    };
-  }, [width, height, depth, thickness, tabWidth, kerf, boxType]);
-
-  // Generate LightBurn SVG
-  const generateSvgString = () => {
-    const { items, sheetWidth, sheetHeight } = panels;
-    let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-    svg += `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${sheetWidth}mm" height="${sheetHeight}mm" viewBox="0 0 ${sheetWidth} ${sheetHeight}">\n`;
-    svg += `  <!-- Generated by 0Machine Free Laser Box Generator -->\n`;
-    svg += `  <!-- Box: ${width}x${height}x${depth}mm | Material: ${thickness}mm | Kerf: ${kerf}mm -->\n`;
-    svg += `  <!-- Layer 00: CUT (LightBurn standard: Red 0.1mm hairline) -->\n`;
-    svg += `  <g id="CUT_00" inkscape:label="C00 - Cut" stroke="#EF4444" stroke-width="0.1" fill="none">\n`;
-
-    items.forEach((p) => {
-      svg += `    <!-- Panel: ${p.name} -->\n`;
-      svg += `    <path d="${p.pathD}" />\n`;
-    });
-
-    svg += `  </g>\n`;
-    svg += `  <!-- Layer 01: ENGRAVE (Panel labels) -->\n`;
-    svg += `  <g id="ENGRAVE_01" inkscape:label="C01 - Engrave" fill="#000000" font-family="sans-serif" font-size="3.5">\n`;
-    items.forEach((p) => {
-      svg += `    <text x="${(p.x + p.w / 2).toFixed(1)}" y="${(p.y + p.h / 2).toFixed(1)}" text-anchor="middle">${p.name} (${p.w}x${p.h}mm)</text>\n`;
-    });
-    svg += `  </g>\n`;
-    svg += `</svg>`;
-    return svg;
+  // Preset loader
+  const loadPreset = (preset) => {
+    const toCurrentUnit = (val) => (unit === "in" ? Number((val / 25.4).toFixed(2)) : val);
+    setWidth(toCurrentUnit(preset.w));
+    setHeight(toCurrentUnit(preset.h));
+    setDepth(toCurrentUnit(preset.d));
+    setThickness(unit === "in" ? Number((preset.t / 25.4).toFixed(3)) : preset.t);
+    setFingerSize(toCurrentUnit(preset.f));
+    setBoxType(preset.type);
+    setFoldPercent(100);
   };
 
-  // Generate AutoCAD R12 DXF
-  const generateDxfString = () => {
-    const { items, sheetHeight } = panels;
-    let dxf = `0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n`;
-    dxf += `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n2\n`;
-    dxf += `0\nLAYER\n2\nCUT\n70\n0\n62\n1\n6\nCONTINUOUS\n0\n`; // Color 1 = Red
-    dxf += `LAYER\n2\nENGRAVE\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n`; // Color 7 = White
-    dxf += `0\nSECTION\n2\nENTITIES\n`;
-
-    items.forEach((p) => {
-      dxf += `0\nLWPOLYLINE\n100\nAcDbEntity\n8\nCUT\n100\nAcDbPolyline\n90\n${p.pts.length}\n70\n1\n`;
-      p.pts.forEach((pt) => {
-        const px = (p.x + pt.x).toFixed(3);
-        const py = (sheetHeight - (p.y + pt.y)).toFixed(3);
-        dxf += `10\n${px}\n20\n${py}\n`;
-      });
+  // Master Geometry Calculation
+  const calcResult = useMemo(() => {
+    return calculateBoxPanels({
+      unit,
+      dimType,
+      width: Number(width) || 10,
+      height: Number(height) || 10,
+      depth: Number(depth) || 10,
+      thickness: Number(thickness) || 1,
+      fingerSize: Number(fingerSize) || 10,
+      kerf: Number(kerf) || 0,
+      boxType,
+      spacing: Number(spacing) || 4,
     });
+  }, [unit, dimType, width, height, depth, thickness, fingerSize, kerf, boxType, spacing]);
 
-    dxf += `0\nENDSEC\n0\nEOF\n`;
-    return dxf;
-  };
-
+  // Export SVG Handler
   const handleDownloadSvg = () => {
-    const svgStr = generateSvgString();
-    const blob = new Blob([svgStr], { type: "image/svg+xml" });
+    const svgStr = generateSvgString(calcResult);
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `0machine_finger_joint_box_${width}x${height}x${depth}_${thickness}mm.svg`;
+    a.download = `0machine_box_${calcResult.params.W.toFixed(0)}x${calcResult.params.H.toFixed(0)}x${calcResult.params.D.toFixed(0)}_${calcResult.params.T}mm.svg`;
     a.click();
     URL.revokeObjectURL(url);
     setDownloadSuccess("SVG");
     setTimeout(() => setDownloadSuccess(null), 3000);
   };
 
+  // Export DXF Handler
   const handleDownloadDxf = () => {
-    const dxfStr = generateDxfString();
-    const blob = new Blob([dxfStr], { type: "application/dxf" });
+    const dxfStr = generateDxfString(calcResult);
+    const blob = new Blob([dxfStr], { type: "application/dxf;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `0machine_finger_joint_box_${width}x${height}x${depth}_${thickness}mm.dxf`;
+    a.download = `0machine_box_${calcResult.params.W.toFixed(0)}x${calcResult.params.H.toFixed(0)}x${calcResult.params.D.toFixed(0)}_${calcResult.params.T}mm.dxf`;
     a.click();
     URL.revokeObjectURL(url);
     setDownloadSuccess("DXF");
     setTimeout(() => setDownloadSuccess(null), 3000);
   };
 
+  // Copy SVG Path
   const handleCopySvg = () => {
-    const svgStr = generateSvgString();
+    const svgStr = generateSvgString(calcResult);
     navigator.clipboard.writeText(svgStr);
     setCopiedSvg(true);
     setTimeout(() => setCopiedSvg(false), 2500);
@@ -318,297 +214,474 @@ export default function LaserBoxGeneratorPage() {
       <ParticleField />
       <Navbar />
 
-      <main className="min-h-screen pt-32 pb-24 relative z-10 bg-[#111317] text-gray-300">
-        <div className="max-w-7xl mx-auto px-6">
-          {/* Header */}
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#B1FA63] font-bold uppercase tracking-widest bg-[#B1FA63]/10 px-4 py-1.5 rounded-full border border-[#B1FA63]/20 mb-3">
-              <Box size={13} />
-              <span>FREE CAD GENERATOR</span>
-            </span>
-            <h1 className="text-4xl sm:text-5xl font-bold font-[Outfit] text-white mb-3">
-              Free Laser Cut <span className="text-[#FE7733]">Finger-Joint Box Generator</span>
-            </h1>
-            <p className="text-gray-400 text-sm sm:text-base">
-              Generate assemble-ready finger-joint tabbed enclosures with automatic kerf compensation. Export 100% LightBurn & Ruida ready SVG and DXF files instantly.
-            </p>
+      <main className="min-h-screen pt-28 pb-20 bg-[#0b0d11] text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Header Title & Breadcrumb */}
+          <div className="mb-8">
+            <div className="flex items-center gap-2 text-xs font-mono text-neutral-400 mb-3">
+              <Link href="/" className="hover:text-white transition-colors">
+                Home
+              </Link>
+              <span>/</span>
+              <Link href="/tools" className="hover:text-white transition-colors">
+                Free CAD Tools
+              </Link>
+              <span>/</span>
+              <span className="text-[#fe7733]">Parametric Box Generator</span>
+            </div>
+
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#fe7733]/15 border border-[#fe7733]/30 text-[#fe7733] text-xs font-mono font-bold mb-3">
+                  <Box size={13} />
+                  <span>100% Client-Side · Zero Server Roundtrip</span>
+                </div>
+                <h1 className="text-3xl sm:text-4xl font-extrabold font-[Outfit] text-white tracking-tight">
+                  Parametric Laser Cut Box Generator
+                </h1>
+                <p className="text-sm text-neutral-400 mt-2 max-w-2xl leading-relaxed">
+                  Design finger-jointed press-fit boxes with real-time 3D folding assembly, automatic kerf
+                  compensation, and production-ready SVG & DXF exports for LightBurn, xTool, Glowforge, and CNC lasers.
+                </p>
+              </div>
+
+              {/* Unit & Dimension Type Toggle */}
+              <div className="flex items-center gap-2 bg-[#16191f] p-1.5 rounded-2xl border border-white/10 self-start md:self-auto">
+                <div className="flex items-center bg-[#111317] rounded-xl p-1 border border-white/5">
+                  <button
+                    onClick={() => handleUnitChange("mm")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
+                      unit === "mm" ? "bg-[#fe7733] text-white shadow-md shadow-[#fe7733]/20" : "text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    Metric (mm)
+                  </button>
+                  <button
+                    onClick={() => handleUnitChange("in")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
+                      unit === "in" ? "bg-[#fe7733] text-white shadow-md shadow-[#fe7733]/20" : "text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    Imperial (in)
+                  </button>
+                </div>
+
+                <div className="flex items-center bg-[#111317] rounded-xl p-1 border border-white/5">
+                  <button
+                    onClick={() => setDimType("outer")}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
+                      dimType === "outer" ? "bg-[#b1fa63] text-neutral-900" : "text-neutral-400 hover:text-white"
+                    }`}
+                    title="External footprint dimensions"
+                  >
+                    Outer Dim
+                  </button>
+                  <button
+                    onClick={() => setDimType("inner")}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
+                      dimType === "inner" ? "bg-[#b1fa63] text-neutral-900" : "text-neutral-400 hover:text-white"
+                    }`}
+                    title="Usable internal volume"
+                  >
+                    Inner Vol
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="grid lg:grid-cols-12 gap-8 items-start mb-16">
-            {/* Left Controls Column */}
-            <div className="lg:col-span-5 bg-[#1A1D21] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Settings size={18} className="text-[#FE7733]" />
-                  <span>Box Dimensions (mm)</span>
-                </h3>
-                <span className="text-xs text-[#B1FA63] font-mono">1:1 Metric</span>
+          {/* Quick Presets Bar */}
+          <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+            <span className="text-xs font-mono text-neutral-500 whitespace-nowrap flex items-center gap-1.5">
+              <Sparkles size={13} className="text-[#fe7733]" /> Presets:
+            </span>
+            {PRESETS.map((p, idx) => (
+              <button
+                key={idx}
+                onClick={() => loadPreset(p)}
+                className="px-3 py-1.5 bg-[#16191f] hover:bg-[#20242e] border border-white/10 hover:border-[#fe7733]/40 rounded-xl text-xs font-mono text-neutral-300 hover:text-white whitespace-nowrap transition-all flex items-center gap-1.5"
+              >
+                <span>{p.name}</span>
+                <span className="text-[10px] text-neutral-500">
+                  ({p.w}×{p.h}×{p.d})
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* Main 2-Column Studio Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: Parametric Controls (4 cols) */}
+            <div className="lg:col-span-4 flex flex-col gap-5 bg-[#16191f] border border-white/10 rounded-2xl p-5 shadow-xl">
+              <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                <div className="flex items-center gap-2">
+                  <Sliders size={16} className="text-[#fe7733]" />
+                  <h2 className="text-sm font-bold font-mono tracking-wider uppercase text-white">
+                    Box Parameters
+                  </h2>
+                </div>
+                <button
+                  onClick={() => loadPreset(PRESETS[0])}
+                  className="text-[11px] font-mono text-neutral-400 hover:text-[#fe7733] flex items-center gap-1 transition-colors"
+                >
+                  <RefreshCw size={11} /> Reset
+                </button>
               </div>
 
-              {/* Quick Presets */}
+              {/* 1. Box Style & Lid Type */}
               <div>
-                <label className="text-xs font-semibold text-gray-400 block mb-2">QUICK SIZE PRESETS</label>
+                <label className="block text-xs font-mono text-neutral-300 font-bold mb-2">
+                  1. Box Structure & Lid
+                </label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
-                    onClick={() => { setWidth(80); setHeight(60); setDepth(50); }}
-                    className="px-3 py-2 text-xs font-bold rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all text-center"
+                    onClick={() => setBoxType("open")}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-mono font-bold border transition-all text-center ${
+                      boxType === "open"
+                        ? "bg-[#fe7733]/15 border-[#fe7733] text-[#fe7733]"
+                        : "bg-[#111317] border-white/5 text-neutral-400 hover:border-white/20"
+                    }`}
                   >
-                    Small Trinket<br /><span className="text-gray-500 text-[10px]">80×60×50</span>
+                    Open Top
                   </button>
                   <button
-                    onClick={() => { setWidth(140); setHeight(90); setDepth(80); }}
-                    className="px-3 py-2 text-xs font-bold rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all text-center"
+                    onClick={() => setBoxType("lid")}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-mono font-bold border transition-all text-center ${
+                      boxType === "lid"
+                        ? "bg-[#fe7733]/15 border-[#fe7733] text-[#fe7733]"
+                        : "bg-[#111317] border-white/5 text-neutral-400 hover:border-white/20"
+                    }`}
                   >
-                    Enclosure<br /><span className="text-gray-500 text-[10px]">140×90×80</span>
+                    Fitted Lid
                   </button>
                   <button
-                    onClick={() => { setWidth(200); setHeight(140); setDepth(100); }}
-                    className="px-3 py-2 text-xs font-bold rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all text-center"
+                    onClick={() => setBoxType("slide")}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-mono font-bold border transition-all text-center ${
+                      boxType === "slide"
+                        ? "bg-[#fe7733]/15 border-[#fe7733] text-[#fe7733]"
+                        : "bg-[#111317] border-white/5 text-neutral-400 hover:border-white/20"
+                    }`}
                   >
-                    Storage Bin<br /><span className="text-gray-500 text-[10px]">200×140×100</span>
+                    Sliding Lid
                   </button>
                 </div>
               </div>
 
-              {/* Sliders */}
-              <div className="space-y-4">
-                <div>
-                  <div className="flex justify-between text-xs font-medium text-gray-300 mb-1.5">
-                    <span>Width (X)</span>
-                    <span className="font-mono text-white font-bold">{width} mm</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="40"
-                    max="400"
-                    value={width}
-                    onChange={(e) => setWidth(Number(e.target.value))}
-                    className="w-full accent-[#FE7733]"
-                  />
-                </div>
+              {/* 2. Primary Dimensions: X, Y, Z */}
+              <div className="space-y-3">
+                <label className="block text-xs font-mono text-neutral-300 font-bold">
+                  2. Box Dimensions ({unit})
+                </label>
 
-                <div>
-                  <div className="flex justify-between text-xs font-medium text-gray-300 mb-1.5">
-                    <span>Height (Y)</span>
-                    <span className="font-mono text-white font-bold">{height} mm</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="30"
-                    max="300"
-                    value={height}
-                    onChange={(e) => setHeight(Number(e.target.value))}
-                    className="w-full accent-[#FE7733]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-xs font-medium text-gray-300 mb-1.5">
-                    <span>Depth (Z)</span>
-                    <span className="font-mono text-white font-bold">{depth} mm</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="30"
-                    max="300"
-                    value={depth}
-                    onChange={(e) => setDepth(Number(e.target.value))}
-                    className="w-full accent-[#FE7733]"
-                  />
-                </div>
-              </div>
-
-              {/* Material & Kerf Settings */}
-              <div className="pt-4 border-t border-white/10 space-y-4">
-                <div>
-                  <label className="text-xs font-semibold text-gray-400 block mb-2">MATERIAL THICKNESS</label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[3.0, 4.0, 5.0, 6.0].map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => setThickness(t)}
-                        className={`py-2 rounded-lg text-xs font-bold border transition-all ${
-                          thickness === t
-                            ? "bg-[#FE7733] text-white border-[#FE7733]"
-                            : "bg-white/5 text-gray-300 border-white/10 hover:bg-white/10"
-                        }`}
-                      >
-                        {t} mm
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-gray-400 block mb-1.5">TAB SIZE (MM)</label>
+                {/* Width (X) */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <span className="text-xs font-mono text-neutral-400">Width (X / Length)</span>
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="number"
-                      value={tabWidth}
-                      onChange={(e) => setTabWidth(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-[#23262C] border border-white/10 rounded-lg text-sm text-white font-mono focus:border-[#FE7733] outline-none"
+                      step={unit === "in" ? "0.1" : "1"}
+                      min="20"
+                      value={width}
+                      onChange={(e) => setWidth(parseFloat(e.target.value) || 0)}
+                      className="w-20 bg-transparent text-right font-mono font-bold text-sm text-white focus:outline-none"
                     />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-gray-400 block mb-1.5">KERF OFFSET (MM)</label>
+                </div>
+
+                {/* Depth (Z) */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <span className="text-xs font-mono text-neutral-400">Depth (Z / Front-Back)</span>
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="number"
-                      step="0.01"
+                      step={unit === "in" ? "0.1" : "1"}
+                      min="20"
+                      value={depth}
+                      onChange={(e) => setDepth(parseFloat(e.target.value) || 0)}
+                      className="w-20 bg-transparent text-right font-mono font-bold text-sm text-white focus:outline-none"
+                    />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
+                  </div>
+                </div>
+
+                {/* Height (Y) */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <span className="text-xs font-mono text-neutral-400">Height (Y / Depth)</span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step={unit === "in" ? "0.1" : "1"}
+                      min="15"
+                      value={height}
+                      onChange={(e) => setHeight(parseFloat(e.target.value) || 0)}
+                      className="w-20 bg-transparent text-right font-mono font-bold text-sm text-white focus:outline-none"
+                    />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Material Thickness & Finger Size */}
+              <div className="space-y-3">
+                <label className="block text-xs font-mono text-neutral-300 font-bold">
+                  3. Material & Joint Specifications
+                </label>
+
+                {/* Thickness */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <div>
+                    <span className="block text-xs font-mono text-neutral-400">Material Thickness</span>
+                    <span className="text-[10px] text-neutral-500 font-mono">Baltic Birch, Acrylic, MDF</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step={unit === "in" ? "0.01" : "0.5"}
+                      min="1"
+                      max="20"
+                      value={thickness}
+                      onChange={(e) => setThickness(parseFloat(e.target.value) || 0)}
+                      className="w-16 bg-transparent text-right font-mono font-bold text-sm text-[#b1fa63] focus:outline-none"
+                    />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
+                  </div>
+                </div>
+
+                {/* Finger Size */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <div>
+                    <span className="block text-xs font-mono text-neutral-400">Target Tab Size</span>
+                    <span className="text-[10px] text-neutral-500 font-mono">Nominal width of fingers</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step={unit === "in" ? "0.05" : "1"}
+                      min="5"
+                      value={fingerSize}
+                      onChange={(e) => setFingerSize(parseFloat(e.target.value) || 0)}
+                      className="w-16 bg-transparent text-right font-mono font-bold text-sm text-white focus:outline-none"
+                    />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
+                  </div>
+                </div>
+
+                {/* Kerf Offset */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <div>
+                    <span className="block text-xs font-mono text-neutral-400">Laser Kerf Offset</span>
+                    <span className="text-[10px] text-neutral-500 font-mono">Beam width compensation</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step={unit === "in" ? "0.001" : "0.01"}
+                      min="0"
+                      max="1.0"
                       value={kerf}
-                      onChange={(e) => setKerf(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-[#23262C] border border-white/10 rounded-lg text-sm text-white font-mono focus:border-[#FE7733] outline-none"
+                      onChange={(e) => setKerf(parseFloat(e.target.value) || 0)}
+                      className="w-16 bg-transparent text-right font-mono font-bold text-sm text-[#fe7733] focus:outline-none"
                     />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-xs font-semibold text-gray-400 block mb-1.5">BOX ENCLOSURE TYPE</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => setBoxType("closed")}
-                      className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                        boxType === "closed"
-                          ? "bg-[#FE7733] text-white border-[#FE7733]"
-                          : "bg-white/5 text-gray-300 border-white/10 hover:bg-white/10"
-                      }`}
-                    >
-                      Closed Box (6 Faces)
-                    </button>
-                    <button
-                      onClick={() => setBoxType("open")}
-                      className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                        boxType === "open"
-                          ? "bg-[#FE7733] text-white border-[#FE7733]"
-                          : "bg-white/5 text-gray-300 border-white/10 hover:bg-white/10"
-                      }`}
-                    >
-                      Open Top (5 Faces)
-                    </button>
+                {/* Part Spacing */}
+                <div className="flex items-center justify-between gap-3 bg-[#111317] px-3.5 py-2.5 rounded-xl border border-white/5">
+                  <span className="text-xs font-mono text-neutral-400">Sheet Part Spacing</span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step={unit === "in" ? "0.05" : "1"}
+                      min="2"
+                      value={spacing}
+                      onChange={(e) => setSpacing(parseFloat(e.target.value) || 0)}
+                      className="w-16 bg-transparent text-right font-mono font-bold text-sm text-white focus:outline-none"
+                    />
+                    <span className="text-xs font-mono text-neutral-500">{unit}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="pt-4 space-y-2.5">
+              {/* Action Buttons: 2D Inspect & Instant Downloads */}
+              <div className="pt-2 space-y-2.5">
                 <button
-                  onClick={handleDownloadSvg}
-                  className="w-full py-3.5 bg-[#FE7733] hover:bg-[#E85F20] text-white font-bold rounded-xl text-sm transition-all shadow-lg shadow-[#FE7733]/25 flex items-center justify-center gap-2"
+                  onClick={() => setIsSheetModalOpen(true)}
+                  className="w-full py-3 bg-[#20252e] hover:bg-[#282e3b] text-white text-xs font-mono font-bold rounded-xl border border-white/10 flex items-center justify-center gap-2 transition-all"
                 >
-                  <Download size={16} />
-                  <span>Download LightBurn SVG</span>
+                  <Eye size={15} className="text-[#fe7733]" />
+                  <span>Inspect 2D Cut Sheet Layout</span>
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={handleDownloadDxf}
-                    className="py-3 bg-[#23262C] hover:bg-[#2C3038] text-white font-bold rounded-xl text-xs border border-white/10 transition-all flex items-center justify-center gap-2"
+                    onClick={handleDownloadSvg}
+                    className="py-3 bg-[#fe7733] hover:bg-[#ff894d] text-white text-xs font-mono font-bold rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#fe7733]/25 active:scale-[0.98]"
                   >
-                    <Download size={14} />
-                    <span>AutoCAD DXF</span>
+                    <Download size={15} />
+                    <span>Download SVG</span>
                   </button>
 
                   <button
-                    onClick={handleCopySvg}
-                    className="py-3 bg-[#23262C] hover:bg-[#2C3038] text-white font-bold rounded-xl text-xs border border-white/10 transition-all flex items-center justify-center gap-2"
+                    onClick={handleDownloadDxf}
+                    className="py-3 bg-[#111317] hover:bg-[#1a1d24] text-white text-xs font-mono font-bold rounded-xl border border-white/10 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
                   >
-                    {copiedSvg ? <Check size={14} className="text-[#10B981]" /> : <Copy size={14} />}
-                    <span>{copiedSvg ? "SVG Copied!" : "Copy SVG"}</span>
+                    <Download size={15} />
+                    <span>Download DXF</span>
                   </button>
                 </div>
 
-                {downloadSuccess && (
-                  <div className="p-3 bg-[#10B981]/10 border border-[#10B981]/30 rounded-xl text-xs text-[#10B981] flex items-center justify-center gap-2">
-                    <Check size={14} />
-                    <span>{downloadSuccess} file exported successfully! Drag directly into LightBurn or RDWorks.</span>
-                  </div>
-                )}
+                <button
+                  onClick={handleCopySvg}
+                  className="w-full py-2 bg-transparent hover:bg-white/5 text-neutral-400 hover:text-white text-[11px] font-mono flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  {copiedSvg ? <Check size={13} className="text-[#b1fa63]" /> : <Copy size={13} />}
+                  <span>{copiedSvg ? "SVG Copied to Clipboard!" : "Copy Raw SVG Markup"}</span>
+                </button>
               </div>
             </div>
 
-            {/* Right 2D CAD Preview Column */}
-            <div className="lg:col-span-7 bg-[#1A1D21] border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-lg font-bold text-white font-[Outfit]">Live 2D Sheet Layout Preview</h3>
-                    <p className="text-xs text-gray-400">
-                      Layer 00: CUT (<span className="text-[#EF4444] font-semibold">Red Hairline</span>) · Kerf: {kerf}mm
-                    </p>
+            {/* RIGHT COLUMN: 3D WebGL Studio & Real-Time Stats (8 cols) */}
+            <div className="lg:col-span-8 flex flex-col gap-5">
+              {/* 3D Viewport Canvas */}
+              <div className="w-full h-[520px]">
+                <ThreeBoxViewer
+                  calcResult={calcResult}
+                  foldPercent={foldPercent}
+                  onFoldChange={setFoldPercent}
+                  isAutoPlaying={isAutoPlaying}
+                  onToggleAutoPlay={() => setIsAutoPlaying(!isAutoPlaying)}
+                />
+              </div>
+
+              {/* Real-Time Telemetry & Fabrication Stats */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#16191f] border border-white/10 rounded-2xl p-4 shadow-xl">
+                {/* 1. Sheet Size */}
+                <div className="bg-[#111317] p-3 rounded-xl border border-white/5">
+                  <span className="text-[10px] font-mono uppercase text-neutral-500 tracking-wider flex items-center gap-1">
+                    <Maximize2 size={11} className="text-[#fe7733]" /> Sheet Footprint
+                  </span>
+                  <div className="text-base font-mono font-bold text-white mt-1">
+                    {calcResult.sheetWidth} × {calcResult.sheetHeight}
+                    <span className="text-xs text-neutral-500 font-normal ml-1">mm</span>
                   </div>
-                  <span className="text-xs font-mono text-[#B1FA63] bg-[#B1FA63]/10 px-3 py-1 rounded-full border border-[#B1FA63]/20">
-                    {panels.items.length} Interlocking Panels
+                  <span className="text-[10px] text-neutral-400 font-mono">
+                    ({(calcResult.sheetWidth / 25.4).toFixed(1)}×{(calcResult.sheetHeight / 25.4).toFixed(1)} in)
                   </span>
                 </div>
 
-                {/* SVG Visualizer Canvas */}
-                <div className="w-full bg-[#111317] rounded-xl border border-white/10 p-4 overflow-hidden flex items-center justify-center min-h-[380px]">
-                  <svg
-                    viewBox={`0 0 ${panels.sheetWidth} ${panels.sheetHeight}`}
-                    className="w-full h-auto max-h-[440px]"
-                    style={{ background: "#0D0E12" }}
-                  >
-                    {/* Grid Pattern Background */}
-                    <defs>
-                      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="0.5" />
-                      </pattern>
-                    </defs>
-                    <rect width={panels.sheetWidth} height={panels.sheetHeight} fill="url(#grid)" />
+                {/* 2. Total Cut Path */}
+                <div className="bg-[#111317] p-3 rounded-xl border border-white/5">
+                  <span className="text-[10px] font-mono uppercase text-neutral-500 tracking-wider flex items-center gap-1">
+                    <Ruler size={11} className="text-[#b1fa63]" /> Total Cut Path
+                  </span>
+                  <div className="text-base font-mono font-bold text-[#b1fa63] mt-1">
+                    {(calcResult.totalPerimeterMm / 1000).toFixed(2)}
+                    <span className="text-xs text-neutral-500 font-normal ml-1">m</span>
+                  </div>
+                  <span className="text-[10px] text-neutral-400 font-mono">
+                    {calcResult.totalPerimeterIn} linear inches
+                  </span>
+                </div>
 
-                    {/* True Finger Joint Panels */}
-                    {panels.items.map((p, idx) => (
-                      <g key={idx}>
-                        <path
-                          d={p.pathD}
-                          fill="rgba(254, 119, 51, 0.08)"
-                          stroke="#EF4444"
-                          strokeWidth="1.2"
-                          strokeLinejoin="round"
-                        />
-                        <text
-                          x={p.x + p.w / 2}
-                          y={p.y + p.h / 2}
-                          fill="#B1FA63"
-                          fontSize="9"
-                          fontWeight="bold"
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                        >
-                          {p.name}
-                        </text>
-                        <text
-                          x={p.x + p.w / 2}
-                          y={p.y + p.h / 2 + 12}
-                          fill="#6B7280"
-                          fontSize="7"
-                          textAnchor="middle"
-                        >
-                          {p.w} × {p.h} mm ({thickness}mm)
-                        </text>
-                      </g>
-                    ))}
-                  </svg>
+                {/* 3. Est. Cut Time */}
+                <div className="bg-[#111317] p-3 rounded-xl border border-white/5">
+                  <span className="text-[10px] font-mono uppercase text-neutral-500 tracking-wider flex items-center gap-1">
+                    <Clock size={11} className="text-[#60a5fa]" /> Est. Machine Time
+                  </span>
+                  <div className="text-base font-mono font-bold text-[#60a5fa] mt-1">
+                    ~{Math.floor(calcResult.estCutTimeSec / 60)}m {calcResult.estCutTimeSec % 60}s
+                  </div>
+                  <span className="text-[10px] text-neutral-400 font-mono">Nominal @ 40 mm/s</span>
+                </div>
+
+                {/* 4. Panels Count */}
+                <div className="bg-[#111317] p-3 rounded-xl border border-white/5">
+                  <span className="text-[10px] font-mono uppercase text-neutral-500 tracking-wider flex items-center gap-1">
+                    <Layers size={11} className="text-[#f59e0b]" /> Panels Generated
+                  </span>
+                  <div className="text-base font-mono font-bold text-white mt-1">
+                    {calcResult.panels.length} Pieces
+                  </div>
+                  <span className="text-[10px] text-neutral-400 font-mono">
+                    {boxType === "open" ? "5 Panels (No Lid)" : "6 Panels (Enclosed)"}
+                  </span>
                 </div>
               </div>
 
-              {/* Conversion Footer Banner */}
-              <div className="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="text-left">
-                  <span className="text-xs font-bold text-white block">Want to calculate cutting time and selling price?</span>
-                  <span className="text-xs text-gray-400">Calculate electricity, laser time, and material sheet cost.</span>
+              {/* 0Machine Pro Nesting & Job Quoting Upsell Banner */}
+              <div className="bg-gradient-to-r from-[#191919] via-[#16191f] to-[#1c1611] border border-[#fe7733]/40 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-5 shadow-xl">
+                <div className="space-y-1.5 text-center sm:text-left">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase font-bold text-[#b1fa63] bg-[#b1fa63]/10 border border-[#b1fa63]/25 px-2.5 py-0.5 rounded-full">
+                    <Zap size={11} /> 0Machine Workshop OS
+                  </div>
+                  <h3 className="text-base sm:text-lg font-bold font-[Outfit] text-white">
+                    Need True-Shape Multi-Sheet Nesting & Cost Estimations?
+                  </h3>
+                  <p className="text-xs text-neutral-400 max-w-xl leading-relaxed">
+                    Import these box cut contours into <strong>0Machine Nest</strong> to pack them alongside 50+ other
+                    project files, minimize scrap waste by ~30%, and generate 1-click WhatsApp quotes.
+                  </p>
                 </div>
+
                 <Link
-                  href={`/calculator?pw=${width}&ph=${height}&sc=18`}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-white/5 hover:bg-[#FE7733] hover:text-white text-gray-200 border border-white/10 transition-all flex items-center gap-1.5 flex-shrink-0"
+                  href="https://app.0machine.com"
+                  target="_blank"
+                  className="px-6 py-3 bg-[#fe7733] hover:bg-[#ff894d] text-white text-xs font-mono font-bold uppercase tracking-wider rounded-xl flex items-center gap-2 whitespace-nowrap transition-all shadow-lg shadow-[#fe7733]/30"
                 >
-                  <Calculator size={14} />
-                  <span>Price This Box →</span>
+                  <span>Open 0Machine App</span>
+                  <ArrowRight size={14} />
                 </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Technical Guide & FAQ Section */}
+          <div className="mt-16 pt-12 border-t border-white/10 max-w-4xl mx-auto space-y-8">
+            <div className="text-center">
+              <span className="text-xs font-mono uppercase tracking-widest text-[#fe7733]">Fabrication Guide</span>
+              <h2 className="text-2xl sm:text-3xl font-bold font-[Outfit] text-white mt-1">
+                How Laser Cut Finger Joints & Kerf Work
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono leading-relaxed text-neutral-400">
+              <div className="bg-[#16191f] border border-white/5 p-5 rounded-2xl space-y-2">
+                <h4 className="text-sm font-bold text-white font-[Outfit] flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-[#b1fa63]" /> Kerf Compensation
+                </h4>
+                <p>
+                  Every laser beam vaporizes a narrow sliver of material called the <strong>kerf</strong> (typically
+                  0.10mm to 0.20mm on CO2 and diode lasers). Without compensation, tabs will be too loose. Our engine
+                  automatically offsets male tabs by <code>+kerf/2</code> and female slots by <code>-kerf/2</code> for a
+                  tight friction fit.
+                </p>
+              </div>
+
+              <div className="bg-[#16191f] border border-white/5 p-5 rounded-2xl space-y-2">
+                <h4 className="text-sm font-bold text-white font-[Outfit] flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-[#fe7733]" /> Symmetrical Tab Distribution
+                </h4>
+                <p>
+                  To ensure perfect 90° corner mating without awkward half-tabs, the engine forces an odd number of tab
+                  subdivisions ($n \ge 3$) along every edge. This guarantees that both outer corners share identical
+                  protrusion geometry.
+                </p>
               </div>
             </div>
           </div>
         </div>
       </main>
+
+      {/* 2D Cut Sheet Inspection Modal */}
+      <SheetLayoutModal
+        isOpen={isSheetModalOpen}
+        onClose={() => setIsSheetModalOpen(false)}
+        calcResult={calcResult}
+        onDownloadSvg={handleDownloadSvg}
+        onDownloadDxf={handleDownloadDxf}
+      />
 
       <Footer />
     </>
