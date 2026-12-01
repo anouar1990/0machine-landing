@@ -63,6 +63,20 @@ const HERO_TABS = [
     badge: "Live Telemetry",
     specs: "Revenue Analytics · Order Tracking · Sheet Inventory",
   },
+  {
+    id: "box-studio",
+    labelKey: "hero.tab.box",
+    shortLabelKey: "hero.tab.box.short",
+    tagKey: "hero.tab.box.tag",
+    label: "3D Box Studio",
+    shortLabel: "Box 3D",
+    path: "0machine.com/tools/box-generator",
+    src: "/screenshots/screenshot-box-generator.webp",
+    alt: "0Machine Parametric Laser Cut Box Generator with Live Three.js 3D Preview and SVG/DXF Export",
+    tag: "Live 3D & DXF/SVG",
+    badge: "Free CAD Tool",
+    specs: "Finger Joints · Kerf Compensation · Live 3D Fold · AutoCAD R12 DXF",
+  },
 ];
 
 export default function Hero() {
@@ -192,9 +206,13 @@ export default function Hero() {
             <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433D] backdrop-blur-xl shadow-2xl gap-1 max-w-full overflow-x-auto scrollbar-none justify-start sm:justify-center">
               {HERO_TABS.map((tab, idx) => {
                 const isActive = activeTab === idx;
-                const tabLabel = t(tab.labelKey) || tab.label;
-                const tabShort = t(tab.shortLabelKey) || tab.shortLabel;
-                const tabTag = t(tab.tagKey) || tab.tag;
+                const safeTr = (key, fallback) => {
+                  const val = key ? t(key) : "";
+                  return val && val !== key ? val : fallback;
+                };
+                const tabLabel = safeTr(tab.labelKey, tab.label);
+                const tabShort = safeTr(tab.shortLabelKey, tab.shortLabel);
+                const tabTag = safeTr(tab.tagKey, tab.tag);
                 return (
                   <button
                     key={tab.id}

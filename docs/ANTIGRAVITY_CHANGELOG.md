@@ -2659,3 +2659,18 @@
 - **Test Results**: All tests PASS (100%).
 - **Current Status**: COMPLETE
 - **Known Issues**: None.
+
+
+## [2026-12-01 23:35:00] - Landing Page Real Screenshots Refresh & 3D Box Studio Hero Tab
+- **Task**: Capture 10 fresh live screenshots (Desktop `1440×900` + Mobile `390×844`) from authenticated `https://app.0machine.com` and `https://www.0machine.com/tools/box-generator` via Chrome DevTools, optimize into high-res `.webp`/`.png` assets in `0machine-landing/public/screenshots/`, add `3D Box Studio` as a 5th tab in `Hero.js`, and push to `origin/main` for Vercel deployment.
+- **Files Changed**:
+  - `0machine-landing/public/screenshots/` (Updated 9 WebP/PNG screenshots: `screenshot-designs-vault`, `screenshot-designs-vault-mobile`, `screenshot-dashboard`, `screenshot-nesting`, `screenshot-laser-ai`, `screenshot-calculator`, `screenshot-materials`, `screenshot-production`, `screenshot-presets`; Created `screenshot-box-generator.webp/.png`)
+  - `0machine-landing/app/components/Hero.js` (Modified - Added 5th tab `3D Box Studio` showcasing `/tools/box-generator`; added `safeTr` translation fallback helper so short/tag labels never display raw key strings)
+- **Tests Performed**:
+  - Live Browser Capture & Visual Inspection: PASS (All 10 screenshots verified cleanly across Desktop 1440px & Mobile 390px, reflecting the new 4:3 contain Design Vault real thumbnails and 3D WebGL Box Generator).
+  - Image Optimization (`sharp`): PASS (All 10 WebPs resized to crisp 1440px / 780px mobile width, 38–144 KB each).
+  - Next.js Production Build (`cd 0machine-landing && npm run build`): PASS (Turbopack compiled 73/73 routes cleanly in 18.6s).
+  - Git Push (`git push origin main`): PASS (Pushed to `https://github.com/anouar1990/0machine-landing.git`, triggering Vercel build).
+- **Test Results**: All tests PASS (100%).
+- **Current Status**: COMPLETE
+- **Known Issues**: None.
