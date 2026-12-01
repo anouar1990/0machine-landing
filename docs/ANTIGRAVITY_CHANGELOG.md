@@ -2609,3 +2609,53 @@
 - **Test Results**: All tests PASS (100%).
 - **Current Status**: COMPLETE
 - **Known Issues**: None.
+
+
+## [2026-11-29 23:40:00] - 0Machine Designs Vault: Turbo Batch Upload of Mega Packs (76/77 Complete)
+- **Task**: Execute targeted turbo batch upload for the two large design mega-packs requested by the user (`Layer Rose Bundle Design` and `Merry Christmas Laser Cut Bundle`), overriding the 2GB daily pause. Added `--limit-items` and `--match` CLI parameters to `scripts/vault-pipeline.js`, uploaded 3.21 GB of zip bundles to Google Drive, and live-synced both items to the Supabase `designs` catalog.
+- **Files Changed**:
+  - `scripts/vault-pipeline.js` (Modified - Added `--limit-items=<n>` and `--match=<pattern>` CLI argument support to allow fine-grained targeted batch uploads)
+  - `vault_upload_state.json` (Updated - Recorded upload IDs for `Layer Rose Bundle Design` and `Merry Christmas Laser Cut Bundle`; total daily uploads updated to 4.09 GB)
+  - Supabase `designs` database table (Updated - Inserted live design records and sharing URLs for both mega-packs)
+- **Tests Performed**:
+  - Dry run validation (`node scripts/vault-pipeline.js --dry-run --force --limit-items=2`): PASS.
+  - Live upload & Drive verification: PASS:
+    - `Layer Rose Bundle Design` (1,592.3 MB) -> Drive ID `1wtiBEKenjitCp1kXwRhXzy097oreKNb0` (Folder: `3D Layered Art`)
+    - `Merry Christmas Laser Cut Bundle` (1,620.0 MB) -> Drive ID `1v7tewsp1on3zQfic9RYVN3fn2n_Lodci` (Folder: `Seasonal & Occasions`)
+  - Supabase DB Query Verification: PASS (Both records verified with public sharing URLs and tags).
+  - Pipeline Status Audit (`node scripts/vault-pipeline.js --status`): PASS (76/77 packs completed; 4.09 GB uploaded today).
+- **Test Results**: All tests PASS (100%).
+- **Current Status**: COMPLETE
+- **Known Issues**: None.
+
+
+## [2026-12-01 22:36:00] - 0Machine Designs Vault: 100% Completion (77/77 Packs Uploaded & Synced)
+- **Task**: Resume and complete the final remaining mega-pack in the 0Machine Designs Vault ingestion pipeline (`Happy Birthday Anniversary Laser Cut`, 2,101.9 MB / 2,203,988,685 bytes) over Wi-Fi (`adslbox`) following server restart, bringing the Vault to 77/77 (100% completion).
+- **Files Changed**:
+  - `vault_upload_state.json` (Updated - Recorded final upload `Happy Birthday Anniversary Laser Cut` with Drive ID `1qv-913gV6pOkpuNQlnKg4h7t6vdtBBni`; daily total `2,203,988,685` bytes on `2026-12-01`; total uploaded files: `77/77`)
+  - Supabase `designs` database table (Updated - Inserted live record `caefe6a9-13e7-4a5a-a118-d13b02592864` for `Happy Birthday Anniversary Laser Cut`)
+- **Tests Performed**:
+  - Live ingestion run (`node scripts/vault-pipeline.js --force`): PASS (Exit code 0 in `task-14469`).
+  - Google Drive API check (`gdrive readonly info "1qv-913gV6pOkpuNQlnKg4h7t6vdtBBni" --json`): PASS (Verified 2,203,988,685 bytes in parent folder `1_Gf2eQGZ4kj7MoVNXfbABPz_Zhs0oT6b` — `Seasonal & Occasions`).
+  - Supabase DB verification (`designs` table query by `file_id`): PASS (Record `caefe6a9-13e7-4a5a-a118-d13b02592864` confirmed).
+  - Pipeline Status Audit (`node scripts/vault-pipeline.js --status`): PASS (`Progress: 77/77 packs uploaded (0 remaining, 0.00 GB total)`).
+- **Test Results**: All tests PASS (100%).
+- **Current Status**: COMPLETE
+- **Known Issues**: OpenRouter API returned HTTP 402 (`credits < $1.00`) during mockup generation; safely fell back to the default Supabase thumbnail placeholder.
+
+
+## [2026-12-01 23:06:00] - Real Design Thumbnails Sync (77/77 Packs) & Crisp Uncropped 0Machine Vault Previews
+- **Task**: Replace AI-generated and placeholder thumbnails in Supabase (`designs` table + `design-thumbnails` storage bucket) with exact real images extracted from local Downloads/Documents folders, internal `.zip` preview assets, and high-resolution QuickLook PDF/SVG vector renders; fix preview rendering in 0Machine Design Library (`lasercut-planner`) so cards and detail modals never crop or obscure dark/transparent artwork.
+- **Files Changed**:
+  - `scripts/sync-real-thumbnails.js` (Created - Scans local folders/zips, extracts real covers or renders vector PDFs via `qlmanage` with stroke-bolding for thin CAD lines, flattens transparent PNGs onto crisp `#F8FAFC` studio backdrop via `sharp`, outputs high-res WebP thumbnails, uploads to Supabase Storage, and updates `designs.thumbnail_url`)
+  - `lasercut-planner/src/screens/DesignLibraryScreen.tsx` (Modified - Switched `thumbnailContainer` from `1:1 cover` to `4:3 contain` to eliminate cropping; added `onEndReached` infinite pagination and "Load More Designs" footer; aligned category chips with actual Supabase Vault categories)
+  - `lasercut-planner/src/components/AssetDetailsModal.tsx` (Modified - Enhanced modal `previewArea` framing with `4:3` aspect ratio, `maxHeight: 540`, `padding: 12`, and rounded border while keeping `resizeMode="contain"`)
+  - Supabase Storage `design-thumbnails` & `designs` table (Updated - Uploaded 77 `real-*.webp` thumbnails and updated all 77 Vault rows with cache-busted URLs; `0` remaining `test_3d_lion.webp` placeholders)
+- **Tests Performed**:
+  - Local extraction & WebP normalization (`node scripts/sync-real-thumbnails.js --extract-only`): PASS (77/77 packs generated, 0 errors; visually verified vector renders, zip-extracted PNGs, and folder covers).
+  - Storage upload & DB sync (`node scripts/sync-real-thumbnails.js --upload`): PASS (77/77 uploaded & synced, 0 errors).
+  - Supabase DB + CDN HTTP verification: PASS (77/77 Vault rows verified with `/real-*.webp` URLs, 0 `test_3d_lion` placeholders; sampled CDN URLs returned `HTTP 200 image/webp`).
+  - TypeScript & Production Web Build (`cd lasercut-planner && npx tsc --noEmit && npm run vercel-build`): PASS (0 TS errors; 2,394 modules bundled cleanly to `web-build`).
+- **Test Results**: All tests PASS (100%).
+- **Current Status**: COMPLETE
+- **Known Issues**: None.
