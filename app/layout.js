@@ -163,7 +163,7 @@ export default function RootLayout({ children }) {
         <link
           rel="preload"
           as="image"
-          href="/screenshots/screenshot-designs-vault-mobile.webp"
+          href="/screenshots/screenshot-designs-vault-mobile.webp?v=20261201"
           type="image/webp"
           media="(max-width: 768px)"
           fetchPriority="high"

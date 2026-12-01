@@ -192,9 +192,9 @@ export default function VariantE() {
                 </span>
               </div>
               <picture>
-                <source media="(max-width: 768px)" srcSet="/screenshots/screenshot-designs-vault-mobile.webp" type="image/webp" />
+                <source media="(max-width: 768px)" srcSet="/screenshots/screenshot-designs-vault-mobile.webp?v=20261201" type="image/webp" />
                 <img
-                  src="/screenshots/screenshot-designs-vault.webp"
+                  src="/screenshots/screenshot-designs-vault.webp?v=20261201"
                   alt="0Machine 300000+ Laser and CNC Vector Designs Vault"
                   width={1600}
                   height={1000}

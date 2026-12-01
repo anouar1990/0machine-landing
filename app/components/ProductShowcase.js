@@ -129,7 +129,7 @@ export default function ProductShowcase() {
                 {/* Real Desktop Screenshot */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-dark-950">
                   <img
-                    src="/screenshots/screenshot-dashboard.webp"
+                    src="/screenshots/screenshot-dashboard.webp?v=20261201"
                     alt="0Machine Desktop Workshop Dashboard with revenue, live orders, and material telemetry"
                     className="w-full h-full object-cover object-top"
                     loading="lazy"
@@ -196,7 +196,7 @@ export default function ProductShowcase() {
                     {/* Real Tablet Screenshot: Workshop Production Tracker */}
                     <div className="relative aspect-[16/10] w-full overflow-hidden bg-dark-950">
                       <img
-                        src="/screenshots/screenshot-production.webp"
+                        src="/screenshots/screenshot-production.webp?v=20261201"
                         alt="0Machine Workshop Production Job Tracker on Benchtop Tablet"
                         className="w-full h-full object-cover object-top"
                         loading="lazy"

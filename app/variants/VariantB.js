@@ -197,7 +197,7 @@ export default function VariantB() {
 
               {/* Real screenshot */}
               <img
-                src="/screenshots/screenshot-dashboard.webp"
+                src="/screenshots/screenshot-dashboard.webp?v=20261201"
                 alt="0Machine Workshop Operating System Dashboard"
                 width={1600}
                 height={1000}
