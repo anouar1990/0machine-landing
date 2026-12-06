@@ -91,32 +91,29 @@ export default function Pricing() {
   ];
 
   return (
-    <section id="pricing" ref={ref} className="relative py-32 overflow-hidden bg-[#0e100f] border-t border-[#42433d]/40">
+    <section id="pricing" ref={ref} className="relative py-20 sm:py-28 overflow-hidden bg-[#0E100F] border-t border-[#2A2C27]">
       <div className="absolute inset-0 grid-pattern opacity-15 pointer-events-none" />
 
       <div className="relative z-10 max-w-7xl mx-auto px-6">
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
+          initial={{ opacity: 0, y: 24 }}
           animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.8 }}
-          className="text-center mb-14"
+          transition={{ duration: 0.6 }}
+          className="text-center mb-12"
         >
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#42433D] bg-[#141513] mb-4 shadow-lg shadow-black/40">
-            <span className="w-2 h-2 rounded-full bg-[#FE7733] animate-pulse" />
-            <span className="text-xs text-[#FFA266] tracking-[0.2em] uppercase font-mono font-semibold">
-              {t("price.badge") || "TRANSPARENT PRICING"}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-[#383A33] bg-[#141513] mb-3">
+            <span className="w-2 h-2 rounded-full bg-[#FE7733]" />
+            <span className="text-[11px] text-[#FFA266] tracking-widest uppercase font-mono font-bold">
+              Simple Pricing
             </span>
           </div>
 
-          <h2 className="text-4xl sm:text-5xl lg:text-6xl font-black text-[#FFFCE1] mb-4 font-[Outfit] tracking-[-0.04em] leading-[1.05]">
-            {t("price.title") || "Run Your Entire Laser Workshop"} <br />
+          <h2 className="text-3xl sm:text-5xl font-black text-[#FFFCE1] mb-3 font-[Outfit] tracking-[-0.03em] leading-[1.05]">
+            Start Free.{" "}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFFFFF] via-[#FE7733] to-[#FFA266]">
-              {t("price.titleAccent") || "From One Studio Atelier."}
+              Scale When Ready.
             </span>
           </h2>
-          <p className="text-[#8B95A8] max-w-2xl mx-auto text-base sm:text-lg">
-            {t("price.subtitle") || "Start free forever. Upgrade anytime as your workshop grows."}
-          </p>
 
           {/* Monthly vs Annual Cycle Toggle (GSAP Outlined Island) */}
           <div className="flex items-center justify-center mt-8">

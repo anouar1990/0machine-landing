@@ -38,8 +38,8 @@ export default function StudioApertureViewport({
           {/* Right: Studio Direct Action */}
           <div className="flex items-center gap-2">
             <a
-              href="https://app.0machine.com"
-              target="_blank"
+              href={currentTab.href || "https://app.0machine.com"}
+              target={currentTab.href?.startsWith("/") ? "_self" : "_blank"}
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full bg-[#1c1d19] hover:bg-[#252722] border border-[#33352e] hover:border-[#FE7733]/50 text-[#FFFCE1] text-[11px] sm:text-xs font-medium font-[Outfit] transition-colors cursor-pointer"
             >

@@ -188,53 +188,31 @@ export default function DesignsVault() {
       <div className="absolute inset-0 grid-pattern opacity-20 pointer-events-none -z-10" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#141513] border border-[#42433D] text-[#FFA266] text-[11px] font-mono font-semibold uppercase tracking-widest mb-4">
-            <Sparkles size={13} className="text-[#FE7733]" />
-            <span>300,000+ COMMERCIAL VECTORS</span>
+        {/* Compact Visual Header + Category Filter Pills */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#141513] border border-[#383A33] text-[#FFA266] text-[11px] font-mono font-bold uppercase tracking-widest mb-3">
+              <Sparkles size={12} className="text-[#FE7733]" />
+              <span>300,000+ Commercial Vectors</span>
+            </div>
+            <h2 className="text-3xl sm:text-5xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] leading-[1.04]">
+              Curated Designs.{" "}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFFFFF] via-[#FE7733] to-[#FFA266]">
+                Ready to Cut &amp; Sell.
+              </span>
+            </h2>
           </div>
 
-          <h2 className="text-4xl sm:text-5xl lg:text-6xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] mb-5 leading-[1.05]">
-            CURATED DESIGNS. <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFFFFF] via-[#FE7733] to-[#FFA266]">
-              BUILT TO CUT & SELL.
-            </span>
-          </h2>
-
-          <p className="text-[#8B95A8] text-base sm:text-lg leading-relaxed">
-            {t("vault.subtitle")}
-          </p>
-
-          {/* Social Proof Metric Pill */}
-          <div className="flex flex-wrap items-center justify-center gap-6 mt-8 pt-6 border-t border-[#42433D]/40 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#FE7733] animate-pulse" />
-              <span className="text-[#FFFCE1] font-bold">{t("vault.proof.sales")}</span>
-            </div>
-            <div className="flex items-center gap-2 text-[#8B95A8]">
-              <ShieldCheck size={14} className="text-[#abff84]" />
-              <span>{t("vault.proof.license")}</span>
-            </div>
-            <div className="flex items-center gap-2 text-[#7c7c6f]">
-              <Check size={14} className="text-[#ff8709]" />
-              <span>{t("vault.proof.ready")}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Category Filter Pills (GSAP Pill Island) */}
-        <div className="flex items-center justify-center gap-2 flex-wrap mb-12">
-          <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433d] backdrop-blur-xl gap-1.5 flex-wrap justify-center">
+          <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433d] backdrop-blur-xl gap-1 flex-wrap self-start lg:self-auto">
             {CATEGORY_ITEMS.map((cat) => {
               const isSelected = selectedCategory === cat.id;
               return (
                 <button
                   key={cat.id}
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-[#abff84] text-[#0e100f] shadow-lg shadow-[#abff84]/20 scale-105"
+                      ? "bg-[#abff84] text-[#0e100f] shadow-lg shadow-[#abff84]/20"
                       : "text-[#7c7c6f] hover:text-[#fffce1] hover:bg-[#191919]"
                   }`}
                 >
@@ -286,31 +264,23 @@ export default function DesignsVault() {
                 </div>
 
                 {/* Card Content */}
-                <div className="p-6">
-                  <div className="flex items-center justify-between text-xs text-[#7c7c6f] mb-2">
+                <div className="p-5">
+                  <div className="flex items-center justify-between text-xs text-[#7c7c6f] mb-1.5">
                     <span className="flex items-center gap-1 text-[#ff8709] font-bold">
                       <Star size={12} fill="#ff8709" /> {pack.rating}
                     </span>
                     <span className="text-[#7c7c6f] font-mono">{pack.downloads} cuts</span>
                   </div>
 
-                  <h3 className="text-lg font-bold text-[#fffce1] mb-2 font-[Outfit] leading-snug group-hover:text-[#abff84] transition-colors">
+                  <h3 className="text-base sm:text-lg font-bold text-[#fffce1] mb-3 font-[Outfit] leading-snug group-hover:text-[#abff84] transition-colors">
                     {pack.title}
                   </h3>
 
-                  <p className="text-[#7c7c6f] text-xs leading-relaxed line-clamp-2 mb-4">
-                    {pack.desc}
-                  </p>
-
-                  <div className="space-y-1.5 pt-3 border-t border-[#42433d]/40 text-[11px]">
-                    <div className="flex justify-between">
-                      <span className="text-[#7c7c6f]">{t("vault.card.material")}</span>
-                      <span className="text-[#fffce1] font-medium">{pack.material}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#7c7c6f]">{t("vault.card.profit")}</span>
-                      <span className="text-[#abff84] font-mono font-bold">{pack.resalePrice}</span>
-                    </div>
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#42433d]/40 text-xs">
+                    <span className="text-[#8B95A8] truncate">{pack.material}</span>
+                    <span className="text-[#abff84] font-mono font-bold shrink-0">
+                      Resells {pack.resalePrice}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -329,33 +299,27 @@ export default function DesignsVault() {
           ))}
         </div>
 
-        {/* Vault Banner Call-To-Action (GSAP Studio Atelier Surface) */}
-        <div className="bg-gradient-to-r from-[#141513] via-[#191919] to-[#141513] border border-[#42433d] rounded-3xl p-8 sm:p-12 text-center relative overflow-hidden shadow-2xl">
-          <div className="absolute -right-20 -bottom-20 w-80 h-80 bg-[#0ae448]/10 rounded-full blur-[120px] pointer-events-none" />
-          
-          <span className="text-[11px] font-mono font-bold text-[#abff84] uppercase tracking-widest">{t("vault.banner.badge")}</span>
-          <h3 className="text-3xl sm:text-4xl font-black text-[#fffce1] mt-2 mb-4 font-[Outfit] tracking-tight">
-            {t("vault.banner.title")}
-          </h3>
-          <p className="text-[#7c7c6f] text-sm sm:text-base max-w-2xl mx-auto mb-8 leading-relaxed">
-            {t("vault.banner.sub")}
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a
-              href="https://app.0machine.com"
-              className="w-full sm:w-auto px-8 py-4 bg-[#fffce1] hover:bg-[#abff84] text-[#0e100f] font-black rounded-full text-sm transition-all shadow-xl hover:shadow-[0_0_25px_rgba(171,255,132,0.35)] flex items-center justify-center gap-2 active:scale-95 cursor-pointer font-[Outfit]"
-            >
-              <span>{t("vault.banner.ctaPro")}</span>
-              <ArrowRight size={16} />
-            </a>
-            <a
-              href="#pricing"
-              className="w-full sm:w-auto px-8 py-4 bg-[#141513] hover:bg-[#191919] text-[#fffce1] font-bold rounded-full text-sm border border-[#42433d] hover:border-[#abff84] transition-all cursor-pointer font-[Outfit]"
-            >
-              {t("vault.banner.ctaPlans")}
-            </a>
+        {/* Compact Single-Row Vault Bar */}
+        <div className="rounded-3xl bg-[#141513] border border-[#383A33] px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-center sm:text-left">
+            <ShieldCheck size={20} className="text-[#B1FA63] shrink-0 hidden sm:block" />
+            <div>
+              <span className="text-sm sm:text-base font-bold text-[#FFFCE1] font-[Outfit] block">
+                Unlock 300,000+ Commercial Laser Vectors
+              </span>
+              <span className="text-xs text-[#8B95A8]">
+                SVG · DXF · CDR · EPS · Full physical resale license included
+              </span>
+            </div>
           </div>
+
+          <a
+            href="https://app.0machine.com"
+            className="w-full sm:w-auto px-6 py-3 bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-black rounded-full text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shrink-0 font-[Outfit]"
+          >
+            <span>Browse Full Library</span>
+            <ArrowRight size={15} />
+          </a>
         </div>
       </div>
 

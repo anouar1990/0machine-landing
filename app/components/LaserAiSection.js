@@ -334,21 +334,21 @@ export default function LaserAiSection() {
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 relative z-10">
         {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-[#B1FA63] text-xs font-bold uppercase tracking-widest mb-3">
-            <Cpu size={14} />
-            <span>0MACHINE LASERAI ENGINE V2.0</span>
+        <div className="text-center max-w-2xl mx-auto mb-7">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-[#B1FA63] text-[11px] font-mono font-bold uppercase tracking-widest mb-3">
+            <Cpu size={13} />
+            <span>LaserAI Engine · Live Demo</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl font-extrabold font-[Outfit] text-white tracking-tight mb-3">
-            LaserAI Prompt Chat <br />
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] mb-2">
+            Type an Idea.{" "}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FE7733] via-[#FF8F50] to-[#B1FA63]">
-              Text to Clean Laser Cut Vector
+              Get Cut-Ready Vectors.
             </span>
           </h2>
 
-          <p className="text-gray-400 text-xs sm:text-sm leading-relaxed">
-            Enter your design idea in any language (Darija, French, English). Watch the CAD engine charge live from 0% to 100% and synthesize production-ready vector contours.
+          <p className="text-[#8B95A8] text-xs sm:text-sm">
+            Closed, kerf-clean SVG contours generated live in seconds.
           </p>
         </div>
 

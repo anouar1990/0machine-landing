@@ -36,6 +36,18 @@ const HERO_TABS = [
     specs: "Text-to-CAD · Auto-Bridge Stencils · 0.15mm Kerf Offset",
   },
   {
+    id: "birdhouse-studio",
+    label: "3D Birdhouse",
+    shortLabel: "Birdhouse",
+    path: "0machine.com/tools/birdhouse-generator",
+    href: "/tools/birdhouse-generator",
+    src: "/screenshots/screenshot-birdhouse-studio.webp",
+    alt: "0Machine 3D Birdhouse Ornament Studio with 6 interactive Neon Green 3D modifier handles",
+    tag: "NEW · 3D CAD",
+    badge: "Interactive 3D",
+    specs: "9 Interlocking Parts · 36 Decorative Styles · 6 Live 3D Gizmos · SVG/DXF",
+  },
+  {
     id: "nesting",
     labelKey: "hero.tab.nesting",
     shortLabelKey: "hero.tab.nesting.short",
@@ -71,6 +83,7 @@ const HERO_TABS = [
     label: "3D Box Studio",
     shortLabel: "Box 3D",
     path: "0machine.com/tools/box-generator",
+    href: "/tools/box-generator",
     src: "/screenshots/screenshot-box-generator.webp?v=20261201",
     alt: "0Machine Parametric Laser Cut Box Generator with Live Three.js 3D Preview and SVG/DXF Export",
     tag: "Live 3D & DXF/SVG",
@@ -142,58 +155,40 @@ export default function Hero() {
           </span>
         </h1>
 
-        {/* Subheadline (Outcome-Focused 20 Words) */}
-        <p className="text-sm sm:text-lg lg:text-xl text-[#8B95A8] max-w-3xl mx-auto mb-6 sm:mb-8 leading-relaxed font-normal px-4 sm:px-0">
-          Transform text briefs into kerf-compensated vector CAD, cut material scrap by 35% with automated nesting, and access a curated 300,000+ commercial laser cut library.
+        {/* Subheadline (Crisp 1-Line Value Prop) */}
+        <p className="text-sm sm:text-lg text-[#8B95A8] max-w-2xl mx-auto mb-7 leading-relaxed font-normal px-4 sm:px-0">
+          300K+ commercial vectors, text-to-SVG AI, 3D parametric CAD, true-shape nesting &amp; workshop OS.
         </p>
 
-        {/* Feature Tags (Minimal Hairline Pill Badges) */}
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 mb-8 sm:mb-10 max-w-3xl mx-auto">
-          <span className="text-[11px] font-mono text-[#FFFCE1] bg-[#141513] border border-[#42433D] px-3.5 py-1.5 rounded-full flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FE7733]" />
-            300,000+ Vectors
-          </span>
-          <span className="text-[11px] font-mono text-[#FFFCE1] bg-[#141513] border border-[#42433D] px-3.5 py-1.5 rounded-full flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63]" />
-            Commercial Resale License
-          </span>
-          <span className="text-[11px] font-mono text-[#FFFCE1] bg-[#141513] border border-[#42433D] px-3.5 py-1.5 rounded-full flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FE7733]" />
-            LightBurn C00/C01 Ready
-          </span>
-          <span className="text-[11px] font-mono text-[#FFFCE1] bg-[#141513] border border-[#42433D] px-3.5 py-1.5 rounded-full flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63]" />
-            SVG · DXF · CDR · EPS
-          </span>
-        </div>
-
-        {/* CTAs (High-Contrast Primary Orange Button + Secondary Lime Badge) */}
+        {/* CTAs */}
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center items-center mb-3 max-w-md mx-auto sm:max-w-none w-full">
           <a
-            href="#designs-vault"
-            onClick={() => trackEvent("cta_click", { button: "hero_designs_vault" })}
-            className="inline-flex items-center justify-center gap-2 px-8 py-4 w-full sm:w-auto rounded-full bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-black text-sm sm:text-base tracking-tight transition-all font-[Outfit] shadow-[0_0_28px_rgba(254,119,51,0.35)] hover:shadow-[0_0_38px_rgba(254,119,51,0.55)] active:scale-95 cursor-pointer"
+            href="https://app.0machine.com"
+            onClick={() => trackEvent("cta_click", { button: "hero_launch_app" })}
+            className="inline-flex items-center justify-center gap-2 px-8 py-3.5 w-full sm:w-auto rounded-full bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-black text-sm sm:text-base tracking-tight transition-all font-[Outfit] shadow-[0_0_28px_rgba(254,119,51,0.35)] hover:shadow-[0_0_38px_rgba(254,119,51,0.55)] active:scale-95 cursor-pointer"
           >
-            <span>Explore 300K+ Vault Free</span>
-            <span className="text-xs font-mono">↓</span>
+            <span>Launch Studio Free</span>
+            <span className="text-xs font-mono">→</span>
           </a>
           <a
-            href="#laser-ai"
-            onClick={() => trackEvent("cta_click", { button: "hero_laser_ai" })}
-            className="inline-flex items-center justify-center gap-2 px-8 py-4 w-full sm:w-auto rounded-full bg-[#141513] hover:bg-[#191919] border border-[#42433D] hover:border-[#B1FA63] text-[#FFFCE1] font-bold text-sm sm:text-base tracking-tight transition-all font-[Outfit] hover:shadow-[0_0_18px_rgba(177,250,99,0.2)] active:scale-95 cursor-pointer"
+            href="#cad-tools"
+            onClick={() => trackEvent("cta_click", { button: "hero_cad_tools" })}
+            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 w-full sm:w-auto rounded-full bg-[#141513] hover:bg-[#191919] border border-[#42433D] hover:border-[#B1FA63] text-[#FFFCE1] font-bold text-sm sm:text-base tracking-tight transition-all font-[Outfit] hover:shadow-[0_0_18px_rgba(177,250,99,0.2)] active:scale-95 cursor-pointer"
           >
-            <span>Try LaserAI Studio</span>
+            <span>Try 3D CAD &amp; AI</span>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/30 font-bold ml-1">
-              LIVE CAD
+              LIVE
             </span>
           </a>
         </div>
 
-        {/* Social Proof Line (Trust & Credibility) */}
-        <p className="text-xs sm:text-sm text-[#8B95A8] mb-8 sm:mb-12 max-w-2xl mx-auto flex items-center justify-center gap-2 flex-wrap">
-          <span>Trusted by 10,000+ Laser Workshops & Makers</span>
+        {/* Minimal Trust Strip */}
+        <p className="text-xs text-[#8B95A8] mb-8 sm:mb-10 max-w-2xl mx-auto flex items-center justify-center gap-2 flex-wrap font-mono">
+          <span>10,000+ Laser Workshops</span>
           <span className="text-[#42433D]">·</span>
-          <span className="text-[#B1FA63] font-medium">No Credit Card Required</span>
+          <span>LightBurn &amp; AutoCAD Ready</span>
+          <span className="text-[#42433D]">·</span>
+          <span className="text-[#B1FA63]">Free Forever Tier</span>
         </p>
 
         {/* MOCKUP SECTION WITH SCREENSHOT TABS */}
@@ -203,7 +198,7 @@ export default function Hero() {
         >
           {/* Mockup Quick Toggle Tabs */}
           <div className="flex items-center justify-center mb-4 w-full">
-            <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433D] backdrop-blur-xl shadow-2xl gap-1 max-w-full overflow-x-auto scrollbar-none justify-start sm:justify-center">
+            <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433D] backdrop-blur-xl shadow-2xl gap-1 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden justify-start sm:justify-center">
               {HERO_TABS.map((tab, idx) => {
                 const isActive = activeTab === idx;
                 const safeTr = (key, fallback) => {
@@ -248,22 +243,6 @@ export default function Hero() {
             t={t}
           />
         </motion.div>
-      </div>
-
-      {/* Scroll indicator */}
-      <div
-        className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 z-10"
-      >
-        <a href="#designs-vault" className="flex flex-col items-center gap-1.5 group cursor-pointer">
-          <span className="text-[10px] text-gray-500 group-hover:text-accent-400 tracking-wider transition-colors uppercase">
-            {t("vault.badge")}
-          </span>
-          <div
-            className="w-4 h-7 rounded-full border border-gray-700 group-hover:border-accent-500/50 flex items-start justify-center p-1 transition-colors"
-          >
-            <div className="w-1 h-1.5 rounded-full bg-accent-400 animate-bounce" />
-          </div>
-        </a>
       </div>
     </section>
   );
