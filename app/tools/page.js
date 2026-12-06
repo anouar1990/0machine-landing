@@ -2,7 +2,7 @@
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import ParticleField from "../components/ParticleField";
-import { Box, Calculator, Layers, Cpu, ArrowRight, ShieldCheck, Zap, Download, Sparkles, Grid } from "lucide-react";
+import { Box, Calculator, Layers, Cpu, ArrowRight, ShieldCheck, Zap, Download, Sparkles, Grid, Home } from "lucide-react";
 import Link from "next/link";
 
 export default function ToolsHubPage() {
@@ -24,6 +24,15 @@ export default function ToolsHubPage() {
       badge: "Most Popular",
       action: "Launch Box Generator →",
       features: ["Custom W × H × D & Thickness", "Automatic Kerf Offset (0.15mm)", "1-Click DXF & SVG Export", "100% Free · No Sign Up"],
+    },
+    {
+      title: "3D Birdhouse Ornament Generator",
+      desc: "Design custom 9-part wooden laser-cut birdhouse ornaments with live 3D assembly & exploded preview, 36 decorative styles, press-fit bumps, and 1:1 SVG/DXF export.",
+      href: "/tools/birdhouse-generator",
+      icon: Home,
+      badge: "New · 3D Studio",
+      action: "Launch Birdhouse Studio →",
+      features: ["Live 3D + Exploded & 1:1 Sheet View", "36 Hanger, Roof, Entrance & Base Styles", "Press-Fit Bumps & Kerf Offset", "Cut-Ready 1:1 SVG & AutoCAD DXF"],
     },
     {
       title: "Laser Power & Speed Test Matrix",

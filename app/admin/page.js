@@ -29,7 +29,7 @@ export default function AdminDashboard() {
   const [funnelDateFilter, setFunnelDateFilter] = useState("30d");
 
   // State data
-  const [stats, setStats] = useState({ dbSize: 0, tableSizes: {}, resend: { sent: 0, limit: 3000, remaining: 3000, is_mock: true } });
+  const [stats, setStats] = useState({ dbSize: 0, tableSizes: {} });
   const [usersList, setUsersList] = useState([]);
   const [messages, setMessages] = useState([]);
   const [designs, setDesigns] = useState([]);
@@ -214,19 +214,10 @@ export default function AdminDashboard() {
           tableSizes = dbData[0].table_sizes;
         }
 
-        // 2. Get Resend email API limits
-        const res = await fetch("/api/resend-limits", {
-          headers: {
-            Authorization: `Bearer ${session?.access_token || ""}`
-          }
-        });
-        const resendData = await res.json();
-
         setStats(prev => ({
           ...prev,
           dbSize: dbSizeBytes,
-          tableSizes: tableSizes,
-          resend: resendData
+          tableSizes: tableSizes
         }));
       }
 
@@ -936,7 +927,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* Stat Cards & Storage Overview */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 
                 {/* Card 1: Subscriptions */}
                 <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
@@ -975,26 +966,6 @@ export default function AdminDashboard() {
                   </div>
                   <p className="text-[9px] text-gray-500 mt-1.5">
                     Limit: 500 MB (Free tier)
-                  </p>
-                </div>
-
-                {/* Card 4: Resend API */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Resend API</span>
-                    <span className="p-1.5 bg-purple-500/10 rounded-lg text-purple-400"><Send size={16} /></span>
-                  </div>
-                  <h3 className="text-2xl font-bold text-white font-[Outfit]">
-                    {stats.resend.sent} / {stats.resend.limit}
-                  </h3>
-                  <div className="w-full bg-white/5 h-1.5 rounded-full mt-3 overflow-hidden">
-                    <div 
-                      className="bg-purple-500 h-full rounded-full" 
-                      style={{ width: `${(stats.resend.sent / stats.resend.limit) * 100}%` }}
-                    />
-                  </div>
-                  <p className="text-[9px] text-gray-500 mt-1.5">
-                    {stats.resend.is_mock ? "⚠️ Using simulated values" : "API Connected Live"}
                   </p>
                 </div>
               </div>

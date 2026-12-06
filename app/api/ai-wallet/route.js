@@ -9,41 +9,75 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kfydsuuelaxaffntdjxh.supabase.co';
-const defaultKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmeWRzdXVlbGF4YWZmbnRkanhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NDM1NDQsImV4cCI6MjA4ODExOTU0NH0._hb_RTEmoUevs3fjlv3IaZksZo7Ho3AdIdprYA1OaGQ';
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || defaultKey;
-const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
+function getSupabaseAdmin() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error('Server configuration error: missing Supabase service role credentials.');
+  }
+  return createClient(supabaseUrl, serviceRoleKey);
+}
+
+function extractBearerToken(req) {
+  const authHeader = req.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    return token || null;
+  }
+  return null;
+}
 
 export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
 export async function GET(req) {
+  let supabaseAdmin;
   try {
-    const { searchParams } = new URL(req.url);
-    const userId = searchParams.get('userId');
+    supabaseAdmin = getSupabaseAdmin();
+  } catch (configErr) {
+    console.error('[AI WALLET CONFIG ERROR]:', configErr.message);
+    return NextResponse.json(
+      { error: 'Server configuration error.' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
 
-    if (!userId) {
+  try {
+    // 1. Require and verify Supabase Bearer token server-side
+    const token = extractBearerToken(req);
+    if (!token) {
       return NextResponse.json(
-        { error: 'userId query parameter is required.' },
-        { status: 400, headers: corsHeaders }
+        { error: 'Unauthorized: Missing authentication token.' },
+        { status: 401, headers: corsHeaders }
       );
     }
 
-    // 1. Fetch or initialize wallet atomically
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Invalid or expired authentication token.' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    // Derive userId exclusively from verified Supabase user (ignore any ?userId= param)
+    const userId = authData.user.id;
+
+    // 2. Fetch or initialize wallet atomically for verified user
     const { data: walletData, error: walletErr } = await supabaseAdmin.rpc('get_or_create_ai_wallet', {
       p_user_id: userId,
     });
 
     if (walletErr) {
-      console.error('[AI WALLET API] Error fetching wallet:', walletErr);
+      console.error('[AI WALLET API] Error fetching wallet:', walletErr.message);
       return NextResponse.json(
         { error: 'Failed to retrieve AI wallet.' },
         { status: 500, headers: corsHeaders }
       );
     }
 
-    // 2. Fetch recent credit ledger transactions
+    // 3. Fetch recent credit ledger transactions scoped to verified user
     const { data: transactions, error: txErr } = await supabaseAdmin
       .from('ai_credit_transactions')
       .select('id, amount, balance_after, type, description, reference_id, created_at')
@@ -70,11 +104,10 @@ export async function GET(req) {
       { headers: corsHeaders }
     );
   } catch (err) {
-    console.error('[AI WALLET API ERROR]:', err);
+    console.error('[AI WALLET API ERROR]:', err.message || err);
     return NextResponse.json(
-      { error: err.message || 'Internal server error.' },
+      { error: 'Internal server error.' },
       { status: 500, headers: corsHeaders }
     );
   }
 }
-

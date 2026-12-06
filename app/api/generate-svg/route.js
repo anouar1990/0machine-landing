@@ -10,10 +10,23 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://kfydsuuelaxaffntdjxh.supabase.co";
-const defaultKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmeWRzdXVlbGF4YWZmbnRkanhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NDM1NDQsImV4cCI6MjA4ODExOTU0NH0._hb_RTEmoUevs3fjlv3IaZksZo7Ho3AdIdprYA1OaGQ";
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || defaultKey;
-const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
+function getSupabaseAdmin() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Server configuration error: missing Supabase service role credentials.");
+  }
+  return createClient(supabaseUrl, serviceRoleKey);
+}
+
+function extractBearerToken(req) {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    return token || null;
+  }
+  return null;
+}
 
 // In-memory sliding-window rate limiter per client IP (20 requests / minute)
 const rateLimitMap = new Map();
@@ -344,20 +357,75 @@ export async function OPTIONS() {
 
 export async function POST(req) {
   const startTime = Date.now();
+  let supabaseAdmin;
   try {
-    // 1. Client IP & Rate Limiting
-    const forwarded = req.headers.get("x-forwarded-for");
-    const clientIp = forwarded ? forwarded.split(",")[0].trim() : "127.0.0.1";
-    const rateCheck = checkRateLimit(clientIp);
+    supabaseAdmin = getSupabaseAdmin();
+  } catch (configErr) {
+    console.error("[generate-svg] Config error:", configErr.message);
+    return NextResponse.json(
+      { error: "Server configuration error." },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+
+  let userId = null;
+  let genId = null;
+  let creditDeducted = false;
+  let creditRefunded = false;
+
+  const refundCreditOnce = async (reason) => {
+    if (!creditDeducted || creditRefunded || !userId || !genId) return;
+    creditRefunded = true;
+    try {
+      const { error: refundErr } = await supabaseAdmin.rpc("add_ai_credits", {
+        p_user_id: userId,
+        p_credits: 1,
+        p_reference_id: `refund_${genId}`,
+        p_description: `Refund for failed LaserAI generation (${reason})`,
+      });
+      if (refundErr) {
+        console.error(`[generate-svg] Credit refund failed for ${genId}:`, refundErr.message);
+      } else {
+        console.log(`[generate-svg] Refunded 1 credit for failed generation ${genId} (${reason})`);
+      }
+    } catch (refundEx) {
+      console.error(`[generate-svg] Credit refund exception for ${genId}:`, refundEx.message);
+    }
+  };
+
+  try {
+    // 1. Require and verify Supabase Bearer token server-side
+    const token = extractBearerToken(req);
+    if (!token) {
+      return NextResponse.json(
+        { error: "Unauthorized: Missing authentication token." },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user) {
+      return NextResponse.json(
+        { error: "Unauthorized: Invalid or expired authentication token." },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    // Derive userId exclusively from verified Supabase user (never trust request body userId)
+    userId = authData.user.id;
+
+    // 2. Per-user Rate Limiting (runs only after authentication, keyed by verified userId)
+    // NOTE: In-memory Map is per serverless instance; distributed Redis/KV rate limiting is a follow-up.
+    const rateCheck = checkRateLimit(userId);
     if (!rateCheck.allowed) {
-      console.warn(`[generate-svg] Rate limit exceeded for IP: ${clientIp.slice(0, 7)}***`);
+      console.warn(`[generate-svg] Rate limit exceeded for user: ${userId.slice(0, 8)}***`);
       return NextResponse.json(
         { error: `Too many requests. Please wait ${rateCheck.resetInSec}s before retrying.` },
         { status: 429, headers: corsHeaders }
       );
     }
 
-    // 2. Input Validation
+    // 3. Input Validation
     let body;
     try {
       body = await req.json();
@@ -368,7 +436,7 @@ export async function POST(req) {
       );
     }
 
-    const { prompt, mode = "cut-engrave", targetWidthMm = 120, userId } = body;
+    const { prompt, mode = "cut-engrave", targetWidthMm = 120 } = body;
 
     if (!prompt || typeof prompt !== "string" || prompt.trim().length < 2) {
       return NextResponse.json(
@@ -384,35 +452,39 @@ export async function POST(req) {
       );
     }
 
-    // AI Wallet Credit Pre-Check (Reject before calling Gemini if user has 0 credits)
-    if (userId) {
-      try {
-        const { data: walletData, error: walletErr } = await supabaseAdmin.rpc("get_or_create_ai_wallet", {
-          p_user_id: userId,
-        });
+    const cleanPrompt = prompt.trim();
 
-        if (walletErr) {
-          console.warn("[generate-svg] Wallet pre-check warning:", walletErr.message);
-        } else {
-          const balance = walletData?.balance ?? 0;
-          if (balance < 1) {
-            return NextResponse.json(
-              {
-                error: "Insufficient AI credits. Please recharge your AI wallet to generate CAD vectors.",
-                code: "INSUFFICIENT_CREDITS",
-                balance,
-                required: 1,
-              },
-              { status: 402, headers: corsHeaders }
-            );
-          }
-        }
-      } catch (checkErr) {
-        console.warn("[generate-svg] Error during wallet pre-check:", checkErr.message);
-      }
+    // 4. Atomic Credit Deduction BEFORE paid generation (prevents concurrent race conditions & free bypasses)
+    genId = `gen_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const { data: deductResult, error: deductErr } = await supabaseAdmin.rpc("deduct_ai_credits", {
+      p_user_id: userId,
+      p_credits: 1,
+      p_reference_id: genId,
+      p_description: `LaserAI CAD Generation: "${cleanPrompt.slice(0, 30)}"`,
+    });
+
+    if (deductErr) {
+      console.error("[generate-svg] Credit deduction error:", deductErr.message);
+      return NextResponse.json(
+        { error: "Failed to process AI credit deduction. Please try again." },
+        { status: 500, headers: corsHeaders }
+      );
     }
 
-    const cleanPrompt = prompt.trim();
+    if (!deductResult?.success) {
+      return NextResponse.json(
+        {
+          error: deductResult?.error || "Insufficient AI credits. Please recharge your AI wallet to generate CAD vectors.",
+          code: deductResult?.code || "INSUFFICIENT_CREDITS",
+          balance: deductResult?.balance ?? 0,
+          required: deductResult?.required ?? 1,
+        },
+        { status: 402, headers: corsHeaders }
+      );
+    }
+
+    creditDeducted = true;
+    const remainingCredits = deductResult.balance ?? 0;
     const clampedWidth = Math.max(30, Math.min(1000, Number(targetWidthMm) || 120));
 
     const recraftKey = process.env.RECRAFT_API_KEY;
@@ -632,6 +704,7 @@ Return ONLY raw SVG code inside:
 
     // 5. Structural CAM SVG Validation
     if (!cleanedSvg.includes("<svg") || !cleanedSvg.includes("</svg>")) {
+      await refundCreditOnce("malformed_svg");
       return NextResponse.json(
         { error: "SVG output appears truncated or malformed. Please retry." },
         { status: 422, headers: corsHeaders }
@@ -641,6 +714,7 @@ Return ONLY raw SVG code inside:
     // Verify presence of geometry elements
     const hasGeometry = /<(?:path|circle|rect|polygon|polyline|line)\b/i.test(cleanedSvg);
     if (!hasGeometry) {
+      await refundCreditOnce("empty_geometry");
       return NextResponse.json(
         { error: "Generated SVG contains no cut or engrave geometry elements." },
         { status: 422, headers: corsHeaders }
@@ -648,30 +722,7 @@ Return ONLY raw SVG code inside:
     }
 
     const durationMs = Date.now() - startTime;
-    console.log(`[LaserAI] Success for "${cleanPrompt.slice(0, 30)}" (${cleanedSvg.length} bytes, ${durationMs}ms)`);
-
-    // 6. Deduct credit ONLY after successful generation and CAM validation
-    let remainingCredits = null;
-    if (userId) {
-      try {
-        const genId = `gen_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const { data: deductResult, error: deductErr } = await supabaseAdmin.rpc("deduct_ai_credits", {
-          p_user_id: userId,
-          p_credits: 1,
-          p_reference_id: genId,
-          p_description: `LaserAI CAD Generation: "${cleanPrompt.slice(0, 30)}"`,
-        });
-
-        if (deductErr) {
-          console.warn("[LaserAI] Failed to record credit deduction:", deductErr.message);
-        } else if (deductResult) {
-          remainingCredits = deductResult.balance;
-          console.log(`[LaserAI] Deducted 1 credit for user ${userId}. Remaining balance: ${remainingCredits}`);
-        }
-      } catch (deductErr) {
-        console.warn("[LaserAI] Deduction exception:", deductErr.message);
-      }
-    }
+    console.log(`[LaserAI] Success for "${cleanPrompt.slice(0, 30)}" (${cleanedSvg.length} bytes, ${durationMs}ms, remaining=${remainingCredits})`);
 
     return NextResponse.json(
       {
@@ -693,9 +744,10 @@ Return ONLY raw SVG code inside:
       { headers: corsHeaders }
     );
   } catch (err) {
+    await refundCreditOnce("unhandled_error");
     console.error("[generate-svg] Unhandled error:", err.message || err);
     return NextResponse.json(
-      { error: err.message || "Internal server error occurred." },
+      { error: "Internal server error occurred." },
       { status: 500, headers: corsHeaders }
     );
   }

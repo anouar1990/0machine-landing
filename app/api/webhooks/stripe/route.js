@@ -15,15 +15,14 @@ const getStripe = () => {
   });
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kfydsuuelaxaffntdjxh.supabase.co';
-const defaultKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmeWRzdXVlbGF4YWZmbnRkanhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NDM1NDQsImV4cCI6MjA4ODExOTU0NH0._hb_RTEmoUevs3fjlv3IaZksZo7Ho3AdIdprYA1OaGQ';
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || defaultKey;
-
-if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-  console.warn('[STRIPE WEBHOOK INIT WARNING] SUPABASE_SERVICE_ROLE_KEY is missing.');
-}
-
-const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
+const getSupabaseAdmin = () => {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error('Server configuration error: missing Supabase service role credentials.');
+  }
+  return createClient(supabaseUrl, serviceRoleKey);
+};
 
 // Verified Pro & Legacy Price IDs to guarantee existing subscribers retain full access
 const PRO_PRICE_IDS = new Set([
@@ -39,6 +38,14 @@ const STARTER_PRICE_IDS = new Set([
 ]);
 
 export async function POST(req) {
+  let supabaseAdmin;
+  try {
+    supabaseAdmin = getSupabaseAdmin();
+  } catch (configErr) {
+    console.error('[STRIPE WEBHOOK CONFIG ERROR]', configErr.message);
+    return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
+  }
+
   const bodyText = await req.text();
   const sig = req.headers.get('stripe-signature');
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -358,6 +365,7 @@ async function updateUserSubscriptionInSupabase({
   cancelAtPeriodEnd = false,
 }) {
   console.log(`[STRIPE WEBHOOK DB UPDATE] Synchronizing Supabase user_settings...`);
+  const supabaseAdmin = getSupabaseAdmin();
 
   let targetUserId = userId;
 

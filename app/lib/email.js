@@ -1,4 +1,24 @@
-import { EmailService } from "./email-service";
+import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+
+let sesClientInstance = null;
+
+function getSesClient() {
+  const region = process.env.AWS_REGION || "us-east-1";
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
+
+  if (!accessKeyId || !secretAccessKey) {
+    return null;
+  }
+
+  if (!sesClientInstance) {
+    sesClientInstance = new SESClient({
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+    });
+  }
+  return sesClientInstance;
+}
 
 export async function sendSubscriptionReceiptEmail({
   userEmail,
@@ -85,11 +105,37 @@ export async function sendSubscriptionReceiptEmail({
 </html>
   `;
 
-  console.log(`[EMAIL SERVICE RECEIPT] Routing subscription receipt email for: ${userEmail}`);
-  return await EmailService.send({
-    to: userEmail,
-    subject: `🎉 Welcome to ${planName} — Subscription Receipt & Next Renewal Date`,
-    html: htmlContent,
-    purpose: "transactional"
-  });
+  const fromEmail = process.env.SES_FROM_EMAIL || "0machine@cooldelo.com";
+  const fromName = process.env.SES_FROM_NAME || "0Machine";
+  const subject = `🎉 Welcome to ${planName} — Subscription Receipt & Next Renewal Date`;
+
+  const client = getSesClient();
+  if (!client) {
+    console.warn(`[EMAIL SES] Skipping subscription receipt for ${userEmail}: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY not configured.`);
+    return { success: false, skipped: true, reason: "AWS SES credentials not configured" };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const command = new SendEmailCommand({
+      Source: `${fromName} <${fromEmail}>`,
+      Destination: { ToAddresses: [userEmail] },
+      Message: {
+        Subject: { Data: subject, Charset: "UTF-8" },
+        Body: {
+          Html: { Data: htmlContent, Charset: "UTF-8" },
+        },
+      },
+    });
+    const response = await client.send(command, { abortSignal: controller.signal });
+    console.log(`[EMAIL SES] Sent subscription receipt to ${userEmail} (MessageId: ${response.MessageId})`);
+    return { success: true, provider: "aws_ses", messageId: response.MessageId };
+  } catch (err) {
+    console.error(`[EMAIL SES] Failed to send subscription receipt to ${userEmail}:`, err?.message || err);
+    return { success: false, provider: "aws_ses", error: err?.message || "SES send failed" };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
