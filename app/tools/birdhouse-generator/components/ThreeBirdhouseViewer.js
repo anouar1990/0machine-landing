@@ -319,7 +319,16 @@ export default function ThreeBirdhouseViewer({
       const asmPos = new THREE.Vector3(...part.assembled.pos);
       const explodeVec = new THREE.Vector3(...part.assembled.explodeDir);
 
-      // Flat position centered around origin on XZ plane
+      // Flat position & per-part 2D net rotation centered around origin on XZ plane
+      const rot = part.flatRotRad || 0;
+      const cr = Math.cos(rot);
+      const sr = Math.sin(rot);
+      const partFlatBasis = new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(cr, 0, -sr),
+        new THREE.Vector3(-sr, 0, -cr),
+        new THREE.Vector3(0, 1, 0)
+      );
+      const partFlatQuat = new THREE.Quaternion().setFromRotationMatrix(partFlatBasis);
       const flatX = part.sheetOffset.x - sheet.width * 0.5;
       const flatZ = -(part.sheetOffset.y - sheet.height * 0.5);
       const flatPos = new THREE.Vector3(flatX, 0, flatZ);
@@ -330,7 +339,7 @@ export default function ThreeBirdhouseViewer({
         asmQuat,
         explodeVec,
         flatPos,
-        flatQuat,
+        flatQuat: partFlatQuat,
       };
     });
 

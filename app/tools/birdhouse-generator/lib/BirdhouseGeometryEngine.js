@@ -902,10 +902,9 @@ export function calculateBirdhouse(rawConfig = {}) {
   const wallOuter = buildGableWallOuter();
   const frontHole = buildEntranceShape(entranceStyle, 0, entranceY, entranceDia, true);
 
-  // Entrance Frame (ring around entrance shape)
+  // Entrance Frame (ring around entrance shape — radially scaled so concave shapes like heart/star never self-intersect)
   const frameInner = buildEntranceShape(entranceStyle, 0, 0, entranceDia, true);
-  const frameOuterBase = buildEntranceShape(entranceStyle, 0, 0, entranceDia, false);
-  const frameOuter = ensureCCW(offsetPolygon(frameOuterBase, T));
+  const frameOuter = buildEntranceShape(entranceStyle, 0, 0, entranceDia + T * 2.0, false);
 
   // Base Plate
   const baseMargin = Math.max(T * 1.35, bodyWidth * 0.09);
@@ -1138,39 +1137,123 @@ export function calculateBirdhouse(rawConfig = {}) {
     },
   ];
 
-  // Shelf-pack the 9 parts cleanly on a 2D cut sheet (for 1:1 flat layout + SVG/DXF export)
-  const gap = Math.max(4, T * 1.4);
-  const bboxes = rawParts.map((p) => getBBox(p.outer));
-  const totalArea = bboxes.reduce((acc, b) => acc + (b.w + gap) * (b.h + gap), 0);
-  const targetRowWidth = Math.max(Math.sqrt(totalArea) * 1.28, Math.max(...bboxes.map((b) => b.w)) + gap * 2);
+  // Unfolded Birdhouse Cross-Net 1:1 Layout (matches assembled geometry & immediately recognizable as a birdhouse!)
+  const flatRotById = {
+    base: 0,
+    front_wall: 0,
+    back_wall: Math.PI,
+    entrance_frame: 0,
+    left_side: Math.PI * 0.5,
+    right_side: -Math.PI * 0.5,
+    left_roof: -Math.PI * 0.5,
+    right_roof: Math.PI * 0.5,
+    upper_hanger: 0,
+  };
 
-  let cursorX = gap;
-  let cursorY = gap;
-  let rowHeight = 0;
-  let sheetWidth = 0;
+  const rot2D = (pt, ang) => {
+    if (!ang) return { x: pt.x, y: pt.y };
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    return { x: pt.x * c - pt.y * s, y: pt.x * s + pt.y * c };
+  };
 
-  const parts = rawParts.map((part, idx) => {
-    const bb = bboxes[idx];
-    if (cursorX > gap && cursorX + bb.w + gap > targetRowWidth) {
-      cursorX = gap;
-      cursorY += rowHeight + gap;
-      rowHeight = 0;
-    }
-    const offsetX = cursorX - bb.minX;
-    const offsetY = cursorY - bb.minY;
-    cursorX += bb.w + gap;
-    rowHeight = Math.max(rowHeight, bb.h);
-    sheetWidth = Math.max(sheetWidth, cursorX);
+  const gap = Math.max(4.5, T * 1.5);
+  const rawById = Object.fromEntries(rawParts.map((p) => [p.id, p]));
+  const rbb = Object.fromEntries(
+    rawParts.map((p) => {
+      const ang = flatRotById[p.id] || 0;
+      return [p.id, getBBox(p.outer.map((pt) => rot2D(pt, ang)))];
+    })
+  );
 
+  // Place Base Plate centered at (0,0), unfold Front/Back walls above/below, Side walls & Roofs left/right
+  const netOrigins = {};
+  netOrigins.base = { x: -rbb.base.cx, y: -rbb.base.cy };
+
+  const baseHalfW = rbb.base.w * 0.5;
+  const baseHalfH = rbb.base.h * 0.5;
+
+  // Front Wall upright directly above Base Plate
+  netOrigins.front_wall = {
+    x: -rbb.front_wall.cx,
+    y: baseHalfH + gap - rbb.front_wall.minY,
+  };
+  const fwCenterY = netOrigins.front_wall.y + rbb.front_wall.cy;
+
+  // Back Wall mirrored upside-down directly below Base Plate
+  netOrigins.back_wall = {
+    x: -rbb.back_wall.cx,
+    y: -baseHalfH - gap - rbb.back_wall.maxY,
+  };
+
+  // Left Side Wall & Left Roof Panel unfolding to the left
+  netOrigins.left_side = {
+    x: -baseHalfW - gap - rbb.left_side.maxX,
+    y: -rbb.left_side.cy,
+  };
+  const lsMinX = netOrigins.left_side.x + rbb.left_side.minX;
+  netOrigins.left_roof = {
+    x: lsMinX - gap - rbb.left_roof.maxX,
+    y: -rbb.left_roof.cy,
+  };
+
+  // Right Side Wall & Right Roof Panel unfolding to the right
+  netOrigins.right_side = {
+    x: baseHalfW + gap - rbb.right_side.minX,
+    y: -rbb.right_side.cy,
+  };
+  const rsMaxX = netOrigins.right_side.x + rbb.right_side.maxX;
+  netOrigins.right_roof = {
+    x: rsMaxX + gap - rbb.right_roof.minX,
+    y: -rbb.right_roof.cy,
+  };
+
+  // Entrance Trim Ring nestled upper-left of Front Wall (above Left Wing)
+  const leftWingTopY = Math.max(baseHalfH, rbb.left_side.h * 0.5, rbb.left_roof.h * 0.5);
+  netOrigins.entrance_frame = {
+    x: -rbb.front_wall.w * 0.5 - gap - rbb.entrance_frame.maxX,
+    y: Math.max(leftWingTopY + gap - rbb.entrance_frame.minY, fwCenterY - rbb.entrance_frame.cy),
+  };
+
+  // Upper Ridge Hanger nestled upper-right of Front Wall (above Right Wing)
+  const rightWingTopY = Math.max(baseHalfH, rbb.right_side.h * 0.5, rbb.right_roof.h * 0.5);
+  netOrigins.upper_hanger = {
+    x: rbb.front_wall.w * 0.5 + gap - rbb.upper_hanger.minX,
+    y: Math.max(rightWingTopY + gap - rbb.upper_hanger.minY, fwCenterY - rbb.upper_hanger.cy),
+  };
+
+  let netMinX = Infinity,
+    netMinY = Infinity,
+    netMaxX = -Infinity,
+    netMaxY = -Infinity;
+  rawParts.forEach((p) => {
+    const b = rbb[p.id];
+    const o = netOrigins[p.id];
+    netMinX = Math.min(netMinX, o.x + b.minX);
+    netMinY = Math.min(netMinY, o.y + b.minY);
+    netMaxX = Math.max(netMaxX, o.x + b.maxX);
+    netMaxY = Math.max(netMaxY, o.y + b.maxY);
+  });
+
+  const sheetPad = Math.max(6, T * 2.0);
+  const shiftX = -netMinX + sheetPad;
+  const shiftY = -netMinY + sheetPad;
+  const sheetWidth = netMaxX - netMinX + sheetPad * 2;
+  const sheetHeight = netMaxY - netMinY + sheetPad * 2;
+
+  const parts = rawParts.map((part) => {
+    const rotRad = flatRotById[part.id] || 0;
+    const bb = rbb[part.id];
+    const offsetX = netOrigins[part.id].x + shiftX;
+    const offsetY = netOrigins[part.id].y + shiftY;
     return {
       ...part,
+      flatRotRad: rotRad,
       bbox: bb,
       sheetOffset: { x: offsetX, y: offsetY },
       flatCenter: { x: offsetX + bb.cx, y: offsetY + bb.cy },
     };
   });
-
-  const sheetHeight = cursorY + rowHeight + gap;
   const totalHeightMm = Number((yAtSpineSide + apexHalfSlot + crestHeight + T).toFixed(1));
   const totalWidthMm = Number(
     Math.max(
@@ -1284,15 +1367,29 @@ export function calculateBirdhouse(rawConfig = {}) {
   };
 }
 
+function rotateSheetPts(pts, rotRad) {
+  if (!rotRad) return pts;
+  const c = Math.cos(rotRad);
+  const s = Math.sin(rotRad);
+  return pts.map((p) => ({
+    x: p.x * c - p.y * s,
+    y: p.x * s + p.y * c,
+  }));
+}
+
 function getExportedPartContours(part, addKerf, kerfMm) {
   const k = addKerf ? kerfMm : 0;
+  const rot = part.flatRotRad || 0;
   // Outer contour is CCW (+k shifts outward); hole contours are CW (ensureCCW + (-k) then ensureCW shifts inward)
-  const outer = k ? ensureCCW(offsetPolygon(ensureCCW(part.outer), k)) : part.outer;
-  const holes = part.holes.map((h) => {
+  const rawOuter = k ? ensureCCW(offsetPolygon(ensureCCW(part.outer), k)) : part.outer;
+  const rawHoles = part.holes.map((h) => {
     if (!k) return h;
     return ensureCW(offsetPolygon(ensureCCW(h), -k));
   });
-  return { outer, holes };
+  return {
+    outer: rotateSheetPts(rawOuter, rot),
+    holes: rawHoles.map((h) => rotateSheetPts(h, rot)),
+  };
 }
 
 function ptsToSvgPath(pts, ox, oy, sheetH) {
@@ -1310,46 +1407,62 @@ function ptsToSvgPath(pts, ox, oy, sheetH) {
 }
 
 /**
- * Generates 1:1 millimeter SVG cutting plan.
- * Inner holes are Red (#FF0000) so laser cutters cut interior slots/holes first;
- * Outer perimeters are Black (#000000).
+ * Generates 1:1 millimeter SVG cutting plan in unfolded Birdhouse Cross-Net layout.
+ * Uses explicit inline stroke/fill attributes (zero CSS <style> dependency) and high-contrast
+ * LightBurn layer colors visible on both dark browser tabs and white CAD workspaces:
+ * - C01 (#0066FF Blue): Interior slots & entrance holes (cut first)
+ * - C02 (#FF0000 Red): Outer part perimeters (cut second)
  */
 export function generateBirdhouseSvg(calcResult) {
   const { params, parts, sheet } = calcResult;
   const w = sheet.width.toFixed(3);
   const h = sheet.height.toFixed(3);
 
-  const groups = parts
-    .map((part, idx) => {
-      const { outer, holes } = getExportedPartContours(part, params.addKerf, params.kerfMm);
-      const ox = part.sheetOffset.x;
-      const oy = part.sheetOffset.y;
+  const innerHolePaths = [];
+  const outerCutPaths = [];
 
-      const holePaths = holes
-        .map(
-          (hole) =>
-            `    <path class="hole-contour" d="${ptsToSvgPath(hole, ox, oy, sheet.height)}" />`
-        )
-        .join("\n");
-      const outerPath = `    <path class="outer-contour" d="${ptsToSvgPath(outer, ox, oy, sheet.height)}" />`;
+  parts.forEach((part) => {
+    const { outer, holes } = getExportedPartContours(part, params.addKerf, params.kerfMm);
+    const ox = part.sheetOffset.x;
+    const oy = part.sheetOffset.y;
 
-      return `  <g id="BIRDHOUSE_PART_0${idx + 1}" data-name="${part.name}">\n${
-        holePaths ? holePaths + "\n" : ""
-      }${outerPath}\n  </g>`;
-    })
-    .join("\n");
+    holes.forEach((hole) => {
+      innerHolePaths.push(
+        `    <!-- ${part.name} (Inner Cut) -->\n    <path fill="none" stroke="#0066FF" stroke-width="0.2" d="${ptsToSvgPath(
+          hole,
+          ox,
+          oy,
+          sheet.height
+        )}" />`
+      );
+    });
 
-  const bumpNote = params.addBumps ? `${params.bumpDiameter.toFixed(4)} mm` : "off";
-  const kerfNote = params.addKerf ? `${params.kerfMm.toFixed(4)} mm` : "off";
+    outerCutPaths.push(
+      `    <!-- ${part.name} (Outer Perimeter) -->\n    <path fill="none" stroke="#FF0000" stroke-width="0.22" d="${ptsToSvgPath(
+        outer,
+        ox,
+        oy,
+        sheet.height
+      )}" />`
+    );
+  });
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!-- 0Machine Parametric Birdhouse Ornament | Material: ${params.T.toFixed(4)} mm; Press-fit bumps: ${bumpNote}; Kerf: ${kerfNote} -->
-<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" shape-rendering="geometricPrecision">
-  <style>
-    .hole-contour { fill: none; stroke: #ff0000; stroke-width: 0.1; stroke-linejoin: round; }
-    .outer-contour { fill: none; stroke: #000000; stroke-width: 0.1; stroke-linejoin: round; }
-  </style>
-${groups}
+  const bumpNote = params.addBumps ? `${params.bumpDiameter.toFixed(3)} mm` : "off";
+  const kerfNote = params.addKerf ? `${params.kerfMm.toFixed(3)} mm` : "off";
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" shape-rendering="geometricPrecision">
+  <!-- 0Machine Parametric 3D Birdhouse Ornament Cutting Plan -->
+  <!-- Material: ${params.T.toFixed(2)} mm | Size: ${params.totalHeightMm}x${params.totalWidthMm}x${params.totalDepthMm} mm | Bumps: ${bumpNote} | Kerf: ${kerfNote} -->
+  <metadata>
+    <generator>0Machine Laser OS (https://0machine.com/tools/birdhouse-generator)</generator>
+  </metadata>
+  <g id="INNER_CUTS_01" inkscape:label="C01 - Inner Slots and Holes" fill="none" stroke="#0066FF" stroke-width="0.2" stroke-linecap="round" stroke-linejoin="round">
+${innerHolePaths.join("\n")}
+  </g>
+  <g id="OUTER_CUTS_02" inkscape:label="C02 - Outer Cut Perimeters" fill="none" stroke="#FF0000" stroke-width="0.22" stroke-linecap="round" stroke-linejoin="round">
+${outerCutPaths.join("\n")}
+  </g>
 </svg>`;
 }
 
