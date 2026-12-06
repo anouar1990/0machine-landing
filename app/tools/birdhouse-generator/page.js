@@ -18,6 +18,8 @@ import {
   Home,
   Download,
   Lock,
+  Unlock,
+  UserPlus,
   Sparkles,
   Layers,
   Sliders,
@@ -26,8 +28,6 @@ import {
   Check,
   ChevronDown,
   RotateCcw,
-  ShieldCheck,
-  ArrowRight,
   AlertCircle,
   Zap,
 } from "lucide-react";
@@ -92,18 +92,6 @@ const CURATED_PRESETS = [
   },
 ];
 
-function isAdminEmail(email = "") {
-  const e = email.toLowerCase();
-  return (
-    e.endsWith("@0machine.com") ||
-    e.endsWith("@cooldelo.com") ||
-    e === "anouarkharbache@gmail.com" ||
-    e === "cooldelodxf@gmail.com" ||
-    e === "jocasisto@gmail.com" ||
-    e === "anwarreal120@gmail.com"
-  );
-}
-
 export default function BirdhouseOrnamentGeneratorPage() {
   // Core Parametric State (always stored in exact mm internally)
   const [unit, setUnit] = useState("mm"); // 'mm' | 'in'
@@ -140,55 +128,25 @@ export default function BirdhouseOrnamentGeneratorPage() {
   const [explodedPercent, setExplodedPercent] = useState(0);
   const [showGuideModal, setShowGuideModal] = useState(false);
 
-  // Auth & Pro Export Gate State
+  // Auth & Free Sign-Up Unlock State
   const [user, setUser] = useState(null);
-  const [isProUser, setIsProUser] = useState(false);
   const [showExportGateModal, setShowExportGateModal] = useState(false);
   const [pendingFormat, setPendingFormat] = useState("svg");
-  const [authMode, setAuthMode] = useState("login"); // 'login' | 'signup'
+  const [authMode, setAuthMode] = useState("signup"); // 'signup' | 'login'
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [downloadNotice, setDownloadNotice] = useState(null);
 
-  const checkProStatus = async (sessionUser) => {
-    if (!sessionUser) {
-      setUser(null);
-      setIsProUser(false);
-      return false;
-    }
-    setUser(sessionUser);
-    if (isAdminEmail(sessionUser.email)) {
-      setIsProUser(true);
-      return true;
-    }
-    try {
-      const { data } = await supabase
-        .from("user_settings")
-        .select("subscription_status, plan")
-        .eq("user_id", sessionUser.id)
-        .maybeSingle();
-      const active =
-        data?.subscription_status === "active" ||
-        data?.subscription_status === "trialing";
-      const pro = active && (data?.plan === "pro" || !data?.plan || data?.plan !== "free");
-      setIsProUser(Boolean(pro));
-      return Boolean(pro);
-    } catch {
-      setIsProUser(false);
-      return false;
-    }
-  };
-
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      checkProStatus(session?.user || null);
+      setUser(session?.user || null);
     });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      checkProStatus(session?.user || null);
+      setUser(session?.user || null);
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -343,13 +301,7 @@ export default function BirdhouseOrnamentGeneratorPage() {
     setTimeout(() => setDownloadNotice(null), 3000);
   };
 
-  const handleExportRequest = (format) => {
-    if (!user || !isProUser) {
-      setPendingFormat(format);
-      setAuthError(null);
-      setShowExportGateModal(true);
-      return;
-    }
+  const downloadFormatNow = (format) => {
     if (format === "svg") {
       const svg = generateBirdhouseSvg(calcResult);
       triggerBrowserDownload(
@@ -367,28 +319,58 @@ export default function BirdhouseOrnamentGeneratorPage() {
     }
   };
 
+  const openSignUpModal = (format = "svg") => {
+    setPendingFormat(format);
+    setAuthMode("signup");
+    setAuthError(null);
+    setShowExportGateModal(true);
+  };
+
+  const handleExportRequest = (format) => {
+    if (!user) {
+      openSignUpModal(format);
+      return;
+    }
+    downloadFormatNow(format);
+  };
+
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthLoading(true);
     setAuthError(null);
     try {
-      if (authMode === "login") {
+      if (authMode === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+        if (error) {
+          if (error.message?.toLowerCase().includes("already registered")) {
+            setAuthMode("login");
+            setAuthError(
+              "This email is already registered. Log in below to download."
+            );
+            setAuthLoading(false);
+            return;
+          }
+          throw error;
+        }
+        if (data?.user) {
+          setUser(data.user);
+          setShowExportGateModal(false);
+          downloadFormatNow(pendingFormat);
+        }
+      } else {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: authEmail.trim(),
           password: authPassword,
         });
         if (error) throw error;
-        const proOk = await checkProStatus(data.user);
-        if (proOk) {
+        if (data?.user) {
+          setUser(data.user);
           setShowExportGateModal(false);
+          downloadFormatNow(pendingFormat);
         }
-      } else {
-        const { data, error } = await supabase.auth.signUp({
-          email: authEmail.trim(),
-          password: authPassword,
-        });
-        if (error) throw error;
-        await checkProStatus(data.user);
       }
     } catch (err) {
       setAuthError(err?.message || "Authentication failed.");
@@ -929,58 +911,106 @@ export default function BirdhouseOrnamentGeneratorPage() {
                 </div>
               </div>
 
-              {/* Download SVG & DXF Card (Pro / Sign-in Gated) */}
+              {/* Download SVG & DXF Card (Locked until Free Sign-Up) */}
               <div className="bg-[#171A21] border border-white/10 rounded-xl p-3.5 space-y-2.5 shrink-0 mt-auto">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-white">
                     Download 1:1 Cutting Files
                   </span>
-                  {isProUser ? (
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/30">
-                      Pro Unlocked
+                  {user ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/30">
+                      <Unlock size={10} />
+                      Unlocked
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/5 text-gray-300 border border-white/10">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#FE7733]/15 text-[#FE7733] border border-[#FE7733]/30">
                       <Lock size={10} />
-                      Pro Export
+                      Locked
                     </span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleExportRequest("svg")}
-                    className="py-2.5 px-3 rounded-xl font-bold text-xs bg-[#FE7733] hover:bg-[#e56524] text-white transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-[#FE7733]/20"
-                  >
-                    <Download size={13} />
-                    <span>Download SVG</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportRequest("dxf")}
-                    className="py-2.5 px-3 rounded-xl font-bold text-xs bg-[#232732] hover:bg-[#2d3240] text-white border border-white/15 transition-all flex items-center justify-center gap-1.5"
-                  >
-                    <Download size={13} />
-                    <span>Download DXF</span>
-                  </button>
-                </div>
+                {user ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleExportRequest("svg")}
+                        className="py-2.5 px-3 rounded-xl font-bold text-xs bg-[#FE7733] hover:bg-[#e56524] text-white transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-[#FE7733]/20"
+                      >
+                        <Download size={13} />
+                        <span>Download SVG</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportRequest("dxf")}
+                        className="py-2.5 px-3 rounded-xl font-bold text-xs bg-[#232732] hover:bg-[#2d3240] text-white border border-white/15 transition-all flex items-center justify-center gap-1.5"
+                      >
+                        <Download size={13} />
+                        <span>Download DXF</span>
+                      </button>
+                    </div>
 
-                {downloadNotice && (
-                  <div className="flex items-center gap-2 text-xs text-[#B1FA63] bg-[#B1FA63]/10 border border-[#B1FA63]/25 rounded-lg px-3 py-1.5">
-                    <Check size={13} />
-                    <span>{downloadNotice}</span>
-                  </div>
+                    {downloadNotice && (
+                      <div className="flex items-center gap-2 text-xs text-[#B1FA63] bg-[#B1FA63]/10 border border-[#B1FA63]/25 rounded-lg px-3 py-1.5">
+                        <Check size={13} />
+                        <span>{downloadNotice}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowGuideModal(true)}
+                      className="w-full py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-gray-300 flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Info size={12} />
+                      <span>About &amp; Assembly Instructions</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openSignUpModal("svg")}
+                        title="Sign up free to unlock SVG download"
+                        className="py-2 px-3 rounded-xl font-semibold text-xs bg-[#0F1218] hover:bg-[#191E28] text-gray-400 hover:text-gray-200 border border-white/10 transition-all flex items-center justify-center gap-1.5"
+                      >
+                        <Lock size={12} className="text-[#FE7733]" />
+                        <span>Download SVG</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openSignUpModal("dxf")}
+                        title="Sign up free to unlock DXF download"
+                        className="py-2 px-3 rounded-xl font-semibold text-xs bg-[#0F1218] hover:bg-[#191E28] text-gray-400 hover:text-gray-200 border border-white/10 transition-all flex items-center justify-center gap-1.5"
+                      >
+                        <Lock size={12} className="text-[#FE7733]" />
+                        <span>Download DXF</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openSignUpModal("svg")}
+                        className="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs bg-[#FE7733] hover:bg-[#e56524] text-white transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-[#FE7733]/25"
+                      >
+                        <UserPlus size={13} />
+                        <span>Sign Up Free to Unlock</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="About & Assembly Instructions"
+                        title="About & Assembly Instructions"
+                        onClick={() => setShowGuideModal(true)}
+                        className="py-2.5 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition-colors shrink-0"
+                      >
+                        <Info size={14} />
+                      </button>
+                    </div>
+                  </>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowGuideModal(true)}
-                  className="w-full py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-gray-300 flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Info size={12} />
-                  <span>About &amp; Assembly Instructions</span>
-                </button>
               </div>
             </aside>
 
@@ -1006,7 +1036,7 @@ export default function BirdhouseOrnamentGeneratorPage() {
         </div>
       </main>
 
-      {/* Sign-In / Upgrade to Pro Export Modal */}
+      {/* Free Sign-Up / Log-In Unlock Modal */}
       {showExportGateModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#171A21] border border-white/15 rounded-2xl max-w-md w-full p-6 relative shadow-2xl">
@@ -1021,130 +1051,122 @@ export default function BirdhouseOrnamentGeneratorPage() {
 
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/30 mb-3">
               <Zap size={12} />
-              <span>0Machine Pro CAD Suite</span>
+              <span>Free CAD Export Unlock</span>
             </div>
 
-            {!user ? (
-              <>
-                <h2 className="text-xl font-bold text-white font-[Outfit] mb-1.5">
-                  Sign in to download your {pendingFormat.toUpperCase()} file
-                </h2>
-                <p className="text-xs text-gray-400 mb-5 leading-relaxed">
-                  3D customization is free in-browser. Sign in with an active
-                  0Machine Pro account to export 1:1 kerf-compensated{" "}
-                  {pendingFormat.toUpperCase()} laser cutting plans.
-                </p>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-1.5">
+              {authMode === "signup"
+                ? `Sign up free to download your ${pendingFormat.toUpperCase()} file`
+                : `Log in to download your ${pendingFormat.toUpperCase()} file`}
+            </h2>
+            <p className="text-xs text-gray-400 mb-4 leading-relaxed">
+              Create your free 0Machine account in seconds to unlock instant 1:1
+              LightBurn SVG &amp; AutoCAD DXF cutting files.
+            </p>
 
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  className="w-full py-2.5 px-4 rounded-xl bg-white text-gray-900 font-bold text-xs hover:bg-gray-100 transition-colors mb-4"
-                >
-                  Continue with Google
-                </button>
+            {/* 1-Click Google OAuth */}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="w-full py-2.5 px-4 rounded-xl bg-white text-gray-900 font-bold text-xs hover:bg-gray-100 transition-colors flex items-center justify-center gap-2.5 shadow"
+            >
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                />
+              </svg>
+              <span>Continue with Google</span>
+            </button>
 
-                <form onSubmit={handleAuthSubmit} className="space-y-3">
-                  <input
-                    type="email"
-                    required
-                    placeholder="Workshop email address"
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F1218] border border-white/15 text-xs text-white focus:outline-none focus:border-[#FE7733]"
-                  />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Password"
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F1218] border border-white/15 text-xs text-white focus:outline-none focus:border-[#FE7733]"
-                  />
+            <div className="flex items-center gap-3 my-3.5 text-[10px] text-gray-500 uppercase tracking-widest font-mono">
+              <div className="flex-1 h-px bg-white/10" />
+              <span>or with email</span>
+              <div className="flex-1 h-px bg-white/10" />
+            </div>
 
-                  {authError && (
-                    <div className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2.5">
-                      <AlertCircle size={14} />
-                      <span>{authError}</span>
-                    </div>
-                  )}
+            {/* Segmented Sign Up / Log In Switcher */}
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#0F1218] border border-white/10 mb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signup");
+                  setAuthError(null);
+                }}
+                className={`py-2 rounded-lg text-xs font-bold transition-all ${
+                  authMode === "signup"
+                    ? "bg-[#FE7733] text-white shadow"
+                    : "text-gray-400 hover:text-white"
+                }`}
+              >
+                Sign Up Free
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("login");
+                  setAuthError(null);
+                }}
+                className={`py-2 rounded-lg text-xs font-bold transition-all ${
+                  authMode === "login"
+                    ? "bg-[#FE7733] text-white shadow"
+                    : "text-gray-400 hover:text-white"
+                }`}
+              >
+                Log In
+              </button>
+            </div>
 
-                  <button
-                    type="submit"
-                    disabled={authLoading}
-                    className="w-full py-3 rounded-xl bg-[#FE7733] hover:bg-[#e56524] text-white font-bold text-xs transition-colors"
-                  >
-                    {authLoading
-                      ? "Verifying..."
-                      : authMode === "login"
-                      ? "Sign In & Check Pro Access"
-                      : "Create Account"}
-                  </button>
-                </form>
+            <form onSubmit={handleAuthSubmit} className="space-y-3">
+              <input
+                type="email"
+                required
+                placeholder="Workshop email address"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F1218] border border-white/15 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Password (min 6 characters)"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F1218] border border-white/15 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+              />
 
-                <div className="flex items-center justify-between mt-4 pt-4 border-t border-white/10 text-xs text-gray-400">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAuthMode(authMode === "login" ? "signup" : "login")
-                    }
-                    className="hover:text-white underline"
-                  >
-                    {authMode === "login"
-                      ? "Need an account? Sign up"
-                      : "Already have an account? Sign in"}
-                  </button>
-                  <Link
-                    href="/#pricing"
-                    className="text-[#B1FA63] font-semibold hover:underline flex items-center gap-1"
-                  >
-                    <span>View Pro Plans</span>
-                    <ArrowRight size={12} />
-                  </Link>
+              {authError && (
+                <div className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2.5">
+                  <AlertCircle size={14} className="shrink-0" />
+                  <span>{authError}</span>
                 </div>
-              </>
-            ) : (
-              <>
-                <h2 className="text-xl font-bold text-white font-[Outfit] mb-2">
-                  Upgrade to 0Machine Pro to Export
-                </h2>
-                <p className="text-xs text-gray-400 mb-5 leading-relaxed">
-                  Signed in as <strong className="text-white">{user.email}</strong>.
-                  Upgrade to 0Machine Pro to unlock unlimited 1:1 SVG &amp; DXF
-                  downloads, autonomous true-shape nesting, and LaserAI Studio.
-                </p>
+              )}
 
-                <ul className="space-y-2 mb-6 text-xs text-gray-300">
-                  <li className="flex items-center gap-2">
-                    <ShieldCheck size={14} className="text-[#10B981]" />
-                    <span>Unlimited 9-part Birdhouse SVG &amp; AutoCAD R12 DXF exports</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ShieldCheck size={14} className="text-[#10B981]" />
-                    <span>All 36 decorative hanger, roof, entrance &amp; base styles</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ShieldCheck size={14} className="text-[#10B981]" />
-                    <span>Full commercial license to sell physical ornaments</span>
-                  </li>
-                </ul>
-
-                <div className="flex flex-col gap-2.5">
-                  <Link
-                    href="/#pricing"
-                    className="w-full py-3 rounded-xl bg-[#FE7733] hover:bg-[#e56524] text-white font-bold text-xs text-center transition-colors"
-                  >
-                    Unlock 0Machine Pro →
-                  </Link>
-                  <a
-                    href="https://app.0machine.com"
-                    className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-semibold text-xs text-center transition-colors"
-                  >
-                    Open Inside 0Machine Workshop App
-                  </a>
-                </div>
-              </>
-            )}
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full py-3 rounded-xl bg-[#FE7733] hover:bg-[#e56524] text-white font-bold text-xs transition-colors shadow-lg shadow-[#FE7733]/25"
+              >
+                {authLoading
+                  ? "Creating account..."
+                  : authMode === "signup"
+                  ? `Create Free Account & Download ${pendingFormat.toUpperCase()}`
+                  : `Log In & Download ${pendingFormat.toUpperCase()}`}
+              </button>
+            </form>
           </div>
         </div>
       )}
