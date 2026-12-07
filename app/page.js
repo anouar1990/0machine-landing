@@ -1,11 +1,52 @@
 import HomeClient from "./HomeClient";
+import { VERIFIED_FAQ_ITEMS } from "./content/faqItems";
 
 export const metadata = {
-  title: "0Machine Planner — Run Your Entire Laser Workshop Smarter, Faster, Easier",
+  title: "0Machine — Your Entire Laser Workshop. One Operating System.",
   description:
-    "The all-in-one platform for laser cutters & CNC makers: 300,000+ commercial vector library, LaserAI text-to-vector studio, true-shape nesting, and workshop management.",
+    "Manage and grow your laser workshop from one connected workspace. Create AI vectors, generate parametric 3D CAD, optimize sheet nesting, and track production, inventory, quotes, and profit.",
+  alternates: {
+    canonical: "https://www.0machine.com",
+  },
+  openGraph: {
+    title: "0Machine — Your Entire Laser Workshop. One Operating System.",
+    description:
+      "Design, generate, nest, produce, and manage your laser business — all in one connected workspace.",
+    url: "https://www.0machine.com",
+    siteName: "0Machine",
+    type: "website",
+    images: [
+      {
+        url: "https://www.0machine.com/assets/designs/world_map.webp",
+        width: 1200,
+        height: 900,
+        alt: "0Machine Connected Laser Workshop Operating System",
+      },
+    ],
+  },
 };
 
 export default function Page() {
-  return <HomeClient />;
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: VERIFIED_FAQ_ITEMS.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+      />
+      <HomeClient />
+    </>
+  );
 }

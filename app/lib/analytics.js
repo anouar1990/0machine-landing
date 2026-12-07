@@ -12,17 +12,31 @@ export const GA_TRACKING_ID = process.env.NEXT_PUBLIC_GA_TRACKING_ID || 'G-8V921
 
 const firedEventsCache = new Set();
 
+const ATTRIBUTION_KEYS = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'variant',
+  'fbclid',
+  'ttclid',
+  'gclid',
+  'msclkid',
+];
+
 /**
- * Capture and store UTM parameters and experiment variant from URL query params.
+ * Capture and store UTM parameters, ad click IDs, and experiment variant from URL query params.
+ * Never captures personal or sensitive user data.
  */
 export function captureUTMs() {
   if (!IS_BROWSER) return;
   try {
     const urlParams = new URLSearchParams(window.location.search);
     const utms = {};
-    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'variant'].forEach((key) => {
+    ATTRIBUTION_KEYS.forEach((key) => {
       const val = urlParams.get(key);
-      if (val) utms[key] = val;
+      if (val) utms[key] = val.slice(0, 180);
     });
 
     const v = urlParams.get('variant')?.toUpperCase();
@@ -78,6 +92,67 @@ export function getSavedUTMs() {
   } catch (e) {
     return { variant: getSavedVariant() };
   }
+}
+
+/**
+ * Build an outbound URL to app.0machine.com preserving non-PII campaign attribution
+ * (utm_source, utm_medium, utm_campaign, utm_content, utm_term, variant, click IDs).
+ */
+export function buildAppAttributionUrl(baseUrl = 'https://app.0machine.com', extraParams = {}) {
+  if (!IS_BROWSER) return baseUrl;
+  try {
+    captureUTMs();
+    const url = new URL(baseUrl);
+    const saved = getSavedUTMs();
+    ATTRIBUTION_KEYS.forEach((key) => {
+      const val = saved[key];
+      if (!val) return;
+      // Only attach default variant 'A' if other campaign UTMs exist or variant was explicitly set in URL/storage
+      if (key === 'variant' && val === 'A' && !localStorage.getItem('0machine_variant')) {
+        return;
+      }
+      if (!url.searchParams.has(key)) {
+        url.searchParams.set(key, String(val));
+      }
+    });
+    Object.entries(extraParams || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        url.searchParams.set(k, String(v));
+      }
+    });
+    return url.toString();
+  } catch (e) {
+    return baseUrl;
+  }
+}
+
+/**
+ * Observe a DOM element once and fire a section-view analytics event when >= 25% visible.
+ */
+export function observeSectionView(element, eventName, metadata = {}) {
+  if (!IS_BROWSER || !element || !eventName) return () => {};
+  const dedupeKey = `section_view:${eventName}`;
+  if (firedEventsCache.has(dedupeKey)) return () => {};
+
+  if (typeof IntersectionObserver === 'undefined') {
+    trackEvent(eventName, metadata, dedupeKey);
+    return () => {};
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          trackEvent(eventName, metadata, dedupeKey);
+          observer.disconnect();
+        }
+      });
+    },
+    { threshold: 0.2 }
+  );
+
+  observer.observe(element);
+  return () => observer.disconnect();
 }
 
 function getSessionId() {
@@ -169,6 +244,8 @@ export async function trackEvent(eventName, metadata = {}, dedupeKey = null) {
   if (window.fbq) {
     if (eventName === 'signup_completed') {
       window.fbq('track', 'CompleteRegistration', payload);
+    } else if (eventName === 'signup_started') {
+      window.fbq('track', 'Lead', payload);
     } else if (eventName === 'pro_feature_viewed') {
       window.fbq('track', 'ViewContent', { content_name: metadata.feature || 'pro_feature' });
     } else if (eventName === 'checkout_started') {

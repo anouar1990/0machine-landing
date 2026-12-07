@@ -1,88 +1,118 @@
 "use client";
-import React from "react";
-import { Star } from "lucide-react";
+import Link from "next/link";
+import { FileCode2, ShieldCheck, MonitorSmartphone, Sliders, ArrowRight } from "lucide-react";
 
-const METRICS = [
-  { value: "10,000+", label: "Active Makers & Shops" },
-  { value: "300K+", label: "Commercial Cut Files" },
-  { value: "-35%", label: "Average Sheet Scrap" },
-  { value: "4.9/5", label: "Workshop Rating" },
+const VERIFIED_TRUST_PILLARS = [
+  {
+    icon: FileCode2,
+    label: "Open CAD File Standards",
+    title: "W3C SVG 1.1 & AutoCAD R12 DXF",
+    desc: "Export clean, closed-contour vector files with color-coded Cut, Score, and Engrave layers ready for LightBurn, RDWorks (Ruida), xTool Creative Space, Glowforge, and Vectric.",
+  },
+  {
+    icon: Sliders,
+    label: "Live Browser Verification",
+    title: "Test Tools Before Paying",
+    desc: "Inspect live 3D parametric generators, sheet nesting calculations, job costing formulas, and interactive AI vector generation before upgrading.",
+  },
+  {
+    icon: ShieldCheck,
+    label: "Transparent Licensing & Billing",
+    title: "No Lock-In · Stripe Checkout",
+    desc: "Start on Free Forever without a credit card. Paid plans include physical-product commercial usage on Vault designs and can be canceled anytime.",
+  },
+  {
+    icon: MonitorSmartphone,
+    label: "Cross-Device Workspace",
+    title: "Desktop, Bench Tablet & Phone",
+    desc: "Prepare CAD and nesting layouts on your desktop, check presets at the laser bed, and send PDF or WhatsApp quotes from your phone browser.",
+  },
 ];
 
-const REVIEWS = [
-  {
-    quote:
-      "True-shape nesting paid for our Pro plan in one afternoon of 3mm birch cuts.",
-    name: "Julian R.",
-    role: "CO2 Workshop Owner · Lyon",
-    avatar: "JR",
-  },
-  {
-    quote:
-      "I generate custom SVG ornaments in LaserAI and send WhatsApp quotes right from my phone.",
-    name: "Maya C.",
-    role: "Etsy Laser Seller · Austin",
-    avatar: "MC",
-  },
-  {
-    quote:
-      "Having presets, sheet stock, 3D box/birdhouse CAD, and job costing in one place is unmatched.",
-    name: "Tariq P.",
-    role: "CNC & Fiber Studio · Casablanca",
-    avatar: "TP",
-  },
+const COMPATIBLE_WORKFLOWS = [
+  "LightBurn (C00 / C01 / C02 Layers)",
+  "xTool Creative Space",
+  "Ruida / RDWorks",
+  "Glowforge App",
+  "LaserGRBL",
+  "AutoCAD R12 DXF",
+  "Vectric & CNC Routers",
 ];
 
 export default function SocialProof() {
   return (
-    <section className="relative py-20 sm:py-24 bg-[#0B0D0C] border-t border-[#2A2C27] overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-        {/* Compact 4-Metric Bar */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-10">
-          {METRICS.map((m) => (
-            <div
-              key={m.label}
-              className="rounded-2xl bg-[#131513] border border-[#2C2E28] px-5 py-5 text-center"
-            >
-              <div className="text-3xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] tracking-tight">
-                {m.value}
-              </div>
-              <div className="text-xs font-mono text-[#8B95A8] mt-1">
-                {m.label}
-              </div>
-            </div>
-          ))}
+    <section
+      id="proof"
+      className="relative py-16 sm:py-24 bg-[#0E100F] border-b border-[#232520]"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="max-w-3xl mb-10 sm:mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#2C2E28] bg-[#141513] mb-4">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
+              Technical Proof &amp; Compatibility
+            </span>
+          </div>
+          <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] leading-[1.1] tracking-[-0.025em] mb-4">
+            Engineered Around Standard Laser Workflows.
+          </h2>
+          <p className="text-base text-[#94A0B2] leading-relaxed">
+            0Machine works alongside the laser controller software and machines already on your shop floor — using verifiable file standards and transparent plan terms.
+          </p>
         </div>
 
-        {/* 3 Crisp 1-Sentence Maker Reviews */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-          {REVIEWS.map((r) => (
-            <div
-              key={r.name}
-              className="rounded-3xl bg-[#131513] border border-[#2C2E28] p-6 flex flex-col justify-between gap-5"
-            >
-              <div>
-                <div className="flex items-center gap-1 text-[#FE7733] mb-3">
-                  {[0, 1, 2, 3, 4].map((k) => (
-                    <Star key={k} size={13} fill="#FE7733" />
-                  ))}
-                </div>
-                <p className="text-sm text-[#FFFCE1]/90 leading-relaxed">
-                  &ldquo;{r.quote}&rdquo;
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 pt-3 border-t border-white/5">
-                <div className="w-9 h-9 rounded-full bg-[#FE7733]/15 border border-[#FE7733]/30 flex items-center justify-center text-xs font-bold text-[#FE7733]">
-                  {r.avatar}
-                </div>
+        {/* 4 Verifiable Trust Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          {VERIFIED_TRUST_PILLARS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-[#262823] bg-[#131513] p-5 flex flex-col justify-between gap-4"
+              >
                 <div>
-                  <div className="text-xs font-bold text-white">{r.name}</div>
-                  <div className="text-[11px] text-[#8B95A8]">{r.role}</div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="w-8 h-8 rounded-lg bg-[#181A17] border border-[#2A2C26] text-[#B1FA63] flex items-center justify-center">
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#8B95A8]">
+                      {item.label}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold font-[Outfit] text-[#FFFCE1] mb-1.5">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#94A0B2] leading-relaxed">
+                    {item.desc}
+                  </p>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
+        </div>
+
+        {/* Verified Format & Software Strip + Live Tool Verification Link */}
+        <div className="rounded-xl border border-[#232520] bg-[#121412] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-mono uppercase tracking-wider text-[#8B95A8] mr-1">
+              Verified Export Targets:
+            </span>
+            {COMPATIBLE_WORKFLOWS.map((item) => (
+              <span
+                key={item}
+                className="px-2.5 py-1 rounded-md bg-[#171916] border border-[#2A2C26] text-xs font-mono text-[#D6DCE8]"
+              >
+                {item}
+              </span>
+            ))}
+          </div>
+
+          <Link
+            href="/tools"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#FE7733] hover:text-[#FF955E] font-[Outfit] flex-shrink-0"
+          >
+            <span>Test Free CAD Utilities</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

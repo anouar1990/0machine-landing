@@ -15,6 +15,7 @@ import {
   Download
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { trackEvent } from "../lib/analytics";
 
 const REFERENCE_PILLS = [
   {
@@ -39,7 +40,7 @@ const REFERENCE_PILLS = [
   },
 ];
 
-export default function LaserAiSection() {
+export default function LaserAiSection({ embedded = false }) {
   const [customPrompt, setCustomPrompt] = useState("");
   const [activeMode, setActiveMode] = useState("cut-engrave");
   const [fileTypeTab, setFileTypeTab] = useState("svg"); // "svg" | "preview"
@@ -127,7 +128,7 @@ export default function LaserAiSection() {
             sessionStorage.removeItem("0machine_pending_laser_svg");
             sessionStorage.removeItem("0machine_pending_laser_prompt");
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     });
 
@@ -156,12 +157,15 @@ export default function LaserAiSection() {
   const handleSelectPill = (pill) => {
     setCustomPrompt(pill.prompt);
     setActiveMode(pill.mode);
+    trackEvent("ai_studio_click", { action: "select_example_prompt", mode: pill.mode });
   };
 
   const handleSendPrompt = async (promptToSend = null, modeToSend = null) => {
     const p = (promptToSend || customPrompt).trim();
     const m = modeToSend || activeMode;
     if (!p || isGenerating) return;
+
+    trackEvent("ai_studio_click", { action: "generate_vector", mode: m });
 
     setGenError(null);
     setIsGenerating(true);
@@ -264,6 +268,7 @@ export default function LaserAiSection() {
 
     try {
       if (authMode === "signup") {
+        trackEvent("signup_started", { source: "laser_ai_modal", method: "email" });
         const { data, error } = await supabase.auth.signUp({
           email: authEmail.trim(),
           password: authPassword,
@@ -279,6 +284,7 @@ export default function LaserAiSection() {
           throw error;
         }
 
+        trackEvent("signup_completed", { source: "laser_ai_modal", method: "email" });
         setIsUnlocked(true);
         setShowAuthModal(false);
       } else {
@@ -302,12 +308,13 @@ export default function LaserAiSection() {
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
     setAuthError(null);
+    trackEvent("signup_started", { source: "laser_ai_modal", method: "google" });
 
     if (typeof window !== "undefined" && currentSvg) {
       try {
         sessionStorage.setItem("0machine_pending_laser_svg", currentSvg);
         sessionStorage.setItem("0machine_pending_laser_prompt", currentPromptTitle || "");
-      } catch (e) {}
+      } catch (e) { }
     }
 
     try {
@@ -328,71 +335,52 @@ export default function LaserAiSection() {
   };
 
   return (
-    <section id="laser-ai" suppressHydrationWarning className="relative py-20 sm:py-28 bg-[#0D0E11] text-gray-200 overflow-hidden border-t border-[#42433d]/40">
-      {/* Background ambient technical grid */}
-      <div className="absolute inset-0 grid-pattern opacity-15 pointer-events-none -z-10" />
+    <div
+      id="laser-ai"
+      suppressHydrationWarning
+      className={
+        embedded
+          ? "relative text-gray-200"
+          : "relative py-20 sm:py-28 bg-[#0D0E11] text-gray-200 overflow-hidden border-t border-[#42433d]/40"
+      }
+    >
+      {!embedded && (
+        <div className="absolute inset-0 grid-pattern opacity-15 pointer-events-none -z-10" />
+      )}
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 relative z-10">
-        {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-7">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-[#B1FA63] text-[11px] font-mono font-bold uppercase tracking-widest mb-3">
-            <Cpu size={13} />
-            <span>LaserAI Engine · Live Demo</span>
+      <div className={embedded ? "w-full relative z-10" : "max-w-4xl mx-auto px-4 sm:px-6 relative z-10"}>
+        {!embedded && (
+          <div className="text-center max-w-2xl mx-auto mb-7">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-[#B1FA63] text-[11px] font-mono font-bold uppercase tracking-widest mb-3">
+              <Cpu size={13} />
+              <span>LaserAI Engine · Live Demo</span>
+            </div>
+
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] mb-2">
+              Type an Idea.{" "}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FE7733] via-[#FF8F50] to-[#B1FA63]">
+                Get Cut-Ready Vectors.
+              </span>
+            </h2>
+
+            <p className="text-[#8B95A8] text-xs sm:text-sm">
+              Closed, kerf-clean SVG contours generated live in seconds.
+            </p>
           </div>
+        )}
 
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] mb-2">
-            Type an Idea.{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FE7733] via-[#FF8F50] to-[#B1FA63]">
-              Get Cut-Ready Vectors.
-            </span>
-          </h2>
-
-          <p className="text-[#8B95A8] text-xs sm:text-sm">
-            Closed, kerf-clean SVG contours generated live in seconds.
-          </p>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* STANDALONE DEDICATED LASERAI PROMPT CHAT V2.0 CONTAINER ("bohdha")         */}
-        {/* MATCHING EXACT USER REFERENCE SCREENSHOT (100% PIXEL PERFECT ALIGNMENT)  */}
-        {/* ========================================================================= */}
-        <div className="bg-[#18181B] border border-white/10 rounded-3xl shadow-2xl overflow-hidden p-5 sm:p-8 space-y-5">
-          {/* Top Label & Quick Toggle for Lock/Unlock Testing */}
+        <div className="bg-[#141513] border border-[#2C2E28] rounded-2xl shadow-xl overflow-hidden p-4 sm:p-6 space-y-4">
+          {/* Top Label */}
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs sm:text-sm font-normal text-gray-300">
               Start with a shape, a theme, or a full brief.
             </div>
-
-            {/* Quick Interactive Test Toggle */}
-            <button
-              type="button"
-              onClick={() => {
-                if (!isUnlocked) {
-                  setShowAuthModal(true);
-                } else {
-                  setIsUnlocked(false);
-                }
-              }}
-              title={isUnlocked ? "Click to lock for testing" : "Click to open Sign Up Unlock Modal"}
-              aria-label={isUnlocked ? "Laser CAD unlocked. Click to test locked mode." : "Laser CAD locked. Click to sign up and unlock."}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${
-                isUnlocked
-                  ? "bg-[#10B981]/15 border border-[#10B981]/30 text-[#10B981] hover:bg-[#10B981]/25"
-                  : "bg-[#FE7733]/15 border border-[#FE7733]/30 text-[#FE7733] hover:bg-[#FE7733]/25"
-              }`}
-            >
-              {isUnlocked ? (
-                <>
-                  <Unlock size={13} aria-hidden="true" />
-                  <span>Unlocked</span>
-                </>
-              ) : (
-                <>
-                  <Lock size={13} aria-hidden="true" />
-                  <span>Locked (Sign Up)</span>
-                </>
-              )}
-            </button>
+            {isUnlocked && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#10B981]/15 border border-[#10B981]/30 text-[#10B981]">
+                <Unlock size={12} aria-hidden="true" />
+                <span>SVG Export Ready</span>
+              </span>
+            )}
           </div>
 
           {/* 4 Reference Pills (Matching Screenshot Exactly: rounded-full pills, 44px min touch target) */}
@@ -420,11 +408,10 @@ export default function LaserAiSection() {
               <button
                 type="button"
                 onClick={() => setFileTypeTab("svg")}
-                className={`px-3.5 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${
-                  fileTypeTab === "svg"
+                className={`px-3.5 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${fileTypeTab === "svg"
                     ? "bg-[#1C1D24] text-white shadow-sm"
                     : "text-gray-400 hover:text-gray-200"
-                }`}
+                  }`}
               >
                 <span>SVG cut file</span>
                 <span className="text-[10px] font-mono text-[#FFA526] font-black uppercase">FREE</span>
@@ -432,11 +419,10 @@ export default function LaserAiSection() {
               <button
                 type="button"
                 onClick={() => setFileTypeTab("preview")}
-                className={`px-3.5 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${
-                  fileTypeTab === "preview"
+                className={`px-3.5 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${fileTypeTab === "preview"
                     ? "bg-[#1C1D24] text-white shadow-sm"
                     : "text-gray-400 hover:text-gray-200"
-                }`}
+                  }`}
               >
                 <span>Image preview</span>
                 <span className="text-[10px] font-mono text-gray-500 font-semibold uppercase">LIMITED</span>
@@ -486,11 +472,10 @@ export default function LaserAiSection() {
               type="button"
               onClick={() => handleSendPrompt()}
               disabled={isGenerating || !customPrompt.trim()}
-              className={`w-full sm:w-36 min-h-[48px] px-6 py-4 rounded-2xl text-sm font-extrabold tracking-wide transition-all cursor-pointer shadow-lg flex items-center justify-center focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none ${
-                isGenerating || !customPrompt.trim()
+              className={`w-full sm:w-36 min-h-[48px] px-6 py-4 rounded-2xl text-sm font-extrabold tracking-wide transition-all cursor-pointer shadow-lg flex items-center justify-center focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none ${isGenerating || !customPrompt.trim()
                   ? "bg-[#252528] text-gray-500 cursor-not-allowed opacity-60"
                   : "bg-[#FDB237] hover:bg-[#FFA526] text-black shadow-[#FDB237]/25 active:scale-95"
-              }`}
+                }`}
             >
               {isGenerating ? (
                 <span className="flex items-center gap-1.5">
@@ -750,18 +735,16 @@ export default function LaserAiSection() {
                 <button
                   type="button"
                   onClick={() => setAuthMode("signup")}
-                  className={`flex-1 min-h-[36px] py-1.5 rounded-lg font-bold text-xs transition-all focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none ${
-                    authMode === "signup" ? "bg-[#FE7733] text-white shadow" : "text-gray-400 hover:text-white"
-                  }`}
+                  className={`flex-1 min-h-[36px] py-1.5 rounded-lg font-bold text-xs transition-all focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none ${authMode === "signup" ? "bg-[#FE7733] text-white shadow" : "text-gray-400 hover:text-white"
+                    }`}
                 >
                   Sign Up Free
                 </button>
                 <button
                   type="button"
                   onClick={() => setAuthMode("login")}
-                  className={`flex-1 min-h-[36px] py-1.5 rounded-lg font-bold text-xs transition-all focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none ${
-                    authMode === "login" ? "bg-[#FE7733] text-white shadow" : "text-gray-400 hover:text-white"
-                  }`}
+                  className={`flex-1 min-h-[36px] py-1.5 rounded-lg font-bold text-xs transition-all focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none ${authMode === "login" ? "bg-[#FE7733] text-white shadow" : "text-gray-400 hover:text-white"
+                    }`}
                 >
                   Log In
                 </button>
@@ -820,24 +803,10 @@ export default function LaserAiSection() {
                   )}
                 </button>
               </form>
-
-              {/* Instant Demo Unlock Pill */}
-              <div className="pt-1.5 border-t border-white/5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsUnlocked(true);
-                    setShowAuthModal(false);
-                  }}
-                  className="min-h-[36px] inline-flex items-center justify-center px-4 py-1.5 text-xs text-gray-400 hover:text-[#B1FA63] underline cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-[#B1FA63] focus-visible:outline-none active:scale-95"
-                >
-                  Instant Unlock (Demo Test)
-                </button>
-              </div>
             </motion.div>
           </div>,
           document.body
         )}
-    </section>
+    </div>
   );
 }

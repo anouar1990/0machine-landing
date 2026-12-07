@@ -1,230 +1,251 @@
 "use client";
-import { useState, useRef } from "react";
-import { motion, useInView } from "framer-motion";
-import { useLanguage } from "../context/LanguageContext";
-import { Check, Zap } from "lucide-react";
-
-function WhatsAppIcon({ className = "w-4 h-4", ...props }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      {...props}
-    >
-      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662a11.838 11.838 0 005.711 1.458h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
-    </svg>
-  );
-}
+import { useEffect, useRef, useState } from "react";
+import { Check, ArrowRight } from "lucide-react";
+import AppLink from "./AppLink";
+import { observeSectionView } from "../lib/analytics";
 
 export default function Pricing() {
-  const { t } = useLanguage();
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-100px" });
-  const [cycle, setCycle] = useState("annual"); // 'monthly' | 'annual'
+  const sectionRef = useRef(null);
+  const [cycle, setCycle] = useState("annual"); // "monthly" | "annual"
+
+  useEffect(() => {
+    return observeSectionView(sectionRef.current, "pricing_section_view", {
+      section: "pricing",
+    });
+  }, []);
 
   const plans = [
     {
-      name: t("price.free.name") || "Free Forever",
+      id: "free",
+      name: "Free Forever",
+      roleLabel: "Start using the ecosystem",
       price: "$0",
-      period: t("price.period.forever") || "forever",
-      billingNote: t("price.free.billed_note") || "Free forever · No credit card required",
-      description: t("price.free.desc") || "Perfect for hobbyists discovering 0Machine.",
+      originalPrice: null,
+      period: "forever",
+      billingNote: "Free forever · No credit card required",
+      description:
+        "Explore core calculators, standalone 3D CAD generators, and trial AI vector generation.",
       features: [
-        t("price.free.f1") || "5 LaserAI Vector Generations (Trial)",
-        t("price.free.f2") || "3 Free Commercial Design Packs",
-        t("price.free.f3") || "Basic Job Cost Calculator",
-        t("price.free.f4") || "1 Machine Profile & PDF Quotes",
-        t("price.free.f5") || "Community Maker Support",
+        "5 LaserAI Vector Generations (Trial)",
+        "3 Free Commercial Design Packs",
+        "Parametric 3D CAD Generators (Birdhouse, Box, Hinge)",
+        "Basic Job Cost Calculator",
+        "1 Machine Profile & PDF Quotes",
       ],
-      cta: t("price.free.cta") || "Start Free",
-      href: "https://app.0machine.com",
-      highlighted: false,
+      cta: "Start Free",
+      recommended: false,
+      badge: null,
     },
     {
-      name: t("price.starter.name") || "Starter",
-      price: cycle === "annual" ? (t("price.starter.price_yr") || "$7.90") : (t("price.starter.price_mo") || "$9"),
-      originalPrice: cycle === "annual" ? (t("price.starter.original_yr") || "$9") : null,
-      period: t("price.period.mo") || "/month",
+      id: "starter",
+      name: "Starter",
+      roleLabel: "Organize and manage a growing workshop",
+      price: cycle === "annual" ? "$7.90" : "$9",
+      originalPrice: cycle === "annual" ? "$9" : null,
+      period: "/month",
       billingNote:
         cycle === "annual"
-          ? (t("price.starter.billed_yr") || "Billed annually at $79/yr (Save ~15%)")
-          : (t("price.billed_mo") || "Billed monthly"),
-      description: t("price.starter.desc") || "Perfect for makers and small workshops.",
+          ? "Billed annually at $79/yr"
+          : "Billed monthly at $9/mo",
+      description:
+        "Full daily workshop organization with sheet inventory, laser presets, projects, and client invoicing.",
       features: [
-        t("price.starter.f1") || "50 LaserAI Vector Generations / mo",
-        t("price.starter.f2") || "50 Commercial Design Packs / mo",
-        t("price.starter.f3") || "True-Shape Sheet Nesting (Up to 25 parts)",
-        t("price.starter.f4") || "Unlimited Projects & Machine Profiles",
-        t("price.starter.f5") || "Material Inventory & Laser Presets",
-        t("price.starter.f6") || "PDF Quotes & Client Invoices",
+        "50 LaserAI Vector Generations / mo",
+        "50 Commercial Design Packs / mo",
+        "True-Shape Sheet Nesting (Up to 25 parts)",
+        "Unlimited Projects & Machine Profiles",
+        "Material Inventory & Laser Presets",
+        "PDF Quotes & Client Invoices",
       ],
-      cta: t("price.starter.cta") || "Upgrade to Starter",
-      href: "https://app.0machine.com",
-      highlighted: true,
-      badge: t("price.popular") || "Most Popular",
+      cta: "Start Free",
+      recommended: false,
+      badge: null,
     },
     {
-      name: t("price.pro.name") || "Workshop Pro",
-      price: cycle === "annual" ? (t("price.pro.price_yr") || "$14.90") : (t("price.pro.price_mo") || "$19"),
-      originalPrice: cycle === "annual" ? (t("price.pro.original_yr") || "$19") : null,
-      period: t("price.period.mo") || "/month",
+      id: "pro",
+      name: "Workshop Pro",
+      roleLabel: "Full creation, AI, nesting & production OS",
+      price: cycle === "annual" ? "$14.90" : "$19",
+      originalPrice: cycle === "annual" ? "$19" : null,
+      period: "/month",
       billingNote:
         cycle === "annual"
-          ? (t("price.pro.billed_yr") || "Billed annually at $149/yr (Save ~25%)")
-          : (t("price.billed_mo") || "Billed monthly"),
-      description: t("price.pro.desc") || "Everything in Starter plus advanced production optimization.",
+          ? "Billed annually at $149/yr"
+          : "Billed monthly at $19/mo",
+      description:
+        "Everything in Starter plus high-volume AI vectors, unlimited multi-sheet nesting, and full Design Vault access.",
       features: [
-        t("price.pro.f1") || "300 LaserAI Vector Generations / mo",
-        t("price.pro.f2") || "Unlimited Commercial Vault (5,000+ Packs)",
-        t("price.pro.f3") || "Unlimited Multi-Sheet Nesting (ClipperLib)",
-        t("price.pro.f4") || "Kerf Compensation & Speed/Pierce Math",
-        t("price.pro.f5") || "1-Click WhatsApp Client Quote Sharing",
-        t("price.pro.f6") || "Direct LightBurn & xTool DXF Export",
-        t("price.pro.f7") || "Priority Server AI Pipeline",
+        "300 LaserAI Vector Generations / mo",
+        "Unlimited Commercial Design Vault Access",
+        "Unlimited Multi-Sheet True-Shape Nesting",
+        "Kerf Compensation & Speed / Pierce Cost Math",
+        "1-Click WhatsApp Client Quote Sharing & CSV Export",
+        "Direct LightBurn, Ruida & xTool SVG / DXF Export",
+        "Workshop Analytics & Priority AI Pipeline",
       ],
-      cta: t("price.pro.cta") || "Upgrade to Pro",
-      href: "https://app.0machine.com",
-      highlighted: false,
-      badge: t("price.best_value") || "Best Value",
+      cta: "Start Free",
+      recommended: true,
+      badge: "Recommended",
     },
   ];
 
   return (
-    <section id="pricing" ref={ref} className="relative py-20 sm:py-28 overflow-hidden bg-[#0E100F] border-t border-[#2A2C27]">
-      <div className="absolute inset-0 grid-pattern opacity-15 pointer-events-none" />
-
-      <div className="relative z-10 max-w-7xl mx-auto px-6">
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6 }}
-          className="text-center mb-12"
-        >
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-[#383A33] bg-[#141513] mb-3">
-            <span className="w-2 h-2 rounded-full bg-[#FE7733]" />
-            <span className="text-[11px] text-[#FFA266] tracking-widest uppercase font-mono font-bold">
-              Simple Pricing
+    <section
+      id="pricing"
+      ref={sectionRef}
+      className="relative py-16 sm:py-24 bg-[#0B0C0B] border-b border-[#232520]"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        {/* Header */}
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#2C2E28] bg-[#141513] mb-4">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
+              Transparent Plans
             </span>
           </div>
 
-          <h2 className="text-3xl sm:text-5xl font-black text-[#FFFCE1] mb-3 font-[Outfit] tracking-[-0.03em] leading-[1.05]">
-            Start Free.{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFFFFF] via-[#FE7733] to-[#FFA266]">
-              Scale When Ready.
-            </span>
+          <h2 className="text-2xl sm:text-4xl lg:text-[44px] font-black font-[Outfit] text-[#FFFCE1] leading-[1.1] tracking-[-0.025em] mb-3">
+            Start Free. Upgrade as Your Workshop Grows.
           </h2>
+          <p className="text-sm sm:text-base text-[#94A0B2] leading-relaxed">
+            Begin on Free Forever with no credit card required, then unlock higher monthly capacities or full Workshop Pro production tools anytime inside your account.
+          </p>
 
-          {/* Monthly vs Annual Cycle Toggle (GSAP Outlined Island) */}
-          <div className="flex items-center justify-center mt-8">
-            <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433d] shadow-2xl gap-1">
+          {/* Monthly vs Annual Billing Toggle */}
+          <div className="flex items-center justify-center mt-7">
+            <div
+              role="group"
+              aria-label="Billing interval"
+              className="inline-flex p-1 rounded-xl bg-[#141513] border border-[#2C2E28] gap-1"
+            >
               <button
+                type="button"
                 onClick={() => setCycle("monthly")}
-                className={`px-5 py-2 rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-all cursor-pointer ${
+                aria-pressed={cycle === "monthly"}
+                className={`px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer ${
                   cycle === "monthly"
-                    ? "bg-[#abff84] text-[#0e100f] shadow-lg shadow-[#abff84]/20"
-                    : "text-[#7c7c6f] hover:text-[#fffce1] hover:bg-[#191919]"
+                    ? "bg-[#B1FA63] text-[#0E100F]"
+                    : "text-[#94A0B2] hover:text-[#FFFCE1]"
                 }`}
               >
-                {t("price.cycle.monthly") || "Monthly Billing"}
+                Monthly Billing
               </button>
 
               <button
+                type="button"
                 onClick={() => setCycle("annual")}
-                className={`relative px-5 py-2 rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-all cursor-pointer ${
+                aria-pressed={cycle === "annual"}
+                className={`px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer flex items-center gap-2 ${
                   cycle === "annual"
-                    ? "bg-[#abff84] text-[#0e100f] shadow-lg shadow-[#abff84]/20"
-                    : "text-[#7c7c6f] hover:text-[#fffce1] hover:bg-[#191919]"
+                    ? "bg-[#B1FA63] text-[#0E100F]"
+                    : "text-[#94A0B2] hover:text-[#FFFCE1]"
                 }`}
               >
-                {t("price.cycle.annual") || "Annual Billing"}
-                <span className="absolute -top-2.5 -right-2 bg-[#ff8709] text-white text-[9px] font-mono font-black uppercase px-2 py-0.5 rounded-full shadow whitespace-nowrap">
-                  {t("price.cycle.save_badge") || "Save ~25%"}
+                <span>Annual Billing</span>
+                <span
+                  className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                    cycle === "annual"
+                      ? "bg-[#0E100F] text-[#B1FA63]"
+                      : "bg-[#1D201B] text-[#B1FA63]"
+                  }`}
+                >
+                  Annual Rate
                 </span>
               </button>
             </div>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Pricing Cards Grid (3 Columns) */}
-        <div className="grid md:grid-cols-3 gap-6 sm:gap-8 max-w-6xl mx-auto items-stretch">
-          {plans.map((plan, i) => (
-            <motion.div
-              key={plan.name || i}
-              initial={{ opacity: 0, y: 40 }}
-              animate={isInView ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: i * 0.12, duration: 0.6 }}
-              className={`relative flex flex-col h-full rounded-[28px] p-6 sm:p-8 border transition-all ${
-                plan.highlighted
-                  ? "bg-[#161814] border-2 border-[#FE7733] shadow-2xl shadow-[#FE7733]/20 md:scale-105 z-10"
-                  : "bg-[#141513] border-[#42433D] hover:border-[#7c7c6f]"
+        {/* 3 Plan Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl mx-auto items-stretch">
+          {plans.map((plan) => (
+            <div
+              key={plan.id}
+              className={`relative flex flex-col justify-between rounded-2xl p-6 sm:p-7 border ${
+                plan.recommended
+                  ? "bg-[#151814] border-2 border-[#FE7733] shadow-2xl shadow-black/50"
+                  : "bg-[#131513] border-[#262823]"
               }`}
             >
               {plan.badge && (
-                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#FE7733] text-[#0E100F] text-xs font-mono font-bold px-3.5 py-1 rounded-full uppercase tracking-wider shadow-lg">
+                <div className="absolute -top-3 left-6 bg-[#FE7733] text-[#0E100F] text-[11px] font-mono font-bold px-3 py-0.5 rounded-md uppercase tracking-wider">
                   {plan.badge}
                 </div>
               )}
 
-              <div className="mb-6">
-                <h3 className="text-xl font-black text-[#FFFCE1] mb-2 font-[Outfit]">{plan.name}</h3>
-                <p className="text-[#8B95A8] text-sm min-h-[40px] leading-relaxed">{plan.description}</p>
-              </div>
-
-              <div className="mb-6 pb-6 border-b border-[#42433D]/60">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-4xl sm:text-5xl font-black text-[#FFFCE1] tracking-tight font-[Outfit]">{plan.price}</span>
-                  {plan.originalPrice && (
-                    <span className="text-lg line-through text-[#8B95A8] font-semibold">{plan.originalPrice}</span>
-                  )}
-                  <span className="text-[#8B95A8] text-sm font-medium">{plan.period}</span>
+              <div>
+                {/* Tier Name & Role */}
+                <div className="mb-5">
+                  <p className="text-xs font-mono text-[#B1FA63] mb-1">
+                    {plan.roleLabel}
+                  </p>
+                  <h3 className="text-xl sm:text-2xl font-black text-[#FFFCE1] font-[Outfit] mb-2">
+                    {plan.name}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#94A0B2] leading-relaxed">
+                    {plan.description}
+                  </p>
                 </div>
-                {plan.billingNote && (
-                  <p className={`text-xs mt-2 font-mono tracking-wide ${plan.highlighted ? "text-[#FFA266]" : "text-[#8B95A8]"}`}>
+
+                {/* Price */}
+                <div className="mb-6 pb-5 border-b border-[#232520]">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-4xl font-black text-[#FFFCE1] tracking-tight font-[Outfit]">
+                      {plan.price}
+                    </span>
+                    {plan.originalPrice && (
+                      <span className="text-base line-through text-[#8B95A8] font-medium">
+                        {plan.originalPrice}
+                      </span>
+                    )}
+                    <span className="text-xs sm:text-sm text-[#8B95A8]">
+                      {plan.period}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-xs font-mono mt-1.5 ${
+                      plan.recommended ? "text-[#FFA266]" : "text-[#8B95A8]"
+                    }`}
+                  >
                     {plan.billingNote}
                   </p>
-                )}
+                </div>
+
+                {/* Entitlements */}
+                <ul className="space-y-3 mb-7">
+                  {plan.features.map((feat) => (
+                    <li
+                      key={feat}
+                      className="flex items-start gap-2.5 text-xs sm:text-sm text-[#E2E7F0]"
+                    >
+                      <Check
+                        size={16}
+                        className="text-[#B1FA63] flex-shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              <ul className="space-y-3.5 mb-8 flex-1">
-                {plan.features.map((feat, idx) => {
-                  const isWhatsApp =
-                    feat.toLowerCase().includes("whatsapp") ||
-                    feat.toLowerCase().includes("quote") ||
-                    feat.toLowerCase().includes("invoice");
-                  return (
-                    <li key={idx} className="flex items-center gap-3 text-sm text-[#FFFCE1]/90">
-                      {isWhatsApp ? (
-                        <span className="w-4 h-4 flex items-center justify-center text-[#25D366] flex-shrink-0">
-                          <WhatsAppIcon className="w-4 h-4 fill-current" />
-                        </span>
-                      ) : (
-                        <Check className="w-4 h-4 text-[#B1FA63] flex-shrink-0" />
-                      )}
-                      <span className="flex items-center flex-wrap gap-1.5">
-                        <span>{feat}</span>
-                        {isWhatsApp && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#25D366]/15 text-[#25D366] border border-[#25D366]/30 px-1.5 py-0.5 rounded-full">
-                            WhatsApp
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <a
-                href={plan.href}
-                className={`w-full text-center py-4 px-6 rounded-full font-black text-sm tracking-tight transition-all font-[Outfit] active:scale-95 cursor-pointer ${
-                  plan.highlighted
-                    ? "bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] shadow-xl shadow-[#FE7733]/25 hover:shadow-[0_0_30px_rgba(254,119,51,0.45)]"
-                    : "bg-[#141513] hover:bg-[#191919] text-[#FFFCE1] border border-[#42433D] hover:border-[#FE7733]"
-                }`}
-              >
-                {plan.cta}
-              </a>
-            </motion.div>
+              <div>
+                <AppLink
+                  eventName="pricing_plan_click"
+                  eventMeta={{ plan: plan.id, billing_cycle: cycle }}
+                  trackSignupStart
+                  signupSource={`pricing_${plan.id}_${cycle}`}
+                  className={`w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-sm font-[Outfit] transition-colors ${
+                    plan.recommended
+                      ? "bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F]"
+                      : "bg-[#181A17] hover:bg-[#20231F] text-[#FFFCE1] border border-[#2E302A]"
+                  }`}
+                >
+                  <span>{plan.cta}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </AppLink>
+              </div>
+            </div>
           ))}
         </div>
       </div>

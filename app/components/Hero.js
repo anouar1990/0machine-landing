@@ -1,241 +1,149 @@
 "use client";
-import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
-import { useRef, useState } from "react";
-import { useLanguage } from "../context/LanguageContext";
-import { trackEvent } from "../lib/analytics";
+import { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import AppLink from "./AppLink";
 import HeroVisualStage from "./HeroVisualStage";
+import { trackEvent } from "../lib/analytics";
 
-const HERO_TABS = [
+const CAPABILITY_VIEWS = [
   {
-    id: "vault",
-    labelKey: "hero.tab.vault",
-    shortLabelKey: "hero.tab.vault.short",
-    tagKey: "hero.tab.vault.tag",
-    label: "Designs Vault",
-    shortLabel: "Designs",
-    path: "app.0machine.com/library",
-    src: "/screenshots/screenshot-designs-vault.webp?v=20261201",
-    mobileSrc: "/screenshots/screenshot-designs-vault-mobile.webp?v=20261201",
-    alt: "0Machine Commercial Designs Vault with 300,000+ Ready-to-Cut Vector Packs",
-    tag: "300,000+ Ready-to-Cut",
-    badge: "Commercial License",
-    specs: "300K+ Vectors · LightBurn Ready · Instant SVG/DXF",
+    id: "workshop",
+    label: "Workshop Management",
+    route: "app.0machine.com/dashboard",
+    caption:
+      "Connected Workshop OS: manage active jobs, sheet inventory alerts, machine presets, SVG/DXF cut-time analysis, and client quotes in one workspace.",
   },
   {
-    id: "laser-ai",
-    labelKey: "hero.tab.laserai",
-    shortLabelKey: "hero.tab.laserai.short",
-    tagKey: "hero.tab.laserai.tag",
-    label: "LaserAI Studio",
-    shortLabel: "LaserAI",
-    path: "app.0machine.com/laser-ai",
-    src: "/screenshots/screenshot-laser-ai.webp?v=20261201",
-    alt: "0Machine LaserAI Studio Text-to-Vector Generator for laser cut designs",
-    tag: "Prompt to SVG/DXF",
-    badge: "Kerf-Compensated",
-    specs: "Text-to-CAD · Auto-Bridge Stencils · 0.15mm Kerf Offset",
+    id: "ai-studio",
+    label: "AI Design Studio",
+    route: "app.0machine.com/laser-ai",
+    caption:
+      "AI Laser Studio: turn text descriptions into closed-contour Cut, Score, Stencil, and Multi-Layer SVG/DXF vectors.",
   },
   {
-    id: "birdhouse-studio",
-    label: "3D Birdhouse",
-    shortLabel: "Birdhouse",
-    path: "0machine.com/tools/birdhouse-generator",
+    id: "parametric-cad",
+    label: "Parametric 3D CAD",
+    route: "0machine.com/tools/birdhouse-generator",
     href: "/tools/birdhouse-generator",
-    src: "/screenshots/screenshot-birdhouse-studio.webp",
-    alt: "0Machine 3D Birdhouse Ornament Studio with 6 interactive Neon Green 3D modifier handles",
-    tag: "NEW · 3D CAD",
-    badge: "Interactive 3D",
-    specs: "9 Interlocking Parts · 36 Decorative Styles · 6 Live 3D Gizmos · SVG/DXF",
+    caption:
+      "Parametric 3D CAD: drag live 3D dimension handles, apply sheet thickness and kerf offset, and export 1:1 press-fit SVG & DXF plans.",
   },
   {
-    id: "nesting",
-    labelKey: "hero.tab.nesting",
-    shortLabelKey: "hero.tab.nesting.short",
-    tagKey: "hero.tab.nesting.tag",
-    label: "Nesting Studio",
-    shortLabel: "Nesting",
-    path: "app.0machine.com/nesting",
-    src: "/screenshots/screenshot-nesting.webp?v=20261201",
-    alt: "0Machine True-Shape Nesting Studio with ClipperLib collision detection and sheet yield HUD",
-    tag: "30-40% Less Scrap",
-    badge: "ClipperLib Engine",
-    specs: "True-Shape Nesting · Multi-Sheet · Scrap Reduction",
+    id: "smart-nesting",
+    label: "Smart Nesting",
+    route: "app.0machine.com/nesting",
+    caption:
+      "Smart Nesting: pack parts across sheet dimensions with kerf spacing and 90-degree rotation to calculate sheet count and unit material cost.",
   },
   {
-    id: "dashboard",
-    labelKey: "hero.tab.dashboard",
-    shortLabelKey: "hero.tab.dashboard.short",
-    tagKey: "hero.tab.dashboard.tag",
-    label: "Workshop Hub",
-    shortLabel: "Dashboard",
-    path: "app.0machine.com/dashboard",
-    src: "/screenshots/screenshot-dashboard.webp?v=20261201",
-    alt: "0Machine Workshop Hub with live revenue analytics, order status, and inventory alerts",
-    tag: "Workshop Hub",
-    badge: "Live Telemetry",
-    specs: "Revenue Analytics · Order Tracking · Sheet Inventory",
-  },
-  {
-    id: "box-studio",
-    labelKey: "hero.tab.box",
-    shortLabelKey: "hero.tab.box.short",
-    tagKey: "hero.tab.box.tag",
-    label: "3D Box Studio",
-    shortLabel: "Box 3D",
-    path: "0machine.com/tools/box-generator",
-    href: "/tools/box-generator",
-    src: "/screenshots/screenshot-box-generator.webp?v=20261201",
-    alt: "0Machine Parametric Laser Cut Box Generator with Live Three.js 3D Preview and SVG/DXF Export",
-    tag: "Live 3D & DXF/SVG",
-    badge: "Free CAD Tool",
-    specs: "Finger Joints · Kerf Compensation · Live 3D Fold · AutoCAD R12 DXF",
+    id: "design-library",
+    label: "Commercial Design Library",
+    route: "app.0machine.com/library",
+    caption:
+      "Commercial Design Library: select categorized ready-to-cut laser packs and move directly into sheet planning and job quoting.",
   },
 ];
 
 export default function Hero() {
-  const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState(0);
-  const ref = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start start", "end start"],
-  });
+  const [activeIndex, setActiveIndex] = useState(0);
+  const currentView = CAPABILITY_VIEWS[activeIndex];
 
-  const opacity = useTransform(scrollYProgress, [0, 0.5], [1, 0]);
-  const scale = useTransform(scrollYProgress, [0, 0.5], [1, 0.95]);
-  const mockupY = useTransform(scrollYProgress, [0, 1], [0, -60]);
-
-  const currentTab = HERO_TABS[activeTab];
+  const handleCapabilitySelect = (idx, id) => {
+    setActiveIndex(idx);
+    if (id === "ai-studio") {
+      trackEvent("ai_studio_click", { source: "hero_capability_tab" });
+    } else if (id === "parametric-cad") {
+      trackEvent("cad_generator_click", { source: "hero_capability_tab" });
+    } else if (id === "design-library") {
+      trackEvent("design_vault_click", { source: "hero_capability_tab" });
+    }
+  };
 
   return (
     <section
-      ref={ref}
       id="hero"
-      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden pt-24 pb-20"
+      className="relative pt-24 sm:pt-32 pb-16 sm:pb-24 bg-[#0E100F] border-b border-[#232520] overflow-hidden"
     >
-      {/* Background AI Workshop Visual Integration */}
-      <div className="absolute inset-0 -z-20 overflow-hidden pointer-events-none">
-        <picture>
-          <source media="(max-width: 768px)" srcSet="/assets/hero-laser-workshop-mobile.webp" type="image/webp" />
-          <img
-            src="/assets/hero-laser-workshop.webp"
-            alt="0Machine Fiber Laser Precision Workshop Cutting Nested Sheets"
-            width={800}
-            height={533}
-            loading="lazy"
-            decoding="async"
-            fetchPriority="low"
-            className="w-full h-full object-cover object-center opacity-20 mix-blend-luminosity filter blur-[1px] scale-105"
-          />
-        </picture>
-        <div className="absolute inset-0 bg-gradient-to-b from-dark-950/85 via-dark-950/80 to-dark-950" />
-        <div className="absolute inset-0 bg-gradient-to-r from-dark-950 via-transparent to-dark-950 opacity-90" />
-      </div>
+      <div className="absolute inset-0 grid-pattern opacity-20 pointer-events-none" />
 
-      {/* Ambient subtle technical grid */}
-      <div className="absolute inset-0 grid-pattern opacity-25 pointer-events-none -z-10" />
-
-      <div
-        className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 text-center"
-      >
-        {/* Badge (Laser Workshop OS Pill) */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 sm:py-2 rounded-full border border-[#42433D] bg-[#141513] backdrop-blur-md mb-6 sm:mb-8 shadow-lg shadow-black/40 max-w-full">
-          <span className="w-2 h-2 rounded-full bg-[#FE7733] animate-pulse flex-shrink-0" />
-          <span className="text-[11px] sm:text-xs text-[#FFA266] font-mono font-semibold tracking-wider uppercase truncate sm:whitespace-normal">
-            0MACHINE // LASER WORKSHOP OS
-          </span>
-        </div>
-
-        {/* Editorial Headline (Outcome-Focused 5-Second Formula) */}
-        <h1 className="text-[32px] xs:text-[36px] sm:text-5xl md:text-7xl lg:text-8xl font-black font-[Outfit] leading-[1.08] sm:leading-[0.98] tracking-[-0.03em] mb-6 max-w-5xl mx-auto text-[#FFFCE1] px-2 sm:px-0">
-          Design, Nest & Cut.
-          <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFFFFF] via-[#FE7733] to-[#FFA266]">
-            At Laser Precision.
-          </span>
-        </h1>
-
-        {/* Subheadline (Crisp 1-Line Value Prop) */}
-        <p className="text-sm sm:text-lg text-[#8B95A8] max-w-2xl mx-auto mb-7 leading-relaxed font-normal px-4 sm:px-0">
-          300K+ commercial vectors, text-to-SVG AI, 3D parametric CAD, true-shape nesting &amp; workshop OS.
-        </p>
-
-        {/* CTAs */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center items-center mb-3 max-w-md mx-auto sm:max-w-none w-full">
-          <a
-            href="https://app.0machine.com"
-            onClick={() => trackEvent("cta_click", { button: "hero_launch_app" })}
-            className="inline-flex items-center justify-center gap-2 px-8 py-3.5 w-full sm:w-auto rounded-full bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-black text-sm sm:text-base tracking-tight transition-all font-[Outfit] shadow-[0_0_28px_rgba(254,119,51,0.35)] hover:shadow-[0_0_38px_rgba(254,119,51,0.55)] active:scale-95 cursor-pointer"
-          >
-            <span>Launch Studio Free</span>
-            <span className="text-xs font-mono">→</span>
-          </a>
-          <a
-            href="#cad-tools"
-            onClick={() => trackEvent("cta_click", { button: "hero_cad_tools" })}
-            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 w-full sm:w-auto rounded-full bg-[#141513] hover:bg-[#191919] border border-[#42433D] hover:border-[#B1FA63] text-[#FFFCE1] font-bold text-sm sm:text-base tracking-tight transition-all font-[Outfit] hover:shadow-[0_0_18px_rgba(177,250,99,0.2)] active:scale-95 cursor-pointer"
-          >
-            <span>Try 3D CAD &amp; AI</span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/30 font-bold ml-1">
-              LIVE
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="max-w-4xl mx-auto text-center">
+          {/* Eyebrow */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#2E302A] bg-[#141513] mb-5 sm:mb-6">
+            <span className="w-2 h-2 rounded-full bg-[#B1FA63]" aria-hidden="true" />
+            <span className="text-[11px] sm:text-xs font-mono font-semibold tracking-[0.14em] uppercase text-[#FFFCE1]">
+              THE ALL-IN-ONE LASER WORKSHOP OS
             </span>
-          </a>
-        </div>
-
-        {/* Minimal Trust Strip */}
-        <p className="text-xs text-[#8B95A8] mb-8 sm:mb-10 max-w-2xl mx-auto flex items-center justify-center gap-2 flex-wrap font-mono">
-          <span>10,000+ Laser Workshops</span>
-          <span className="text-[#42433D]">·</span>
-          <span>LightBurn &amp; AutoCAD Ready</span>
-          <span className="text-[#42433D]">·</span>
-          <span className="text-[#B1FA63]">Free Forever Tier</span>
-        </p>
-
-        {/* MOCKUP SECTION WITH SCREENSHOT TABS */}
-        <motion.div
-          style={{ y: mockupY }}
-          className="relative max-w-5xl mx-auto mt-4 sm:mt-0"
-        >
-          {/* Mockup Quick Toggle Tabs */}
-          <div className="flex items-center justify-center mb-4 w-full">
-            <div className="inline-flex p-1.5 rounded-full bg-[#141513] border border-[#42433D] backdrop-blur-xl shadow-2xl gap-1 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden justify-start sm:justify-center">
-              {HERO_TABS.map((tab, idx) => {
-                const isActive = activeTab === idx;
-                const safeTr = (key, fallback) => {
-                  const val = key ? t(key) : "";
-                  return val && val !== key ? val : fallback;
-                };
-                const tabLabel = safeTr(tab.labelKey, tab.label);
-                const tabShort = safeTr(tab.shortLabelKey, tab.shortLabel);
-                const tabTag = safeTr(tab.tagKey, tab.tag);
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(idx)}
-                    className={`flex items-center gap-1.5 sm:gap-2 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-300 cursor-pointer ${isActive
-                      ? "bg-[#FE7733] text-[#0E100F] shadow-lg shadow-[#FE7733]/25"
-                      : "text-[#8B95A8] hover:text-[#FFFCE1] hover:bg-[#191919]"
-                      }`}
-                  >
-                    <span className="hidden sm:inline">{tabLabel}</span>
-                    <span className="sm:hidden">{tabShort}</span>
-                    {isActive && (
-                      <span className="hidden md:inline-block text-[10px] px-2 py-0.5 rounded-full bg-black/20 text-[#0E100F] font-mono font-bold border border-black/15">
-                        {tabTag}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
-          {/* Glow behind mockup (Vibrant Dual Brand Glow) */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#FE7733]/15 via-[#B1FA63]/10 to-[#FE7733]/15 rounded-3xl blur-[75px] -z-10 scale-95" />
+          {/* Single H1 */}
+          <h1 className="text-[32px] sm:text-5xl lg:text-[64px] font-black font-[Outfit] text-[#FFFCE1] leading-[1.08] tracking-[-0.03em] mb-5">
+            Your Entire Laser Workshop.{" "}
+            <span className="text-[#FE7733]">One Operating System.</span>
+          </h1>
 
-          {/* Outcome-Focused Ad-Marketing Visual Stage (No Raw App Screenshots) */}
-          <HeroVisualStage currentTab={currentTab} />
-        </motion.div>
+          {/* Description */}
+          <p className="text-base sm:text-xl text-[#94A0B2] max-w-2xl mx-auto leading-relaxed mb-8">
+            Design, generate, nest, produce, and manage your laser business — all in one connected workspace.
+          </p>
+
+          {/* Primary & Secondary CTAs */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 max-w-md sm:max-w-none mx-auto mb-8">
+            <AppLink
+              eventName="hero_primary_cta_click"
+              eventMeta={{ destination: "app.0machine.com", position: "hero" }}
+              trackSignupStart
+              signupSource="hero_primary_cta"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 min-h-[48px] rounded-xl bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-bold text-sm sm:text-base font-[Outfit] transition-colors"
+            >
+              <span>Start Free — No Credit Card Required</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </AppLink>
+
+            <a
+              href="#create-generate"
+              onClick={() =>
+                trackEvent("hero_secondary_cta_click", {
+                  destination: "#create-generate",
+                  position: "hero",
+                })
+              }
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] rounded-xl bg-[#141513] hover:bg-[#1B1D1A] border border-[#2E302A] hover:border-[#B1FA63]/60 text-[#FFFCE1] font-semibold text-sm sm:text-base font-[Outfit] transition-colors"
+            >
+              <span>Explore 3D CAD &amp; AI Tools</span>
+            </a>
+          </div>
+
+          {/* 5 Supporting Capability Labels */}
+          <div
+            role="tablist"
+            aria-label="0Machine Ecosystem Capabilities"
+            className="flex flex-wrap items-center justify-center gap-2 mb-8 sm:mb-10"
+          >
+            {CAPABILITY_VIEWS.map((item, idx) => {
+              const isActive = idx === activeIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleCapabilitySelect(idx, item.id)}
+                  className={`px-3.5 py-2 min-h-[38px] rounded-lg text-xs font-mono font-medium border transition-colors cursor-pointer ${
+                    isActive
+                      ? "bg-[#191C17] border-[#B1FA63]/70 text-[#B1FA63]"
+                      : "bg-[#141513] border-[#262823] text-[#94A0B2] hover:text-[#FFFCE1] hover:border-[#3A3D35]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Graphic Visual Stage */}
+        <HeroVisualStage currentView={currentView} />
       </div>
     </section>
   );

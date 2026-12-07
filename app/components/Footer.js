@@ -1,111 +1,141 @@
 "use client";
-import { motion } from "framer-motion";
-import { useLanguage } from "../context/LanguageContext";
-import { MapPin, Phone, Mail, Clock } from "lucide-react";
+import Link from "next/link";
+import AppLink from "./AppLink";
 
 export default function Footer() {
-  const { t } = useLanguage();
+  const productLinks = [
+    { label: "Workshop OS", href: "/#workshop-os" },
+    { label: "Create & Generate", href: "/#create-generate" },
+    { label: "Optimize Production", href: "/#optimize-production" },
+    { label: "Connected Workflow", href: "/#workflow" },
+    { label: "Pricing", href: "/#pricing" },
+    { label: "FAQ", href: "/#faq" },
+  ];
 
-  const footerLinks = {
-    [t("nav.features") === "Features" ? "Product" : t("nav.features") === "Fonctionnalités" ? "Produit" : "Producto"]: [
-      { label: t("nav.features"), href: "/#features" },
-      { label: t("nav.pricing"), href: "/#pricing" },
-      { label: t("nav.benefits"), href: "/#benefits" },
-      { label: t("nav.workflow"), href: "/#workflow" },
-    ],
-    [t("nav.features") === "Features" ? "Resources" : t("nav.features") === "Fonctionnalités" ? "Ressources" : "Recursos"]: [
-      { label: t("nav.trial"), href: "https://app.0machine.com" },
-      { label: t("nav.signin"), href: "https://app.0machine.com" },
-      { label: t("nav.features") === "Features" ? "About Us" : t("nav.features") === "Fonctionnalités" ? "À Propos" : "Sobre Nosotros", href: "/about" },
-      { label: t("nav.features") === "Features" ? "Contact Us" : t("nav.features") === "Fonctionnalités" ? "Contactez-nous" : "Contáctenos", href: "/contact" },
-      { label: t("nav.features") === "Features" ? "Privacy Policy" : t("nav.features") === "Fonctionnalités" ? "Politique de Confidentialité" : "Política de Privacidad", href: "/privacy" },
-      { label: t("nav.features") === "Features" ? "Terms of Service" : t("nav.features") === "Fonctionnalités" ? "Conditions d'Utilisation" : "Términos de Servicio", href: "/terms" },
-    ],
-    [t("nav.features") === "Features" ? "Free Tools" : t("nav.features") === "Fonctionnalités" ? "Outils Gratuits" : "Herramientas Gratis"]: [
-      { label: "Free Tools Hub", href: "/tools" },
-      { label: "LaserAI Vector Studio", href: "/#laser-ai" },
-      { label: "Laser Box Generator", href: "/tools/box-generator" },
-      { label: "Cost & Quote Calculator", href: "/calculator" },
-      { label: "Commercial Designs Vault", href: "/#designs-vault" },
-      { label: t("features.tab.nesting"), href: "https://app.0machine.com" },
-    ],
-  };
+  const toolLinks = [
+    { label: "All Free CAD Tools", href: "/tools" },
+    { label: "3D Birdhouse Generator", href: "/tools/birdhouse-generator" },
+    { label: "3D Finger-Joint Box Generator", href: "/tools/box-generator" },
+    { label: "Living Hinge Generator", href: "/tools/living-hinge" },
+    { label: "Sheet Nesting Estimator", href: "/tools/nesting" },
+    { label: "Job Cost Calculator", href: "/calculator" },
+    { label: "Commercial Designs Vault", href: "/designs" },
+  ];
+
+  const legalLinks = [
+    { label: "About", href: "/about" },
+    { label: "Contact", href: "/contact" },
+    { label: "Privacy Policy", href: "/privacy" },
+    { label: "Terms of Service", href: "/terms" },
+  ];
 
   return (
-    <footer className="relative border-t border-[#42433d]/40 bg-[#0e100f] pt-16 pb-12">
-      <div className="absolute inset-0 grid-pattern opacity-15 pointer-events-none" />
-
-      <div className="relative z-10 max-w-7xl mx-auto px-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
-          {/* Brand */}
-          <div className="col-span-2 md:col-span-1">
-            <a href="/" className="flex items-center gap-2.5 mb-4 group">
-              <img 
-                src="/logo.webp" 
-                alt="0Machine Logo" 
-                width={160}
-                height={40}
-                className="h-9 w-auto object-contain transition-all duration-300 group-hover:drop-shadow-[0_0_12px_rgba(254,119,51,0.45)]" 
+    <footer className="relative border-t border-[#232520] bg-[#0B0C0B] text-[#8B95A8]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#1E201C]">
+          {/* Brand Summary */}
+          <div className="lg:col-span-5 space-y-4">
+            <Link href="/" className="inline-flex items-center">
+              <img
+                src="/logo.webp"
+                alt="0Machine Logo"
+                width={152}
+                height={38}
+                loading="lazy"
+                className="h-8 w-auto object-contain"
               />
-            </a>
-            <p className="text-sm text-[#7c7c6f] leading-relaxed mb-4">
-              {t("foot.desc")}
+            </Link>
+            <p className="text-sm text-[#94A0B2] leading-relaxed max-w-sm">
+              Your entire laser workshop in one operating system. Manage orders, materials, costing, AI vector design, parametric 3D CAD, and nesting from one connected workspace.
             </p>
-            <div className="space-y-2 text-xs text-[#7c7c6f]">
-              <p className="font-semibold text-[#fffce1]">COOLDELO LABS LLC</p>
-              <div className="flex items-start gap-2">
-                <MapPin size={13} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[#7c7c6f]" />
-                <span>1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone size={13} strokeWidth={1.75} className="shrink-0 text-[#7c7c6f]" />
-                <span>+1 (917) 814-3657</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail size={13} strokeWidth={1.75} className="shrink-0 text-[#7c7c6f]" />
-                <span>support@0machine.com</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock size={13} strokeWidth={1.75} className="shrink-0 text-[#7c7c6f]" />
-                <span>{t("foot.hours")}</span>
-              </div>
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <AppLink
+                trackSignupStart
+                signupSource="footer_start_free"
+                className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-lg bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] text-xs font-bold font-[Outfit] transition-colors"
+              >
+                Start Free
+              </AppLink>
+              <a
+                href="mailto:support@0machine.com"
+                className="text-xs font-mono text-[#94A0B2] hover:text-[#FFFCE1] transition-colors"
+              >
+                support@0machine.com
+              </a>
             </div>
           </div>
 
-          {/* Link columns */}
-          {Object.entries(footerLinks).map(([title, links]) => (
-            <div key={title}>
-              <p className="text-sm font-bold text-[#fffce1] mb-4 font-[Outfit] tracking-tight">{title}</p>
-              <ul className="space-y-2.5">
-                {links.map((link) => (
-                  <li key={link.label}>
-                    <a
-                      href={link.href}
-                      className="text-sm text-[#7c7c6f] hover:text-[#fffce1] transition-colors"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          {/* Product Navigation */}
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-[#FFFCE1] mb-4">
+              Ecosystem
+            </h3>
+            <ul className="space-y-2.5">
+              {productLinks.map((link) => (
+                <li key={link.label}>
+                  <a
+                    href={link.href}
+                    className="text-sm text-[#8B95A8] hover:text-[#FFFCE1] transition-colors"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Integrated Tools */}
+          <div className="lg:col-span-3">
+            <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-[#FFFCE1] mb-4">
+              CAD &amp; Production Tools
+            </h3>
+            <ul className="space-y-2.5">
+              {toolLinks.map((link) => (
+                <li key={link.label}>
+                  <Link
+                    href={link.href}
+                    className="text-sm text-[#8B95A8] hover:text-[#FFFCE1] transition-colors"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Legal & Account */}
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-[#FFFCE1] mb-4">
+              Company &amp; Legal
+            </h3>
+            <ul className="space-y-2.5">
+              <li>
+                <AppLink
+                  signupSource="footer_signin"
+                  eventName="signup_started"
+                  eventMeta={{ source: "footer_signin" }}
+                  className="text-sm text-[#8B95A8] hover:text-[#FFFCE1] transition-colors"
+                >
+                  Sign In
+                </AppLink>
+              </li>
+              {legalLinks.map((link) => (
+                <li key={link.label}>
+                  <a
+                    href={link.href}
+                    className="text-sm text-[#8B95A8] hover:text-[#FFFCE1] transition-colors"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
-        {/* Bottom bar */}
-        <div className="border-t border-[#42433d]/30 pt-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-center sm:text-left">
-          <p className="text-xs text-[#7c7c6f]">
-            {t("foot.copyright")}
-          </p>
-          <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-4">
-            <span className="text-xs text-[#7c7c6f]">
-              {t("foot.payments")}
-            </span>
-            <span className="text-xs text-[#42433d] hidden sm:inline">•</span>
-            <span className="text-xs text-[#7c7c6f]">{t("foot.billed")}</span>
-            <span className="text-xs text-[#42433d] hidden sm:inline">•</span>
-            <span className="text-xs text-[#7c7c6f]">{t("foot.cancel")}</span>
-          </div>
+        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#8B95A8]">
+          <p>&copy; {new Date().getFullYear()} 0Machine. Built for laser and CNC workshops.</p>
+          <p className="font-mono">Secure billing via Stripe · Cancel paid plans anytime</p>
         </div>
       </div>
     </footer>

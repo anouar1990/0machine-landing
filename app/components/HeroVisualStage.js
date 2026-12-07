@@ -1,182 +1,79 @@
 "use client";
 import React from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowUpRight,
-  Sparkles,
   CheckCircle2,
-  Layers,
   Cpu,
-  TrendingUp,
-  Home,
-  Box,
+  Layers,
+  Package,
+  Clock,
+  Sliders,
 } from "lucide-react";
+import AppLink from "./AppLink";
 
 /**
- * High-converting, outcome-focused Ad-Marketing Visual Stage for the Hero.
- * Replaces flat app screenshots with studio-lit physical laser-cut photography,
- * glowing SVG vector cutlines, and floating Linear/Stripe-grade KPI cards.
+ * Graphic UI Stage for the Hero section.
+ * Presents each module of the 0Machine ecosystem using high-contrast technical UI cards,
+ * vector CAD diagrams, and physical laser-cut product photography (no raw app screenshots).
  */
-export default function HeroVisualStage({ currentTab }) {
+export default function HeroVisualStage({ currentView }) {
+  const isInternalTool = Boolean(currentView.href && currentView.href.startsWith("/"));
+
   return (
     <div className="relative w-full max-w-5xl mx-auto">
-      <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-[#33352E] bg-[#0B0D0C] shadow-[0_30px_90px_-15px_rgba(0,0,0,0.95)] select-none">
-        {/* Minimal Studio Header Bar */}
-        <div className="flex items-center justify-between px-4 sm:px-5 py-2.5 border-b border-[#22241F] bg-[#131512]">
+      <div className="relative rounded-2xl overflow-hidden border border-[#2E302A] bg-[#0B0D0C] shadow-2xl shadow-black/70">
+        {/* Top Studio Header Bar */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 border-b border-[#22241F] bg-[#131512]">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#ef4444]/60" />
             <span className="w-2.5 h-2.5 rounded-full bg-[#eab308]/60" />
             <span className="w-2.5 h-2.5 rounded-full bg-[#22c55e]/60" />
           </div>
 
-          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B0D0C] border border-[#282A24] text-[11px] font-mono text-[#8B95A8]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63] animate-pulse" />
+          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B0D0C] border border-[#282A24] text-[11px] font-mono text-[#94A0B2] min-w-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63] flex-shrink-0" />
             <span className="text-[#FFFCE1] font-medium truncate">
-              {currentTab.path}
+              {currentView.route}
             </span>
           </div>
 
-          <Link
-            href={currentTab.href || "https://app.0machine.com"}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] text-[11px] font-black font-[Outfit] transition-colors"
-          >
-            <span>Open</span>
-            <ArrowUpRight size={12} />
-          </Link>
-        </div>
-
-        {/* 16:10 Ad-Marketing Visual Stage */}
-        <div className="relative w-full aspect-[16/10] sm:aspect-[16/9] bg-[#0A0C0B] overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentTab.id}
-              initial={{ opacity: 0, scale: 0.99 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.22 }}
-              className="relative w-full h-full"
+          {isInternalTool ? (
+            <Link
+              href={currentView.href}
+              className="inline-flex items-center gap-1 px-3 py-1 min-h-[28px] rounded-lg bg-[#1A1D18] hover:bg-[#232720] border border-[#32352D] text-[#FFFCE1] text-[11px] font-bold font-[Outfit] transition-colors flex-shrink-0"
             >
-              {currentTab.id === "vault" && <VaultMarketingVisual />}
-              {currentTab.id === "laser-ai" && <LaserAiMarketingVisual />}
-              {currentTab.id === "birdhouse-studio" && <BirdhouseMarketingVisual />}
-              {currentTab.id === "nesting" && <NestingMarketingVisual />}
-              {currentTab.id === "dashboard" && <DashboardMarketingVisual />}
-              {currentTab.id === "box-studio" && <BoxMarketingVisual />}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function VaultMarketingVisual() {
-  return (
-    <div className="relative w-full h-full p-4 sm:p-8 flex flex-col justify-between bg-[radial-gradient(circle_at_top_right,rgba(254,119,51,0.16),transparent_55%),radial-gradient(circle_at_bottom_left,rgba(177,250,99,0.10),transparent_50%)]">
-      {/* Physical Laser-Cut Product Grid */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-5 flex-1 items-center">
-        {[
-          {
-            img: "/assets/designs/animal_bear_multilayer.webp",
-            title: "6-Layer Bear Wall Art",
-            profit: "$65 – $120 resale",
-          },
-          {
-            img: "/assets/designs/3d_puzzle_globe.webp",
-            title: "3D Mechanical Globe",
-            profit: "$45 – $85 resale",
-          },
-          {
-            img: "/assets/designs/layered_rose.webp",
-            title: "Layered Rose Mandala",
-            profit: "$35 – $70 resale",
-          },
-        ].map((item, idx) => (
-          <div
-            key={item.title}
-            className={`group relative rounded-2xl overflow-hidden border border-white/10 bg-[#141614] shadow-2xl ${
-              idx === 1 ? "sm:-translate-y-2 border-[#FE7733]/50" : ""
-            }`}
-          >
-            <div className="aspect-square overflow-hidden bg-[#0E100F]">
-              <img
-                src={item.img}
-                alt={item.title}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="p-2.5 sm:p-3.5 bg-[#121412]/95 border-t border-white/5">
-              <div className="text-[11px] sm:text-xs font-bold text-[#FFFCE1] truncate">
-                {item.title}
-              </div>
-              <div className="text-[10px] sm:text-[11px] font-mono text-[#B1FA63] mt-0.5 truncate">
-                {item.profit}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Floating Outcome Pill */}
-      <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-[#141614]/90 border border-white/10 backdrop-blur-md">
-        <div className="flex items-center gap-2 text-xs text-[#FFFCE1] font-semibold">
-          <Sparkles size={14} className="text-[#FE7733]" />
-          <span>300,000+ Ready-to-Cut Commercial Packs</span>
-        </div>
-        <div className="flex items-center gap-2 text-[11px] font-mono text-[#B1FA63]">
-          <CheckCircle2 size={13} />
-          <span>SVG · DXF · CDR · LightBurn C00</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function LaserAiMarketingVisual() {
-  return (
-    <div className="relative w-full h-full p-4 sm:p-8 flex flex-col justify-between bg-[radial-gradient(circle_at_30%_35%,rgba(177,250,99,0.14),transparent_55%),radial-gradient(circle_at_80%_75%,rgba(254,119,51,0.14),transparent_50%)]">
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 flex-1 items-center">
-        {/* Left: Prompt -> Synthesis Card */}
-        <div className="sm:col-span-5 space-y-3">
-          <div className="p-4 rounded-2xl bg-[#141715]/95 border border-white/10 shadow-xl">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[#B1FA63] mb-1.5 flex items-center gap-1.5">
-              <Cpu size={12} />
-              <span>Prompt Input</span>
-            </div>
-            <p className="text-xs sm:text-sm font-medium text-white">
-              &ldquo;Geometric mountain compass coaster with clean cut bridges, 95mm&rdquo;
-            </p>
-          </div>
-          <div className="p-3.5 rounded-2xl bg-[#141715]/90 border border-[#FE7733]/35 flex items-center justify-between">
-            <span className="text-xs text-gray-300 font-mono">Closed Contours</span>
-            <span className="text-xs font-bold text-[#B1FA63] font-mono">100% · 0.15mm Kerf</span>
-          </div>
+              <span>Open Studio</span>
+              <ArrowUpRight size={12} className="text-[#B1FA63]" />
+            </Link>
+          ) : (
+            <AppLink
+              trackSignupStart
+              signupSource={`hero_stage_${currentView.id}`}
+              className="inline-flex items-center gap-1 px-3 py-1 min-h-[28px] rounded-lg bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] text-[11px] font-bold font-[Outfit] transition-colors flex-shrink-0"
+            >
+              <span>Start Free</span>
+              <ArrowUpRight size={12} />
+            </AppLink>
+          )}
         </div>
 
-        {/* Right: Glowing Cut-Ready Vector Output */}
-        <div className="sm:col-span-7 h-full min-h-[180px] rounded-2xl bg-[#0D100F] border border-white/10 relative overflow-hidden flex items-center justify-center p-4">
-          <svg viewBox="0 0 260 180" className="w-full h-full max-h-[240px]" aria-hidden="true">
-            <circle cx="130" cy="90" r="68" fill="none" stroke="#FE7733" strokeWidth="2.2" />
-            <circle cx="130" cy="90" r="58" fill="none" stroke="#B1FA63" strokeWidth="1.2" strokeDasharray="4 4" />
-            <path
-              d="M72 114 L106 66 L124 92 L144 54 L188 114 Z"
-              fill="rgba(254,119,51,0.12)"
-              stroke="#FE7733"
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-            <polygon
-              points="130,28 136,44 130,40 124,44"
-              fill="#B1FA63"
-            />
-            <circle cx="106" cy="66" r="3" fill="#B1FA63" />
-            <circle cx="144" cy="54" r="3" fill="#B1FA63" />
-            <circle cx="188" cy="114" r="3" fill="#B1FA63" />
-            <circle cx="72" cy="114" r="3" fill="#B1FA63" />
-          </svg>
-          <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-[#141715] border border-[#B1FA63]/35 text-[10px] font-mono text-[#B1FA63]">
-            Synthesized in 2.1s
+        {/* Graphic Visual Canvas */}
+        <div className="relative w-full min-h-[320px] sm:min-h-[390px] bg-[#0A0C0B] overflow-hidden flex flex-col justify-between">
+          {currentView.id === "workshop" && <WorkshopEcosystemVisual />}
+          {currentView.id === "ai-studio" && <AiStudioVisual />}
+          {currentView.id === "parametric-cad" && <ParametricCadVisual />}
+          {currentView.id === "smart-nesting" && <SmartNestingVisual />}
+          {currentView.id === "design-library" && <DesignLibraryVisual />}
+        </div>
+
+        {/* Explanatory Caption */}
+        <div className="px-4 sm:px-6 py-3 bg-[#121412] border-t border-[#22241F] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-xs sm:text-sm text-[#94A0B2] leading-snug">
+            {currentView.caption}
+          </p>
+          <span className="text-[11px] font-mono text-[#B1FA63] flex-shrink-0">
+            Connected Ecosystem Module
           </span>
         </div>
       </div>
@@ -184,156 +81,306 @@ function LaserAiMarketingVisual() {
   );
 }
 
-function BirdhouseMarketingVisual() {
+function WorkshopEcosystemVisual() {
   return (
-    <div className="relative w-full h-full p-4 sm:p-8 flex flex-col justify-between bg-[radial-gradient(circle_at_65%_45%,rgba(177,250,99,0.14),transparent_55%),radial-gradient(circle_at_25%_75%,rgba(254,119,51,0.12),transparent_50%)]">
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 flex-1 items-center">
-        <div className="sm:col-span-5 space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#B1FA63]/15 border border-[#B1FA63]/35 text-[#B1FA63] text-[10px] font-mono font-bold">
-            <Home size={11} />
-            <span>9-PART PRESS-FIT 3D</span>
+    <div className="w-full h-full p-4 sm:p-7 flex flex-col justify-between gap-4 bg-[radial-gradient(circle_at_20%_20%,rgba(254,119,51,0.12),transparent_55%),radial-gradient(circle_at_85%_80%,rgba(177,250,99,0.09),transparent_50%)]">
+      {/* Top Row: Connected Two-Layer Ecosystem Status */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="p-4 rounded-xl bg-[#131614] border border-[#282B24] text-left">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#94A0B2] mb-1.5">
+            <span>ACTIVE PRODUCTION</span>
+            <Clock size={13} className="text-[#FE7733]" />
           </div>
-          <h3 className="text-lg sm:text-2xl font-black font-[Outfit] text-[#FFFCE1] leading-tight">
-            Drag 6 Neon 3D Handles. Export 1:1 Cut Sheet.
-          </h3>
-          <p className="text-xs text-[#8B95A8]">
-            36 decorative hanger, roof, entrance &amp; base styles with automatic thick-wood guardrails.
+          <div className="text-base sm:text-lg font-bold font-[Outfit] text-[#FFFCE1]">
+            Custom Coaster Batch (×50)
+          </div>
+          <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
+            <span className="text-[#94A0B2]">Birch Plywood · 3.0 mm</span>
+            <span className="px-2 py-0.5 rounded bg-[#FE7733]/15 text-[#FE7733] border border-[#FE7733]/30">
+              Cutting
+            </span>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl bg-[#131614] border border-[#282B24] text-left">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#94A0B2] mb-1.5">
+            <span>SHEET INVENTORY</span>
+            <Package size={13} className="text-[#B1FA63]" />
+          </div>
+          <div className="text-base sm:text-lg font-bold font-[Outfit] text-[#FFFCE1]">
+            4 Material SKUs Tracked
+          </div>
+          <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
+            <span className="text-[#94A0B2]">Plywood · Acrylic · MDF</span>
+            <span className="px-2 py-0.5 rounded bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/30">
+              Low-Stock Alerts
+            </span>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl bg-[#131614] border border-[#282B24] text-left">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#94A0B2] mb-1.5">
+            <span>MACHINE PRESETS</span>
+            <Sliders size={13} className="text-[#B1FA63]" />
+          </div>
+          <div className="text-base sm:text-lg font-bold font-[Outfit] text-[#FFFCE1]">
+            20 mm/s · 85% Power
+          </div>
+          <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
+            <span className="text-[#94A0B2]">CO2 · Diode · Fiber</span>
+            <span className="text-[#B1FA63]">Air Assist ON</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Connected CAD -> Nesting -> Costing Pipeline Card */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+        <div className="md:col-span-7 rounded-xl bg-[#111412] border border-[#282B24] p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between text-[11px] font-mono mb-2">
+            <span className="text-[#B1FA63] font-semibold">
+              VIRTUAL HONEYCOMB BED · SVG / DXF ANALYZER
+            </span>
+            <span className="text-[#94A0B2]">600 × 400 mm</span>
+          </div>
+          <svg viewBox="0 0 420 120" className="w-full h-28" aria-hidden="true">
+            <rect x="4" y="4" width="412" height="112" rx="6" fill="#0C0F0D" stroke="#262A24" strokeWidth="1.2" />
+            {[0, 1, 2, 3].map((col) => (
+              <g key={col} transform={`translate(${26 + col * 72}, 22)`}>
+                <circle cx="28" cy="38" r="26" fill="rgba(254,119,51,0.12)" stroke="#FE7733" strokeWidth="1.6" />
+                <circle cx="28" cy="38" r="19" fill="none" stroke="#B1FA63" strokeWidth="1" strokeDasharray="3 2" />
+                <polygon points="16,48 25,31 31,40 36,27 43,48" fill="none" stroke="#B1FA63" strokeWidth="1.2" />
+              </g>
+            ))}
+            <rect x="318" y="18" width="84" height="84" rx="5" fill="rgba(177,250,99,0.10)" stroke="#B1FA63" strokeWidth="1.4" />
+            <circle cx="360" cy="60" r="18" fill="#0C0F0D" stroke="#FE7733" strokeWidth="1.4" />
+          </svg>
+        </div>
+
+        <div className="md:col-span-5 rounded-xl bg-[#131614] border border-[#282B24] p-4 flex flex-col justify-between text-left">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-[#FE7733]">
+            Job Cost &amp; Quote Output
+          </div>
+          <div className="space-y-2 my-2 text-xs">
+            <div className="flex items-center justify-between text-[#94A0B2]">
+              <span>Sheet Usage + Runtime</span>
+              <span className="font-mono text-[#FFFCE1]">Auto-Calculated</span>
+            </div>
+            <div className="flex items-center justify-between text-[#94A0B2]">
+              <span>Electricity + Machine Wear</span>
+              <span className="font-mono text-[#FFFCE1]">Included</span>
+            </div>
+            <div className="flex items-center justify-between text-[#94A0B2]">
+              <span>Client Delivery Format</span>
+              <span className="font-mono text-[#B1FA63]">PDF &amp; WhatsApp</span>
+            </div>
+          </div>
+          <div className="pt-2 border-t border-[#232620] flex items-center justify-between text-[11px] font-mono text-[#B1FA63]">
+            <span>Design → Nest → Quote</span>
+            <span>Synced</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AiStudioVisual() {
+  return (
+    <div className="w-full h-full p-4 sm:p-7 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center bg-[radial-gradient(circle_at_30%_35%,rgba(177,250,99,0.12),transparent_55%),radial-gradient(circle_at_80%_75%,rgba(254,119,51,0.12),transparent_50%)]">
+      <div className="sm:col-span-5 space-y-3 text-left">
+        <div className="p-4 rounded-xl bg-[#141715] border border-[#2A2D26]">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-[#B1FA63] mb-1.5 flex items-center gap-1.5">
+            <Cpu size={12} />
+            <span>Text-to-Vector Prompt</span>
+          </div>
+          <p className="text-xs sm:text-sm font-medium text-[#FFFCE1] leading-relaxed">
+            &ldquo;Geometric mountain compass ornament with top hanging ring and clean cut bridges, 95 mm&rdquo;
           </p>
         </div>
 
-        <div className="sm:col-span-7 h-full min-h-[190px] rounded-2xl bg-[#0D100F] border border-white/10 flex items-center justify-center p-3 relative overflow-hidden">
-          <svg viewBox="0 0 280 200" className="w-full h-full max-h-[250px]" aria-hidden="true">
-            {/* 3D Isometric Birdhouse Silhouette with Birch + Charred Edges */}
-            <polygon points="88,88 156,52 216,88 216,158 156,174 88,158" fill="#2A190C" stroke="#180D05" strokeWidth="1.5" />
-            <polygon points="156,52 216,88 210,156 156,172 156,52" fill="#D5D0C6" stroke="#2B1708" strokeWidth="2" />
-            <polygon points="88,88 156,52 156,172 94,156" fill="#BDB7AC" stroke="#2B1708" strokeWidth="2" />
-            {/* Roof Panels */}
-            <polygon points="74,94 156,42 162,48 84,102" fill="#E5E0D6" stroke="#2B1708" strokeWidth="2" />
-            <polygon points="156,42 232,94 224,102 152,48" fill="#C9C3B8" stroke="#2B1708" strokeWidth="2" />
-            {/* Upper Hanger */}
-            <path d="M148,44 L148,22 A8,8 0 0 1 164,22 L164,44 Z" fill="#D5D0C6" stroke="#2B1708" strokeWidth="2" />
-            <circle cx="156" cy="24" r="3.5" fill="#0D100F" />
-            {/* Entrance Ring */}
-            <circle cx="184" cy="116" r="19" fill="#E5E0D6" stroke="#2B1708" strokeWidth="2" />
-            <circle cx="184" cy="116" r="12" fill="#1C1008" />
-            {/* Neon Green 3D Gizmos */}
-            {[
-              { x: 120, y: 66 },
-              { x: 156, y: 38 },
-              { x: 214, y: 92 },
-              { x: 184, y: 116 },
-              { x: 156, y: 148 },
-              { x: 224, y: 98 },
-            ].map((g, i) => (
-              <g key={i}>
-                <circle cx={g.x} cy={g.y} r="9" fill="none" stroke="#B1FA63" strokeWidth="1" strokeDasharray="2.5 2" opacity="0.75" />
-                <circle cx={g.x} cy={g.y} r="5.5" fill="#B1FA63" stroke="#FFFFFF" strokeWidth="1.4" />
-              </g>
-            ))}
-          </svg>
+        <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+          <div className="p-2.5 rounded-lg bg-[#141715] border border-[#2A2D26] text-[#FFFCE1]">
+            Mode: <span className="text-[#FE7733]">Cut &amp; Engrave</span>
+          </div>
+          <div className="p-2.5 rounded-lg bg-[#141715] border border-[#2A2D26] text-[#FFFCE1]">
+            Export: <span className="text-[#B1FA63]">SVG · DXF</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="sm:col-span-7 rounded-xl bg-[#0D100F] border border-[#2A2D26] relative overflow-hidden flex flex-col items-center justify-center p-5 min-h-[220px]">
+        <svg viewBox="0 0 260 180" className="w-full h-48 max-h-[210px]" aria-hidden="true">
+          <circle cx="130" cy="20" r="8" fill="none" stroke="#FE7733" strokeWidth="2" />
+          <circle cx="130" cy="20" r="3.5" fill="none" stroke="#0066FF" strokeWidth="1.6" />
+          <circle cx="130" cy="96" r="68" fill="none" stroke="#FE7733" strokeWidth="2.2" />
+          <circle cx="130" cy="96" r="57" fill="none" stroke="#B1FA63" strokeWidth="1.2" strokeDasharray="4 4" />
+          <path
+            d="M74 122 L106 72 L124 98 L145 60 L186 122 Z"
+            fill="rgba(254,119,51,0.12)"
+            stroke="#FE7733"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <polygon points="130,36 136,50 130,46 124,50" fill="#B1FA63" />
+        </svg>
+        <div className="w-full flex items-center justify-between text-[11px] font-mono text-[#94A0B2] pt-2 border-t border-[#1F221D]">
+          <span className="text-[#FE7733]">Outer Cut Contour (Closed)</span>
+          <span className="text-[#B1FA63]">Score &amp; Inner Cut Layers</span>
         </div>
       </div>
     </div>
   );
 }
 
-function NestingMarketingVisual() {
+function ParametricCadVisual() {
   return (
-    <div className="relative w-full h-full p-4 sm:p-8 flex flex-col justify-between bg-[radial-gradient(circle_at_50%_40%,rgba(177,250,99,0.12),transparent_60%)]">
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2 text-xs font-mono text-[#B1FA63] font-bold">
-          <Layers size={14} />
-          <span>TRUE-SHAPE SHEET NESTING</span>
+    <div className="w-full h-full p-4 sm:p-7 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center bg-[radial-gradient(circle_at_60%_40%,rgba(177,250,99,0.12),transparent_55%)]">
+      <div className="sm:col-span-7 rounded-xl bg-[#0D100F] border border-[#2A2D26] p-4 flex items-center justify-center min-h-[220px]">
+        <svg viewBox="0 0 300 185" className="w-full h-52" aria-hidden="true">
+          {/* Isometric 3D Birdhouse CAD with 6 Neon Green Handles */}
+          <polygon points="104,102 154,68 204,102 204,158 154,172 104,158" fill="#2A190C" stroke="#180D05" strokeWidth="1.4" />
+          <polygon points="154,68 204,102 198,156 154,170" fill="#D5D0C6" stroke="#2B1708" strokeWidth="1.8" />
+          <polygon points="104,102 154,68 154,170 110,156" fill="#BDB7AC" stroke="#2B1708" strokeWidth="1.8" />
+          <polygon points="92,106 154,58 160,65 100,114" fill="#E5E0D6" stroke="#2B1708" strokeWidth="1.8" />
+          <polygon points="154,58 216,106 208,114 148,65" fill="#C9C3B8" stroke="#2B1708" strokeWidth="1.8" />
+          <path d="M146,59 L146,40 A8,8 0 0 1 162,40 L162,59 Z" fill="#D5D0C6" stroke="#2B1708" strokeWidth="1.6" />
+          <circle cx="176" cy="122" r="15" fill="#E5E0D6" stroke="#2B1708" strokeWidth="1.6" />
+          <circle cx="176" cy="122" r="9.5" fill="#1C1008" />
+          {[
+            { x: 124, y: 82 },
+            { x: 154, y: 56 },
+            { x: 176, y: 122 },
+            { x: 198, y: 104 },
+            { x: 154, y: 150 },
+            { x: 132, y: 132 },
+          ].map((g, idx) => (
+            <g key={idx}>
+              <circle cx={g.x} cy={g.y} r="8.5" fill="none" stroke="#B1FA63" strokeWidth="1.1" strokeDasharray="2.5 2" />
+              <circle cx={g.x} cy={g.y} r="5.2" fill="#B1FA63" stroke="#0E100F" strokeWidth="1.4" />
+            </g>
+          ))}
+        </svg>
+      </div>
+
+      <div className="sm:col-span-5 space-y-2.5 text-left">
+        <div className="p-3.5 rounded-xl bg-[#141715] border border-[#2A2D26]">
+          <div className="text-[10px] font-mono text-[#B1FA63] uppercase">3D Birdhouse &amp; Box CAD</div>
+          <div className="text-sm font-bold text-[#FFFCE1] mt-1">
+            Live 3D Dimension Handles + Kerf Offset
+          </div>
+          <p className="text-xs text-[#94A0B2] mt-1">
+            Change sheet thickness (3 mm, 4 mm, 6 mm) and automatically recalculate every press-fit tab and slot.
+          </p>
         </div>
-        <span className="px-3 py-1 rounded-full bg-[#B1FA63]/15 border border-[#B1FA63]/35 text-[#B1FA63] text-xs font-mono font-bold">
-          94.2% Sheet Yield · -35% Scrap
+        <div className="p-3 rounded-xl bg-[#141715] border border-[#2A2D26] flex items-center justify-between text-xs font-mono">
+          <span className="text-[#94A0B2]">1:1 Unfolded Plan</span>
+          <span className="text-[#FE7733] font-bold">C01 Inner · C02 Outer</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SmartNestingVisual() {
+  return (
+    <div className="w-full h-full p-4 sm:p-7 flex flex-col justify-between gap-4 bg-[radial-gradient(circle_at_50%_35%,rgba(177,250,99,0.11),transparent_60%)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <span className="text-[#B1FA63] font-bold flex items-center gap-1.5">
+          <Layers size={14} />
+          <span>SHEET LAYOUT · 1200 × 600 MM BIRCH 3MM</span>
+        </span>
+        <span className="px-2.5 py-1 rounded-md bg-[#141715] text-[#FFFCE1] border border-[#2C2F28]">
+          Spacing: 2.0 mm · Rotation: 90° Enabled
         </span>
       </div>
 
-      <div className="flex-1 rounded-2xl bg-[#101311] border border-white/10 p-3 flex items-center justify-center">
-        <svg viewBox="0 0 420 180" className="w-full h-full max-h-[230px]" aria-hidden="true">
-          <rect x="10" y="10" width="400" height="160" rx="6" fill="#181C19" stroke="#363B34" strokeWidth="1.5" />
-          {/* Tightly Packed Interlocking Parts */}
-          <path d="M22,22 H112 V56 H94 V76 H112 V110 H22 Z" fill="rgba(177,250,99,0.16)" stroke="#B1FA63" strokeWidth="1.5" />
-          <path d="M120,22 H210 V96 H172 V76 H152 V96 H120 Z" fill="rgba(254,119,51,0.18)" stroke="#FE7733" strokeWidth="1.5" />
-          <circle cx="255" cy="60" r="36" fill="rgba(177,250,99,0.14)" stroke="#B1FA63" strokeWidth="1.5" />
-          <circle cx="255" cy="60" r="14" fill="#181C19" stroke="#B1FA63" strokeWidth="1.2" />
-          <polygon points="304,22 396,22 396,102 332,102 304,74" fill="rgba(254,119,51,0.16)" stroke="#FE7733" strokeWidth="1.5" />
-          <rect x="22" y="118" width="142" height="40" rx="4" fill="rgba(254,119,51,0.14)" stroke="#FE7733" strokeWidth="1.5" />
-          <rect x="172" y="106" width="110" height="52" rx="4" fill="rgba(177,250,99,0.14)" stroke="#B1FA63" strokeWidth="1.5" />
-          <rect x="290" y="110" width="106" height="48" rx="4" fill="rgba(177,250,99,0.18)" stroke="#B1FA63" strokeWidth="1.5" />
-        </svg>
+      <svg viewBox="0 0 460 165" className="w-full h-44" aria-hidden="true">
+        <rect x="6" y="6" width="448" height="153" rx="6" fill="#111512" stroke="#2E342D" strokeWidth="1.5" />
+        <path d="M18,18 H118 V62 H96 V84 H118 V116 H18 Z" fill="rgba(177,250,99,0.16)" stroke="#B1FA63" strokeWidth="1.5" />
+        <circle cx="174" cy="64" r="44" fill="rgba(254,119,51,0.16)" stroke="#FE7733" strokeWidth="1.5" />
+        <circle cx="174" cy="64" r="16" fill="#111512" stroke="#0066FF" strokeWidth="1.4" />
+        <polygon points="232,18 356,18 356,94 258,94 232,68" fill="rgba(177,250,99,0.14)" stroke="#B1FA63" strokeWidth="1.5" />
+        <rect x="368" y="18" width="74" height="128" rx="4" fill="rgba(254,119,51,0.14)" stroke="#FE7733" strokeWidth="1.5" />
+        <rect x="18" y="124" width="196" height="24" rx="4" fill="rgba(254,119,51,0.14)" stroke="#FE7733" strokeWidth="1.5" />
+        <rect x="224" y="104" width="132" height="44" rx="4" fill="rgba(177,250,99,0.15)" stroke="#B1FA63" strokeWidth="1.5" />
+      </svg>
+
+      <div className="grid grid-cols-3 gap-2.5 text-left">
+        <div className="p-2.5 rounded-lg bg-[#141715] border border-[#282B24]">
+          <div className="text-[10px] font-mono text-[#94A0B2]">PARTS PACKED</div>
+          <div className="text-sm font-bold text-[#FFFCE1] font-[Outfit]">Multi-Part Batch</div>
+        </div>
+        <div className="p-2.5 rounded-lg bg-[#141715] border border-[#282B24]">
+          <div className="text-[10px] font-mono text-[#94A0B2]">UNIT SHEET COST</div>
+          <div className="text-sm font-bold text-[#B1FA63] font-[Outfit]">Calculated Live</div>
+        </div>
+        <div className="p-2.5 rounded-lg bg-[#141715] border border-[#282B24]">
+          <div className="text-[10px] font-mono text-[#94A0B2]">CAM OUTPUT</div>
+          <div className="text-sm font-bold text-[#FE7733] font-[Outfit]">SVG &amp; DXF</div>
+        </div>
       </div>
     </div>
   );
 }
 
-function DashboardMarketingVisual() {
+function DesignLibraryVisual() {
+  const items = [
+    {
+      img: "/assets/designs/animal_bear_multilayer.webp",
+      title: "6-Layer Bear Wall Art",
+      meta: "SVG · DXF · PDF",
+    },
+    {
+      img: "/assets/designs/3d_puzzle_globe.webp",
+      title: "3D Mechanical Globe",
+      meta: "Press-Fit SVG · DXF",
+    },
+    {
+      img: "/assets/designs/layered_rose.webp",
+      title: "5-Tier Shadowbox Rose",
+      meta: "Color-Coded Layers",
+    },
+  ];
+
   return (
-    <div className="relative w-full h-full p-4 sm:p-8 flex flex-col justify-between bg-[radial-gradient(circle_at_25%_25%,rgba(254,119,51,0.16),transparent_55%)]">
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        {[
-          { label: "Monthly Profit", val: "$6,840", delta: "+28% margin", color: "text-[#B1FA63]" },
-          { label: "Sheet Scrap Saved", val: "35%", delta: "ClipperLib Nest", color: "text-[#FE7733]" },
-          { label: "Active Shop Orders", val: "18 Jobs", delta: "On Schedule", color: "text-[#FFFCE1]" },
-        ].map((kpi) => (
-          <div key={kpi.label} className="p-3 sm:p-4 rounded-2xl bg-[#141714] border border-white/10">
-            <div className="text-[10px] sm:text-xs text-[#8B95A8]">{kpi.label}</div>
-            <div className={`text-lg sm:text-2xl font-black font-[Outfit] mt-1 ${kpi.color}`}>
-              {kpi.val}
+    <div className="w-full h-full p-4 sm:p-7 flex flex-col justify-between gap-4 bg-[radial-gradient(circle_at_top_right,rgba(254,119,51,0.14),transparent_55%),radial-gradient(circle_at_bottom_left,rgba(177,250,99,0.09),transparent_50%)]">
+      <div className="grid grid-cols-3 gap-3 sm:gap-5 flex-1 items-center">
+        {items.map((item, idx) => (
+          <div
+            key={item.title}
+            className={`rounded-xl overflow-hidden border bg-[#141614] shadow-xl text-left ${
+              idx === 1 ? "border-[#FE7733]/60" : "border-[#2A2D26]"
+            }`}
+          >
+            <div className="aspect-[4/3] overflow-hidden bg-[#0E100F]">
+              <img
+                src={item.img}
+                alt={item.title}
+                width={400}
+                height={300}
+                className="w-full h-full object-cover"
+              />
             </div>
-            <div className="text-[10px] font-mono text-gray-400 mt-0.5">{kpi.delta}</div>
+            <div className="p-2.5 sm:p-3 bg-[#121412] border-t border-[#22251F]">
+              <div className="text-[11px] sm:text-xs font-bold text-[#FFFCE1] truncate font-[Outfit]">
+                {item.title}
+              </div>
+              <div className="text-[10px] font-mono text-[#B1FA63] mt-0.5 truncate">
+                {item.meta}
+              </div>
+            </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-3 sm:mt-4 flex-1 rounded-2xl bg-[#131513] border border-white/10 p-4 flex items-center justify-between gap-4 overflow-hidden">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-mono text-[#FE7733] font-bold">
-            <TrendingUp size={14} />
-            <span>WORKSHOP TELEMETRY · SYNCED</span>
-          </div>
-          <p className="text-xs sm:text-sm text-gray-300 max-w-md">
-            Track laser runtime, plywood &amp; acrylic stock, WhatsApp client quotes, and job profitability in real time.
-          </p>
-        </div>
-        <img
-          src="/assets/hero-laser-workshop.webp"
-          alt="Laser workshop cutting precision parts"
-          className="hidden sm:block w-44 h-28 rounded-xl object-cover border border-white/10 shrink-0"
-        />
-      </div>
-    </div>
-  );
-}
-
-function BoxMarketingVisual() {
-  return (
-    <div className="relative w-full h-full p-4 sm:p-8 flex flex-col justify-between bg-[radial-gradient(circle_at_60%_45%,rgba(254,119,51,0.16),transparent_55%)]">
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 flex-1 items-center">
-        <div className="sm:col-span-5 space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FE7733]/15 border border-[#FE7733]/35 text-[#FE7733] text-[10px] font-mono font-bold">
-            <Box size={11} />
-            <span>PARAMETRIC FINGER JOINTS</span>
-          </div>
-          <h3 className="text-lg sm:text-2xl font-black font-[Outfit] text-[#FFFCE1] leading-tight">
-            Snap-Fit Laser Boxes in 10 Seconds.
-          </h3>
-          <p className="text-xs text-[#8B95A8]">
-            Auto kerf compensation, open/hinged/sliding lids, live 3D folding &amp; AutoCAD R12 DXF.
-          </p>
-        </div>
-
-        <div className="sm:col-span-7 h-full min-h-[190px] rounded-2xl bg-[#0D100F] border border-white/10 flex items-center justify-center p-4">
-          <svg viewBox="0 0 260 180" className="w-full h-full max-h-[230px]" aria-hidden="true">
-            <polygon points="60,74 130,38 200,74 130,110" fill="#E4DFD5" stroke="#2B1708" strokeWidth="2" />
-            <polygon points="60,74 130,110 130,158 60,122" fill="#BDB7AC" stroke="#2B1708" strokeWidth="2" />
-            <polygon points="200,74 130,110 130,158 200,122" fill="#D5D0C6" stroke="#2B1708" strokeWidth="2" />
-            {/* Dimension Callout */}
-            <line x1="60" y1="134" x2="130" y2="170" stroke="#FE7733" strokeWidth="1.5" strokeDasharray="3 3" />
-            <line x1="130" y1="170" x2="200" y2="134" stroke="#B1FA63" strokeWidth="1.5" strokeDasharray="3 3" />
-          </svg>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[#141614] border border-[#2A2D26]">
+        <span className="text-xs text-[#FFFCE1] font-medium">
+          Ready-to-cut commercial vector packs inside your workshop workspace
+        </span>
+        <span className="flex items-center gap-1.5 text-[11px] font-mono text-[#B1FA63]">
+          <CheckCircle2 size={13} />
+          <span>Physical Resale Included on Paid Plans</span>
+        </span>
       </div>
     </div>
   );

@@ -1,41 +1,46 @@
 "use client";
-import React from "react";
-import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import AppLink from "./AppLink";
 import { trackEvent } from "../lib/analytics";
 
 export default function FinalCTA() {
   return (
-    <section className="relative py-20 sm:py-24 overflow-hidden bg-[#0B0D0C] border-t border-[#2A2C27]">
-      <div className="absolute inset-0 grid-pattern opacity-15 pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[260px] bg-[#FE7733]/10 rounded-full blur-[120px] pointer-events-none" />
-
-      <div className="relative z-10 max-w-4xl mx-auto px-6 text-center">
-        <div className="rounded-3xl bg-[#131513] border border-[#2E3029] p-8 sm:p-14 shadow-2xl">
-          <h2 className="text-3xl sm:text-5xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] leading-[1.04] mb-4">
-            Ready to Cut Smarter?{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FE7733] to-[#B1FA63]">
-              Start Free Today.
-            </span>
+    <section
+      id="get-started"
+      className="relative py-16 sm:py-24 bg-[#0B0C0B]"
+    >
+      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+        <div className="rounded-2xl border border-[#2C2E28] bg-[#131513] p-8 sm:p-12 lg:p-14 text-center">
+          <h2 className="text-2xl sm:text-4xl lg:text-[44px] font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] leading-[1.1] mb-4">
+            Ready to Run Your Workshop Smarter?
           </h2>
 
-          <p className="text-sm sm:text-base text-[#8B95A8] max-w-lg mx-auto mb-8">
-            No credit card required. Instant access to LaserAI, 3D CAD generators &amp; your Workshop OS.
+          <p className="text-sm sm:text-lg text-[#94A0B2] max-w-2xl mx-auto leading-relaxed mb-8">
+            Start with the tools you need today. Grow into a complete workshop operating system with 0Machine.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-3.5 justify-center items-center">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 max-w-md sm:max-w-none mx-auto">
+            <AppLink
+              trackSignupStart
+              signupSource="final_cta_primary"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 min-h-[48px] rounded-xl bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-bold text-sm sm:text-base font-[Outfit] transition-colors"
+            >
+              <span>Start Free — No Credit Card Required</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </AppLink>
+
             <a
-              href="https://app.0machine.com"
-              onClick={() => trackEvent("cta_click", { button: "final_cta_trial" })}
-              className="inline-flex items-center justify-center gap-2 px-9 py-4 rounded-full bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-black text-sm sm:text-base tracking-tight transition-all font-[Outfit] shadow-xl shadow-[#FE7733]/30 w-full sm:w-auto"
+              href="#create-generate"
+              onClick={() =>
+                trackEvent("cad_generator_click", {
+                  source: "final_cta_secondary",
+                  destination: "#create-generate",
+                })
+              }
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] rounded-xl bg-[#181A17] hover:bg-[#20231F] border border-[#2E302A] hover:border-[#B1FA63]/60 text-[#FFFCE1] font-semibold text-sm sm:text-base font-[Outfit] transition-colors"
             >
-              <span>Launch App Free →</span>
+              <span>Explore 3D CAD &amp; AI Tools</span>
             </a>
-            <Link
-              href="/tools/birdhouse-generator"
-              className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full bg-[#191B18] hover:bg-[#222520] border border-[#383A33] hover:border-[#B1FA63] text-[#FFFCE1] font-bold text-sm sm:text-base tracking-tight transition-all font-[Outfit] w-full sm:w-auto"
-            >
-              <span>Open 3D Birdhouse Studio</span>
-            </Link>
           </div>
         </div>
       </div>

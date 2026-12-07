@@ -17,24 +17,41 @@ const outfit = Outfit({
 });
 
 export const metadata = {
-  title: "0Machine Planner — Run Your Laser Business Smarter, Faster, Easier",
+  metadataBase: new URL("https://www.0machine.com"),
+  title: "0Machine — Your Entire Laser Workshop. One Operating System.",
   description:
-    "The all-in-one project planner for laser cutters and CNC makers. Track materials, costs, time, clients, and more. Start your free trial today.",
+    "Design, generate, nest, produce, and manage your laser business in one connected workspace. Workshop management, AI vector studio, parametric 3D CAD, smart nesting, and commercial design library.",
   keywords: [
-    "laser cutting software",
+    "laser workshop software",
+    "laser cutting operating system",
     "CNC project management",
-    "laser business planner",
-    "material tracking",
-    "cost calculator",
-    "quote generator",
+    "laser job cost calculator",
+    "parametric 3D laser CAD",
+    "laser sheet nesting",
+    "text to vector laser SVG DXF",
   ],
   openGraph: {
-    title: "0Machine Planner — Run Your Laser Business Smarter",
+    title: "0Machine — Your Entire Laser Workshop. One Operating System.",
     description:
-      "All-in-one tool for laser cutter and CNC hobbyists. Track materials, costs, time, clients — all in one beautiful app.",
-    url: "https://0machine.com",
+      "Create designs, generate 3D models, optimize sheet material, and manage workshop production, costing, and quotes from one connected workspace.",
+    url: "https://www.0machine.com",
     siteName: "0Machine",
     type: "website",
+    images: [
+      {
+        url: "https://www.0machine.com/assets/designs/world_map.webp",
+        width: 1200,
+        height: 900,
+        alt: "0Machine Laser Workshop Operating System",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "0Machine — Your Entire Laser Workshop. One Operating System.",
+    description:
+      "Design, generate, nest, produce, and manage your laser workshop from one connected workspace.",
+    images: ["https://www.0machine.com/assets/designs/world_map.webp"],
   },
   verification: {
     other: {
@@ -54,91 +71,41 @@ export default function RootLayout({ children }) {
   const softwareSchema = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "0Machine Planner",
-    "operatingSystem": "Web, iOS, Android, macOS, Windows",
-    "applicationCategory": "DesignApplication, BusinessApplication",
-    "description":
-      "All-in-one workshop management, laser job cost calculator, true-shape nesting estimator, and LaserAI vector generator for laser cutting and CNC businesses.",
-    "url": "https://0machine.com",
-    "offers": [
+    name: "0Machine",
+    operatingSystem: "Web, iOS, Android, macOS, Windows",
+    applicationCategory: "DesignApplication, BusinessApplication",
+    description:
+      "Connected operating system for laser and CNC workshops combining project, inventory, preset, costing, quote, and production management with AI vector generation, parametric 3D CAD, sheet nesting, and a commercial design library.",
+    url: "https://www.0machine.com",
+    offers: [
       {
         "@type": "Offer",
-        "name": "Free Forever Plan",
-        "price": "0",
-        "priceCurrency": "USD",
+        name: "Free Forever",
+        price: "0",
+        priceCurrency: "USD",
       },
       {
         "@type": "Offer",
-        "name": "Starter Plan",
-        "price": "7.90",
-        "priceCurrency": "USD",
-        "priceSpecification": {
+        name: "Starter",
+        price: "7.90",
+        priceCurrency: "USD",
+        priceSpecification: {
           "@type": "UnitPriceSpecification",
-          "price": "7.90",
-          "priceCurrency": "USD",
-          "unitText": "MONTH",
+          price: "7.90",
+          priceCurrency: "USD",
+          unitText: "MONTH",
         },
       },
       {
         "@type": "Offer",
-        "name": "Workshop Pro Plan",
-        "price": "14.90",
-        "priceCurrency": "USD",
-        "priceSpecification": {
+        name: "Workshop Pro",
+        price: "14.90",
+        priceCurrency: "USD",
+        priceSpecification: {
           "@type": "UnitPriceSpecification",
-          "price": "14.90",
-          "priceCurrency": "USD",
-          "unitText": "MONTH",
-        },
-      },
-    ],
-    "aggregateRating": {
-      "@type": "AggregateRating",
-      "ratingValue": "4.9",
-      "ratingCount": "184",
-      "bestRating": "5",
-      "worstRating": "1",
-    },
-  };
-
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": [
-      {
-        "@type": "Question",
-        "name": "How does 0Machine calculate laser cutting costs?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text":
-            "0Machine factors in sheet material dimensions, off-cut remnant scrap, cutting speed (mm/s), pierce time, assist gas consumption, electricity rates, labor hourly wages, and machine wear depreciation to give you a real-time, precision-accurate cost breakdown.",
-        },
-      },
-      {
-        "@type": "Question",
-        "name": "Can I export nesting layouts and AI designs directly to LightBurn?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text":
-            "Yes. 0Machine exports production-ready SVG and AutoCAD R12 DXF files with standardized layer colors: Layer 00 (Red hairline stroke) for CUT passes and Layer 01 (Solid black fill) for ENGRAVE passes, ready for instant drag-and-drop into LightBurn, Ruida, and xTool Creative Space.",
-        },
-      },
-      {
-        "@type": "Question",
-        "name": "What is True-Shape Nesting and how does it save material?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text":
-            "0Machine's ClipperLib nesting engine packs irregular polygons tightly across multiple full sheets and remnant off-cuts, reducing material scrap by 30% to 40% compared to manual layout placement.",
-        },
-      },
-      {
-        "@type": "Question",
-        "name": "Is 0Machine free to use?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text":
-            "Yes, 0Machine offers a Free Forever account with unlimited core projects, laser presets, material tracking, and job cost calculations without requiring a credit card. Upgrades to Starter ($7.90/mo) and Workshop Pro ($14.90/mo) unlock nesting optimization, commercial vector packs, and LaserAI Studio.",
+          price: "14.90",
+          priceCurrency: "USD",
+          unitText: "MONTH",
         },
       },
     ],
@@ -147,10 +114,10 @@ export default function RootLayout({ children }) {
   const organizationSchema = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    "name": "0Machine",
-    "url": "https://0machine.com",
-    "logo": "https://0machine.com/logo.png",
-    "sameAs": ["https://app.0machine.com"],
+    name: "0Machine",
+    url: "https://www.0machine.com",
+    logo: "https://www.0machine.com/logo.webp",
+    sameAs: ["https://app.0machine.com"],
   };
 
   return (
@@ -163,10 +130,6 @@ export default function RootLayout({ children }) {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
         />
         <script
           type="application/ld+json"
