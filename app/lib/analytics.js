@@ -18,7 +18,6 @@ const ATTRIBUTION_KEYS = [
   'utm_campaign',
   'utm_content',
   'utm_term',
-  'variant',
   'fbclid',
   'ttclid',
   'gclid',
@@ -26,7 +25,7 @@ const ATTRIBUTION_KEYS = [
 ];
 
 /**
- * Capture and store UTM parameters, ad click IDs, and experiment variant from URL query params.
+ * Capture and store UTM parameters and ad click IDs from URL query params.
  * Never captures personal or sensitive user data.
  */
 export function captureUTMs() {
@@ -39,13 +38,6 @@ export function captureUTMs() {
       if (val) utms[key] = val.slice(0, 180);
     });
 
-    const v = urlParams.get('variant')?.toUpperCase();
-    if (v && ['A', 'B', 'C', 'D', 'E'].includes(v)) {
-      utms.variant = v;
-      localStorage.setItem('0machine_variant', v);
-      document.cookie = `0machine_variant=${v}; path=/; max-age=31536000; SameSite=Lax`;
-    }
-
     if (Object.keys(utms).length > 0) {
       const existing = getSavedUTMs();
       localStorage.setItem('0machine_utm', JSON.stringify({ ...existing, ...utms }));
@@ -56,47 +48,21 @@ export function captureUTMs() {
 }
 
 /**
- * Retrieve the active experiment variant.
- */
-export function getSavedVariant() {
-  if (!IS_BROWSER) return 'A';
-  try {
-    // 1. URL search param
-    const urlParams = new URLSearchParams(window.location.search);
-    const vParam = urlParams.get('variant')?.toUpperCase();
-    if (['A', 'B', 'C', 'D', 'E'].includes(vParam)) return vParam;
-
-    // 2. Cookie
-    const match = document.cookie.match(/(?:^|;\s*)0machine_variant=([A-Ea-e])/);
-    if (match && match[1]) return match[1].toUpperCase();
-
-    // 3. localStorage
-    const stored = localStorage.getItem('0machine_variant')?.toUpperCase();
-    if (['A', 'B', 'C', 'D', 'E'].includes(stored)) return stored;
-  } catch (e) {}
-  return 'A';
-}
-
-/**
  * Retrieve saved UTM parameters.
  */
 export function getSavedUTMs() {
   if (!IS_BROWSER) return {};
   try {
     const raw = localStorage.getItem('0machine_utm');
-    const parsed = raw ? JSON.parse(raw) : {};
-    if (!parsed.variant) {
-      parsed.variant = getSavedVariant();
-    }
-    return parsed;
+    return raw ? JSON.parse(raw) : {};
   } catch (e) {
-    return { variant: getSavedVariant() };
+    return {};
   }
 }
 
 /**
  * Build an outbound URL to app.0machine.com preserving non-PII campaign attribution
- * (utm_source, utm_medium, utm_campaign, utm_content, utm_term, variant, click IDs).
+ * (utm_source, utm_medium, utm_campaign, utm_content, utm_term, click IDs).
  */
 export function buildAppAttributionUrl(baseUrl = 'https://app.0machine.com', extraParams = {}) {
   if (!IS_BROWSER) return baseUrl;
@@ -107,10 +73,6 @@ export function buildAppAttributionUrl(baseUrl = 'https://app.0machine.com', ext
     ATTRIBUTION_KEYS.forEach((key) => {
       const val = saved[key];
       if (!val) return;
-      // Only attach default variant 'A' if other campaign UTMs exist or variant was explicitly set in URL/storage
-      if (key === 'variant' && val === 'A' && !localStorage.getItem('0machine_variant')) {
-        return;
-      }
       if (!url.searchParams.has(key)) {
         url.searchParams.set(key, String(val));
       }

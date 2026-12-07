@@ -3,54 +3,36 @@ export const VERIFIED_FAQ_ITEMS = [
     id: "what-is-0machine",
     question: "What is 0Machine?",
     answer:
-      "0Machine is an operating system for laser and CNC workshops that combines daily business management (projects, sheet inventory, machine presets, job costing, quotes, invoices, and production tracking) with integrated creation and preparation tools (AI Laser Studio, parametric 3D CAD generators, sheet nesting, and a commercial vector design library).",
-  },
-  {
-    id: "suitable-for-beginners",
-    question: "Is 0Machine suitable for beginners?",
-    answer:
-      "Yes. Independent makers and new laser owners can generate press-fit boxes, 3D ornaments, and living hinges using guided parameter controls, save tested power and speed presets by material, and calculate job costs without prior CAD or spreadsheet setup.",
-  },
-  {
-    id: "laser-and-cnc-workflows",
-    question: "Does it support laser and CNC workflows?",
-    answer:
-      "Yes. 0Machine supports CO2, diode, and fiber laser cutting and engraving workflows as well as 2D CNC router profiling with metric and imperial dimensions, configurable kerf compensation, and closed-loop SVG and AutoCAD R12 DXF output.",
-  },
-  {
-    id: "free-plan-included",
-    question: "What is included in the Free plan?",
-    answer:
-      "The Free Forever plan costs $0 with no credit card required. It includes access to the parametric 3D CAD generators, 5 trial LaserAI vector generations, 3 free commercial design packs, the basic job cost calculator, and 1 machine profile with PDF quote export.",
-  },
-  {
-    id: "workshop-pro-included",
-    question: "What is included in Workshop Pro?",
-    answer:
-      "Workshop Pro ($19/month billed monthly, or $149/year on annual billing) includes 300 monthly LaserAI vector generations, unlimited access to the Commercial Design Vault, unlimited multi-sheet true-shape nesting, kerf and pierce/speed cost formulas, 1-click WhatsApp quote sharing, CSV export, and workshop analytics.",
-  },
-  {
-    id: "commercial-designs-license",
-    question: "Are commercial designs included?",
-    answer:
-      "Starter includes up to 50 commercial design packs per month and Workshop Pro includes unlimited Design Vault downloads. Vault licenses allow you to cut, assemble, and sell physical products to customers; reselling, sharing, or redistributing the digital vector files themselves is not permitted.",
-  },
-  {
-    id: "supported-file-formats",
-    question: "What file formats are supported?",
-    answer:
-      "LaserAI Studio and the parametric 3D CAD tools export standard SVG and AutoCAD R12 DXF files. Commercial Design Vault bundles provide SVG, DXF, PDF, and AI files depending on the pack, and the Workshop Hub cut analyzer accepts SVG and DXF uploads.",
+      "0Machine is an all-in-one laser and CNC workshop workspace combining AI text-to-vector generation, parametric 3D CAD generators, sheet nesting, commercial cut files, material tracking, and client quoting.",
   },
   {
     id: "existing-laser-software",
-    question: "Can I use my existing laser software and machines?",
+    question: "Does it work with LightBurn, xTool, Glowforge, and Ruida?",
     answer:
-      "Yes. 0Machine does not require proprietary hardware. You export standard SVG or DXF files and run your jobs in your existing controller software, including LightBurn, xTool Creative Space, Glowforge App, RDWorks (Ruida), LaserGRBL, or Vectric.",
+      "Yes. 0Machine exports standard closed-loop W3C SVG and AutoCAD R12 DXF files that open directly in LightBurn, xTool Creative Space, Glowforge App, RDWorks (Ruida), LaserGRBL, and Vectric.",
+  },
+  {
+    id: "free-plan-included",
+    question: "What is included in the Free Forever plan?",
+    answer:
+      "Free Forever ($0, no credit card required) includes the parametric 3D CAD generators, 5 trial LaserAI vector generations, 3 free commercial design packs, the job cost calculator, and 1 machine profile.",
+  },
+  {
+    id: "commercial-designs-license",
+    question: "Can I sell physical products made from the Design Vault?",
+    answer:
+      "Yes. Starter (50 packs/mo) and Workshop Pro (unlimited Vault access) include commercial rights to fabricate and sell physical laser-cut products; reselling or redistributing raw digital files is not permitted.",
+  },
+  {
+    id: "supported-file-formats",
+    question: "Which file formats are supported?",
+    answer:
+      "LaserAI and the 3D CAD generators export SVG and AutoCAD R12 DXF files, while Commercial Design Vault packs include SVG, DXF, PDF, and AI files depending on the bundle.",
   },
   {
     id: "cancel-paid-subscription",
-    question: "Can I cancel a paid subscription?",
+    question: "Can I cancel a paid subscription anytime?",
     answer:
-      "Yes. Paid subscriptions are processed through Stripe and can be canceled at any time from your account settings. When canceled, your plan remains active through the end of the current paid billing period.",
+      "Yes. Paid plans are billed securely through Stripe and can be canceled anytime in one click from your account settings, with access continuing until the end of your billing cycle.",
   },
 ];

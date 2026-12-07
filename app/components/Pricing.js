@@ -6,7 +6,7 @@ import { observeSectionView } from "../lib/analytics";
 
 export default function Pricing() {
   const sectionRef = useRef(null);
-  const [cycle, setCycle] = useState("annual"); // "monthly" | "annual"
+  const [cycle, setCycle] = useState("annual");
 
   useEffect(() => {
     return observeSectionView(sectionRef.current, "pricing_section_view", {
@@ -18,19 +18,16 @@ export default function Pricing() {
     {
       id: "free",
       name: "Free Forever",
-      roleLabel: "Start using the ecosystem",
+      tagline: "Try the tools free",
       price: "$0",
       originalPrice: null,
       period: "forever",
-      billingNote: "Free forever · No credit card required",
-      description:
-        "Explore core calculators, standalone 3D CAD generators, and trial AI vector generation.",
+      billingNote: "No credit card required",
       features: [
-        "5 LaserAI Vector Generations (Trial)",
+        "5 LaserAI Vector Generations",
         "3 Free Commercial Design Packs",
-        "Parametric 3D CAD Generators (Birdhouse, Box, Hinge)",
-        "Basic Job Cost Calculator",
-        "1 Machine Profile & PDF Quotes",
+        "3D CAD Generators (Birdhouse, Box, Hinge)",
+        "Job Cost Calculator & 1 Machine Profile",
       ],
       cta: "Start Free",
       recommended: false,
@@ -39,22 +36,16 @@ export default function Pricing() {
     {
       id: "starter",
       name: "Starter",
-      roleLabel: "Organize and manage a growing workshop",
+      tagline: "For growing workshops",
       price: cycle === "annual" ? "$7.90" : "$9",
       originalPrice: cycle === "annual" ? "$9" : null,
       period: "/month",
-      billingNote:
-        cycle === "annual"
-          ? "Billed annually at $79/yr"
-          : "Billed monthly at $9/mo",
-      description:
-        "Full daily workshop organization with sheet inventory, laser presets, projects, and client invoicing.",
+      billingNote: cycle === "annual" ? "Billed $79/yr" : "Billed monthly",
       features: [
-        "50 LaserAI Vector Generations / mo",
+        "50 LaserAI Vectors / mo",
         "50 Commercial Design Packs / mo",
-        "True-Shape Sheet Nesting (Up to 25 parts)",
-        "Unlimited Projects & Machine Profiles",
-        "Material Inventory & Laser Presets",
+        "True-Shape Sheet Nesting (25 parts)",
+        "Sheet Inventory & Laser Presets",
         "PDF Quotes & Client Invoices",
       ],
       cta: "Start Free",
@@ -64,24 +55,18 @@ export default function Pricing() {
     {
       id: "pro",
       name: "Workshop Pro",
-      roleLabel: "Full creation, AI, nesting & production OS",
+      tagline: "Complete AI, CAD & Workshop OS",
       price: cycle === "annual" ? "$14.90" : "$19",
       originalPrice: cycle === "annual" ? "$19" : null,
       period: "/month",
-      billingNote:
-        cycle === "annual"
-          ? "Billed annually at $149/yr"
-          : "Billed monthly at $19/mo",
-      description:
-        "Everything in Starter plus high-volume AI vectors, unlimited multi-sheet nesting, and full Design Vault access.",
+      billingNote: cycle === "annual" ? "Billed $149/yr" : "Billed monthly",
       features: [
-        "300 LaserAI Vector Generations / mo",
-        "Unlimited Commercial Design Vault Access",
-        "Unlimited Multi-Sheet True-Shape Nesting",
-        "Kerf Compensation & Speed / Pierce Cost Math",
-        "1-Click WhatsApp Client Quote Sharing & CSV Export",
-        "Direct LightBurn, Ruida & xTool SVG / DXF Export",
-        "Workshop Analytics & Priority AI Pipeline",
+        "300 LaserAI Vectors / mo",
+        "Unlimited Commercial Design Vault",
+        "Unlimited Multi-Sheet Nesting",
+        "Kerf & Speed / Pierce Cost Math",
+        "1-Click WhatsApp Quotes & Analytics",
+        "Direct LightBurn, Ruida & xTool Export",
       ],
       cta: "Start Free",
       recommended: true,
@@ -93,102 +78,91 @@ export default function Pricing() {
     <section
       id="pricing"
       ref={sectionRef}
-      className="relative py-16 sm:py-24 bg-[#0B0C0B] border-b border-[#232520]"
+      className="relative py-16 sm:py-24 bg-[#090B0A] border-b border-white/[0.08] overflow-hidden"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#2C2E28] bg-[#141513] mb-4">
-            <span className="text-[11px] font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
-              Transparent Plans
-            </span>
-          </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/3 right-1/4 w-[480px] h-[320px] rounded-full bg-[#FE7733]/10 blur-[130px]"
+      />
 
-          <h2 className="text-2xl sm:text-4xl lg:text-[44px] font-black font-[Outfit] text-[#FFFCE1] leading-[1.1] tracking-[-0.025em] mb-3">
-            Start Free. Upgrade as Your Workshop Grows.
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="text-center mb-10">
+          <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
+            Simple Pricing
+          </span>
+          <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] mt-1.5">
+            Start Free. Scale Anytime.
           </h2>
-          <p className="text-sm sm:text-base text-[#94A0B2] leading-relaxed">
-            Begin on Free Forever with no credit card required, then unlock higher monthly capacities or full Workshop Pro production tools anytime inside your account.
-          </p>
 
-          {/* Monthly vs Annual Billing Toggle */}
-          <div className="flex items-center justify-center mt-7">
+          <div className="flex items-center justify-center mt-6">
             <div
               role="group"
               aria-label="Billing interval"
-              className="inline-flex p-1 rounded-xl bg-[#141513] border border-[#2C2E28] gap-1"
+              className="inline-flex p-1 rounded-full bg-[#131614] border border-white/12 gap-1"
             >
               <button
                 type="button"
                 onClick={() => setCycle("monthly")}
                 aria-pressed={cycle === "monthly"}
-                className={`px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer ${
+                className={`px-4 py-2 min-h-[38px] rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer ${
                   cycle === "monthly"
                     ? "bg-[#B1FA63] text-[#0E100F]"
-                    : "text-[#94A0B2] hover:text-[#FFFCE1]"
+                    : "text-[#A3AEBF] hover:text-white"
                 }`}
               >
-                Monthly Billing
+                Monthly
               </button>
 
               <button
                 type="button"
                 onClick={() => setCycle("annual")}
                 aria-pressed={cycle === "annual"}
-                className={`px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer flex items-center gap-2 ${
+                className={`px-4 py-2 min-h-[38px] rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer flex items-center gap-1.5 ${
                   cycle === "annual"
                     ? "bg-[#B1FA63] text-[#0E100F]"
-                    : "text-[#94A0B2] hover:text-[#FFFCE1]"
+                    : "text-[#A3AEBF] hover:text-white"
                 }`}
               >
-                <span>Annual Billing</span>
+                <span>Annual</span>
                 <span
-                  className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                  className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded-full ${
                     cycle === "annual"
                       ? "bg-[#0E100F] text-[#B1FA63]"
-                      : "bg-[#1D201B] text-[#B1FA63]"
+                      : "bg-white/10 text-[#B1FA63]"
                   }`}
                 >
-                  Annual Rate
+                  Best Rate
                 </span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* 3 Plan Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl mx-auto items-stretch">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {plans.map((plan) => (
             <div
               key={plan.id}
-              className={`relative flex flex-col justify-between rounded-2xl p-6 sm:p-7 border ${
+              className={`relative flex flex-col justify-between rounded-3xl p-6 sm:p-7 border transition-colors ${
                 plan.recommended
-                  ? "bg-[#151814] border-2 border-[#FE7733] shadow-2xl shadow-black/50"
-                  : "bg-[#131513] border-[#262823]"
+                  ? "bg-gradient-to-b from-[#1A1D18] to-[#121513] border-2 border-[#FE7733] shadow-[0_20px_60px_rgba(254,119,51,0.16)]"
+                  : "bg-[#121513] border-white/10"
               }`}
             >
               {plan.badge && (
-                <div className="absolute -top-3 left-6 bg-[#FE7733] text-[#0E100F] text-[11px] font-mono font-bold px-3 py-0.5 rounded-md uppercase tracking-wider">
+                <div className="absolute -top-3 right-6 bg-[#FE7733] text-[#0E100F] text-[11px] font-mono font-bold px-3 py-0.5 rounded-full uppercase tracking-wider">
                   {plan.badge}
                 </div>
               )}
 
               <div>
-                {/* Tier Name & Role */}
                 <div className="mb-5">
-                  <p className="text-xs font-mono text-[#B1FA63] mb-1">
-                    {plan.roleLabel}
-                  </p>
-                  <h3 className="text-xl sm:text-2xl font-black text-[#FFFCE1] font-[Outfit] mb-2">
+                  <p className="text-xs font-mono text-[#B1FA63]">{plan.tagline}</p>
+                  <h3 className="text-xl font-black text-[#FFFCE1] font-[Outfit] mt-1">
                     {plan.name}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#94A0B2] leading-relaxed">
-                    {plan.description}
-                  </p>
                 </div>
 
-                {/* Price */}
-                <div className="mb-6 pb-5 border-b border-[#232520]">
+                <div className="mb-6 pb-5 border-b border-white/10">
                   <div className="flex items-baseline gap-2">
                     <span className="text-4xl font-black text-[#FFFCE1] tracking-tight font-[Outfit]">
                       {plan.price}
@@ -198,25 +172,18 @@ export default function Pricing() {
                         {plan.originalPrice}
                       </span>
                     )}
-                    <span className="text-xs sm:text-sm text-[#8B95A8]">
-                      {plan.period}
-                    </span>
+                    <span className="text-xs text-[#9AA5B6]">{plan.period}</span>
                   </div>
-                  <p
-                    className={`text-xs font-mono mt-1.5 ${
-                      plan.recommended ? "text-[#FFA266]" : "text-[#8B95A8]"
-                    }`}
-                  >
+                  <p className="text-xs font-mono text-[#9AA5B6] mt-1">
                     {plan.billingNote}
                   </p>
                 </div>
 
-                {/* Entitlements */}
-                <ul className="space-y-3 mb-7">
+                <ul className="space-y-2.5 mb-7">
                   {plan.features.map((feat) => (
                     <li
                       key={feat}
-                      className="flex items-start gap-2.5 text-xs sm:text-sm text-[#E2E7F0]"
+                      className="flex items-start gap-2.5 text-xs sm:text-sm text-[#E4E9F2]"
                     >
                       <Check
                         size={16}
@@ -229,22 +196,20 @@ export default function Pricing() {
                 </ul>
               </div>
 
-              <div>
-                <AppLink
-                  eventName="pricing_plan_click"
-                  eventMeta={{ plan: plan.id, billing_cycle: cycle }}
-                  trackSignupStart
-                  signupSource={`pricing_${plan.id}_${cycle}`}
-                  className={`w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-sm font-[Outfit] transition-colors ${
-                    plan.recommended
-                      ? "bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F]"
-                      : "bg-[#181A17] hover:bg-[#20231F] text-[#FFFCE1] border border-[#2E302A]"
-                  }`}
-                >
-                  <span>{plan.cta}</span>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </AppLink>
-              </div>
+              <AppLink
+                eventName="pricing_plan_click"
+                eventMeta={{ plan: plan.id, billing_cycle: cycle }}
+                trackSignupStart
+                signupSource={`pricing_${plan.id}_${cycle}`}
+                className={`w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full font-bold text-sm font-[Outfit] transition-all ${
+                  plan.recommended
+                    ? "bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] shadow-[0_0_24px_rgba(254,119,51,0.3)]"
+                    : "bg-white/[0.05] hover:bg-white/[0.1] text-[#FFFCE1] border border-white/12"
+                }`}
+              >
+                <span>{plan.cta}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </AppLink>
             </div>
           ))}
         </div>

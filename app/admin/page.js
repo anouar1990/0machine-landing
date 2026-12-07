@@ -4,19 +4,70 @@ import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import ParticleField from "../components/ParticleField";
-import { 
-  Users, Mail, Database, Send, Plus, Trash2, FileText, 
-  Settings, LogOut, CheckCircle2, AlertTriangle, Eye, RefreshCw, Layers, Edit, BarChart2, TrendingUp, Zap, CreditCard, ArrowRight, FlaskConical
+import {
+  Users,
+  Mail,
+  Database,
+  Plus,
+  Trash2,
+  FileText,
+  LogOut,
+  CheckCircle2,
+  AlertTriangle,
+  Eye,
+  RefreshCw,
+  Layers,
+  Edit,
+  BarChart2,
+  TrendingUp,
+  Zap,
+  Menu,
+  X,
+  ExternalLink,
+  FolderOpen,
+  Search,
+  Download,
+  Gift,
+  Tag,
+  Coins,
+  Activity,
+  Upload,
+  Reply,
+  ShieldCheck,
 } from "lucide-react";
-import ExperimentDashboardTab from "./components/ExperimentDashboardTab";
 
 const ADMIN_EMAILS = [
-  "admin@cooldelo.com", 
-  "anouarkharbache@gmail.com", 
+  "admin@0machine.com",
+  "anouarkharbache@gmail.com",
+  "cooldelodxf@gmail.com",
+  "jocasisto@gmail.com",
+  "anwarreal120@gmail.com",
+  "admin@cooldelo.com",
   "anouar@cooldelo.com",
   "anouar.kharbache@gmail.com",
-  "admin@0machine.com",
-  "cooldelodxf@gmail.com"
+];
+
+const BUILT_IN_TRIAL_CODES = [
+  { code: "3DAYSFREE", reward: "3-Day Pro Trial", channel: "In-App Trial" },
+  { code: "FREE3", reward: "3-Day Pro Trial", channel: "In-App Trial" },
+  { code: "TRIAL3", reward: "3-Day Pro Trial", channel: "In-App Trial" },
+  { code: "1MONTHFREE", reward: "30-Day Pro Access", channel: "VIP / Creator" },
+  { code: "FREE30", reward: "30-Day Pro Access", channel: "VIP / Creator" },
+  { code: "VIP30", reward: "30-Day Pro Access", channel: "VIP / Creator" },
+  { code: "MAKER30", reward: "30-Day Pro Access", channel: "Community Promo" },
+  { code: "0MACHINE100", reward: "30-Day Pro Access", channel: "Founder Giveaway" },
+];
+
+const VALID_TABS = [
+  "overview",
+  "subscriptions",
+  "messages",
+  "ai_wallet",
+  "discounts",
+  "analytics",
+  "funnel",
+  "designs",
+  "blogs",
 ];
 
 export default function AdminDashboard() {
@@ -26,43 +77,97 @@ export default function AdminDashboard() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [funnelDateFilter, setFunnelDateFilter] = useState("30d");
 
-  // State data
+  // Core Console Data
   const [stats, setStats] = useState({ dbSize: 0, tableSizes: {} });
   const [usersList, setUsersList] = useState([]);
   const [messages, setMessages] = useState([]);
   const [designs, setDesigns] = useState([]);
   const [blogs, setBlogs] = useState([]);
   const [analyticsEvents, setAnalyticsEvents] = useState([]);
+  const [aiSummary, setAiSummary] = useState({
+    totalBalance: 0,
+    totalPurchased: 0,
+    totalUsed: 0,
+    activeWallets: 0,
+  });
+  const [aiTransactions, setAiTransactions] = useState([]);
+  const [stripePromos, setStripePromos] = useState([]);
+  const [stripeError, setStripeError] = useState(null);
 
-  // Subscriptions & Risk Signal Filter States
-  const [subDateFilter, setSubDateFilter] = useState("30d"); // '7d' | '30d' | '90d' | 'all'
-  const [riskFilter, setRiskFilter] = useState("all"); // 'all' | 'never_returned' | 'never_activated' | 'inactive_pro' | 'highly_active'
-  
+  // Subscriptions Directory Filters & Manage Modal
+  const [subDateFilter, setSubDateFilter] = useState("30d");
+  const [riskFilter, setRiskFilter] = useState("all");
+  const [planFilter, setPlanFilter] = useState("all"); // 'all' | 'free' | 'starter' | 'pro' | 'trialing'
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [managedUser, setManagedUser] = useState(null);
+  const [modalCredits, setModalCredits] = useState(50);
+  const [modalCreditNote, setModalCreditNote] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+
+  // AI Wallet Gifting Form
+  const [giftTargetUserId, setGiftTargetUserId] = useState("");
+  const [giftAmount, setGiftAmount] = useState(50);
+  const [giftNote, setGiftNote] = useState("");
+
+  // Stripe Promo Code Creation Form
+  const [promoForm, setPromoForm] = useState({
+    code: "",
+    discountType: "percent",
+    percentOff: 30,
+    amountOffUsd: 10,
+    duration: "once",
+    durationInMonths: 3,
+    maxRedemptions: "",
+  });
+
+  // Design Library Search, Filter, Edit & Bulk Import States
+  const [designSearch, setDesignSearch] = useState("");
+  const [designCategoryFilter, setDesignCategoryFilter] = useState("all");
+  const [editingDesign, setEditingDesign] = useState(null);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkInputText, setBulkInputText] = useState("");
+
   // Form states
   const [loading, setLoading] = useState(false);
-  const [designForm, setDesignForm] = useState({ title: "", category: "Christmas", tags: "", thumbnail_url: "", file_url: "", file_type: "zip" });
-  const [blogForm, setBlogForm] = useState({ title: "", slug: "", excerpt: "", content: "", cover_image: "" });
+  const [designForm, setDesignForm] = useState({
+    title: "",
+    category: "Christmas",
+    tags: "",
+    thumbnail_url: "",
+    file_url: "",
+    file_type: "zip",
+  });
+  const [blogForm, setBlogForm] = useState({
+    title: "",
+    slug: "",
+    excerpt: "",
+    content: "",
+    cover_image: "",
+  });
   const [notification, setNotification] = useState({ text: "", type: "" });
 
+  const isLocalMockSession = Boolean(session && !session.access_token);
+
   useEffect(() => {
-    // Check URL tab parameter
     if (typeof window !== "undefined") {
       const tabParam = new URLSearchParams(window.location.search).get("tab");
-      if (tabParam && ["overview", "funnel", "subscriptions", "messages", "analytics", "designs", "blogs", "experiment"].includes(tabParam)) {
+      if (tabParam && VALID_TABS.includes(tabParam)) {
         setActiveTab(tabParam);
       }
     }
 
-    // Check initial auth state
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
+    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
+      setSession(initialSession);
       setAuthLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
       setAuthLoading(false);
     });
 
@@ -88,43 +193,59 @@ export default function AdminDashboard() {
         osc.stop(ctx.currentTime + startTime + duration);
       };
 
-      // 4-tone golden coin cash register chime (B5 -> E6 -> G6 -> C7)
-      playTone(987.77, 0.0, 0.4, "sine", 0.3);   // B5
-      playTone(1318.51, 0.07, 0.5, "sine", 0.35); // E6
-      playTone(1567.98, 0.15, 0.7, "sine", 0.4);  // G6
-      playTone(2093.00, 0.23, 1.2, "sine", 0.5);  // C7
+      playTone(987.77, 0.0, 0.4, "sine", 0.3);
+      playTone(1318.51, 0.07, 0.5, "sine", 0.35);
+      playTone(1567.98, 0.15, 0.7, "sine", 0.4);
+      playTone(2093.0, 0.23, 1.2, "sine", 0.5);
     } catch (err) {
       console.warn("Cha-ching sound failed to play:", err);
     }
   };
 
+  const isAdminEmail = (rawEmail) => {
+    if (!rawEmail) return false;
+    const normalized = rawEmail.toLowerCase().trim();
+    return ADMIN_EMAILS.some((adm) => adm.toLowerCase() === normalized);
+  };
+
+  const isAdmin = () => isAdminEmail(session?.user?.email);
+
   useEffect(() => {
     if (session && isAdmin()) {
       fetchDashboardData();
 
-      // Real-time purchase & paid subscription listener
       const realtimeChannel = supabase
         .channel("admin-purchase-alerts")
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "analytics_events" },
           (payload) => {
+            if (payload.new) {
+              setAnalyticsEvents((prev) => [payload.new, ...prev.slice(0, 2499)]);
+            }
             const eventName = payload.new?.event_name;
-            if (eventName === "subscription_paid" || eventName === "purchase" || eventName === "checkout_started") {
+            if (
+              eventName === "subscription_paid" ||
+              eventName === "purchase" ||
+              eventName === "checkout_started"
+            ) {
               playChaChingSound();
-              showNotification(`💰 CHA-CHING! New ${eventName.replace("_", " ")} recorded!`, "success");
+              showNotification(
+                `💰 CHA-CHING! New ${eventName.replace("_", " ")} recorded!`,
+                "success"
+              );
               fetchDashboardData();
             }
           }
         )
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "user_subscriptions" },
+          { event: "*", schema: "public", table: "user_settings" },
           (payload) => {
-            const status = payload.new?.status || payload.new?.subscription_status;
+            const status = payload.new?.subscription_status;
             if (status === "active" || payload.new?.plan === "pro") {
               playChaChingSound();
-              showNotification("🎉 CHA-CHING! New Pro Subscription Activated!", "success");
+              showNotification("🎉 CHA-CHING! Pro Subscription Updated!", "success");
               fetchDashboardData();
             }
           }
@@ -135,19 +256,7 @@ export default function AdminDashboard() {
         supabase.removeChannel(realtimeChannel);
       };
     }
-  }, [session, activeTab]);
-
-  const isAdmin = () => {
-    if (!session?.user?.email) return false;
-    const userEmail = session.user.email.toLowerCase();
-    return (
-      ADMIN_EMAILS.some((adm) => adm.toLowerCase() === userEmail) ||
-      userEmail.endsWith("@cooldelo.com") ||
-      userEmail.endsWith("@0machine.com") ||
-      userEmail.includes("anouar") ||
-      userEmail.includes("cooldelo")
-    );
-  };
+  }, [session?.user?.id, session?.access_token]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -156,13 +265,7 @@ export default function AdminDashboard() {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      const userEmail = (data.session?.user?.email || "").toLowerCase();
-      const authorized = ADMIN_EMAILS.some((adm) => adm.toLowerCase() === userEmail) ||
-        userEmail.endsWith("@cooldelo.com") ||
-        userEmail.endsWith("@0machine.com") ||
-        userEmail.includes("anouar") ||
-        userEmail.includes("cooldelo");
-      if (data.session && !authorized) {
+      if (data.session && !isAdminEmail(data.session.user?.email)) {
         throw new Error("Unauthorized: You are not registered as an administrator.");
       }
     } catch (err) {
@@ -179,103 +282,128 @@ export default function AdminDashboard() {
     setGoogleLoading(true);
     setAuthError("");
     try {
-      const redirectTarget = typeof window !== 'undefined' 
-        ? `${window.location.origin}/admin`
-        : 'https://www.0machine.com/admin';
+      const redirectTarget =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/admin`
+          : "https://www.0machine.com/admin";
 
       const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
+        provider: "google",
         options: {
           redirectTo: redirectTarget,
         },
       });
       if (error) throw error;
     } catch (err) {
-      setAuthError(err.message || "Google authentication failed. Please use email & password below.");
+      setAuthError(
+        err.message || "Google authentication failed. Please use email & password below."
+      );
       setGoogleLoading(false);
     }
   };
 
   const showNotification = (text, type = "success") => {
     setNotification({ text, type });
-    setTimeout(() => setNotification({ text: "", type: "" }), 4000);
+    setTimeout(() => setNotification({ text: "", type: "" }), 4200);
+  };
+
+  const callAdminApi = async (payload) => {
+    if (!session?.access_token) {
+      throw new Error(
+        "Sign in with your real Admin Email or Google account to mutate live server/Stripe data."
+      );
+    }
+    const res = await fetch("/api/admin/console", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      throw new Error(json.error || `Request failed (${res.status})`);
+    }
+    return json;
   };
 
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      if (activeTab === "overview") {
-        // 1. Get database size stats
-        const { data: dbData, error: dbErr } = await supabase.rpc("get_db_size");
-        let dbSizeBytes = 0;
-        let tableSizes = {};
-        if (!dbErr && dbData && dbData.length > 0) {
-          dbSizeBytes = dbData[0].db_size_bytes;
-          tableSizes = dbData[0].table_sizes;
+      // Real Authenticated Admin Session -> Fetch Unified Server Console Payload
+      if (session?.access_token) {
+        const res = await fetch("/api/admin/console", {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json.error || "Failed to load server Admin Console data");
         }
 
-        setStats(prev => ({
-          ...prev,
-          dbSize: dbSizeBytes,
-          tableSizes: tableSizes
-        }));
+        setUsersList(json.users || []);
+        setAiSummary(
+          json.aiSummary || {
+            totalBalance: 0,
+            totalPurchased: 0,
+            totalUsed: 0,
+            activeWallets: 0,
+          }
+        );
+        setAiTransactions(json.aiTransactions || []);
+        setStripePromos(json.stripePromos || []);
+        setStripeError(json.stripeError || null);
+        setDesigns(json.designs || []);
+        setMessages(json.messages || []);
+        setBlogs(json.blogs || []);
+        setAnalyticsEvents(json.analyticsEvents || []);
+        if (json.dbStats) {
+          setStats(json.dbStats);
+        }
+        return;
       }
 
-      if (activeTab === "subscriptions" || activeTab === "overview") {
-        const { data, error } = await supabase
-          .from("admin_user_subscriptions")
-          .select("*")
-          .order("updated_at", { ascending: false });
-        if (!error && data) setUsersList(data);
-      }
-
-      if (activeTab === "messages" || activeTab === "overview") {
-        const { data, error } = await supabase
-          .from("contact_messages")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (!error && data) setMessages(data);
-      }
-
-      if (activeTab === "designs") {
-        const { data, error } = await supabase
-          .from("designs")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (!error && data) setDesigns(data);
-      }
-
-      if (activeTab === "blogs") {
-        const { data, error } = await supabase
-          .from("blogs")
-          .select("*")
-          .order("published_at", { ascending: false });
-        if (!error && data) setBlogs(data);
-      }
-
-      if (activeTab === "analytics" || activeTab === "overview" || activeTab === "funnel" || activeTab === "subscriptions" || activeTab === "experiment") {
-        const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-        const { data: eventsData, error: eventsErr } = await supabase
+      // Localhost 1-Click UI Preview Fallback (Read-only public tables, zero 401 noise)
+      const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+      const [dbRes, msgRes, designsRes, blogsRes, eventsRes] = await Promise.all([
+        supabase.rpc("get_db_size"),
+        supabase.from("contact_messages").select("*").order("created_at", { ascending: false }),
+        supabase.from("designs").select("*").order("created_at", { ascending: false }),
+        supabase.from("blogs").select("*").order("published_at", { ascending: false }),
+        supabase
           .from("analytics_events")
-          .select("event_name, created_at, page_path, referrer, session_id, metadata, user_id")
+          .select("*")
           .gte("created_at", ninetyDaysAgo)
-          .order("created_at", { ascending: false });
-        if (!eventsErr && eventsData) setAnalyticsEvents(eventsData);
+          .order("created_at", { ascending: false })
+          .limit(2000),
+      ]);
+
+      if (!dbRes.error && Array.isArray(dbRes.data) && dbRes.data.length > 0) {
+        setStats({
+          dbSize: dbRes.data[0].db_size_bytes || 0,
+          tableSizes: dbRes.data[0].table_sizes || {},
+        });
       }
+      if (!msgRes.error && msgRes.data) setMessages(msgRes.data);
+      if (!designsRes.error && designsRes.data) setDesigns(designsRes.data);
+      if (!blogsRes.error && blogsRes.data) setBlogs(blogsRes.data);
+      if (!eventsRes.error && eventsRes.data) setAnalyticsEvents(eventsRes.data);
     } catch (err) {
       console.error("Dashboard fetch error:", err);
+      showNotification(err.message, "error");
     } finally {
       setLoading(false);
     }
   };
 
-  // Actions
+  // ==========================================
+  // ADMIN MUTATION HANDLERS
+  // ==========================================
   const handleMarkMessageRead = async (id, status) => {
     try {
-      const { error } = await supabase
-        .from("contact_messages")
-        .update({ status })
-        .eq("id", id);
+      const { error } = await supabase.from("contact_messages").update({ status }).eq("id", id);
       if (error) throw error;
       fetchDashboardData();
       showNotification(`Message marked as ${status}`);
@@ -287,15 +415,163 @@ export default function AdminDashboard() {
   const handleDeleteMessage = async (id) => {
     if (!confirm("Are you sure you want to delete this message?")) return;
     try {
-      const { error } = await supabase
-        .from("contact_messages")
-        .delete()
-        .eq("id", id);
+      const { error } = await supabase.from("contact_messages").delete().eq("id", id);
       if (error) throw error;
       fetchDashboardData();
       showNotification("Message deleted successfully");
     } catch (err) {
       showNotification(err.message, "error");
+    }
+  };
+
+  const handleGiftCredits = async (targetUserId, creditsAmount, noteText) => {
+    if (!targetUserId) {
+      showNotification("Select a user first", "error");
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "gift_credits",
+        userId: targetUserId,
+        credits: Number(creditsAmount),
+        note: noteText,
+      });
+      showNotification(`+${creditsAmount} AI Credits added to user wallet!`);
+      setGiftNote("");
+      setModalCreditNote("");
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleOverridePlan = async (userId, plan, status, durationDays = null) => {
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "override_plan",
+        userId,
+        plan,
+        status,
+        durationDays,
+      });
+      showNotification(
+        `User updated to ${plan.toUpperCase()} (${status.toUpperCase()})${
+          durationDays ? ` for ${durationDays} days` : ""
+        }!`
+      );
+      setManagedUser(null);
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleExportUsersCsv = (rowsToExport) => {
+    if (!rowsToExport || rowsToExport.length === 0) {
+      showNotification("No users in the current filter to export.", "error");
+      return;
+    }
+    const escapeCsv = (val) => {
+      const str = String(val ?? "");
+      if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      "email",
+      "user_id",
+      "plan",
+      "subscription_status",
+      "mrr_usd",
+      "ai_credits_balance",
+      "ai_lifetime_used",
+      "created_at",
+      "last_sign_in_at",
+      "current_period_end",
+      "stripe_customer_id",
+    ];
+
+    const lines = [
+      headers.join(","),
+      ...rowsToExport.map((u) =>
+        [
+          u.email,
+          u.user_id,
+          u.plan || "free",
+          u.subscription_status || "free",
+          getUserMRR(u),
+          u.ai_balance ?? 0,
+          u.ai_lifetime_used ?? 0,
+          u.created_at || "",
+          u.last_sign_in_at || "",
+          u.current_period_end || "",
+          u.stripe_customer_id || "",
+        ]
+          .map(escapeCsv)
+          .join(",")
+      ),
+    ];
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `0machine-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showNotification(`Exported ${rowsToExport.length} users to CSV!`);
+  };
+
+  const handleCreatePromo = async (e) => {
+    e.preventDefault();
+    setActionBusy(true);
+    try {
+      const res = await callAdminApi({
+        action: "create_promo",
+        ...promoForm,
+      });
+      showNotification(`Stripe Promo Code ${res.code} created & live at checkout!`);
+      setPromoForm({
+        code: "",
+        discountType: "percent",
+        percentOff: 30,
+        amountOffUsd: 10,
+        duration: "once",
+        durationInMonths: 3,
+        maxRedemptions: "",
+      });
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleTogglePromo = async (promoId, nextActive) => {
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "toggle_promo",
+        promoId,
+        active: nextActive,
+      });
+      showNotification(`Promo code ${nextActive ? "activated" : "deactivated"}!`);
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -306,39 +582,174 @@ export default function AdminDashboard() {
       return;
     }
     try {
-      const tagsArray = designForm.tags ? designForm.tags.split(",").map(t => t.trim()) : [];
-      const payload = {
-        title: designForm.title,
-        category: designForm.category,
-        tags: tagsArray,
-        thumbnail_url: designForm.thumbnail_url || null,
-        file_url: designForm.file_url,
-        file_type: designForm.file_type,
-        downloads_count: 0
-      };
+      const tagsArray = designForm.tags
+        ? designForm.tags
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : [];
 
-      const { error } = await supabase
-        .from("designs")
-        .insert([payload]);
-
-      if (error) throw error;
+      if (session?.access_token) {
+        await callAdminApi({
+          action: "create_design",
+          ...designForm,
+          tags: tagsArray,
+        });
+      } else {
+        const { error } = await supabase.from("designs").insert([
+          {
+            title: designForm.title,
+            category: designForm.category,
+            tags: tagsArray,
+            thumbnail_url: designForm.thumbnail_url || null,
+            file_url: designForm.file_url,
+            file_type: designForm.file_type,
+            downloads_count: 0,
+          },
+        ]);
+        if (error) throw error;
+      }
 
       showNotification("Design asset added to Library!");
-      setDesignForm({ title: "", category: "Christmas", tags: "", thumbnail_url: "", file_url: "", file_type: "zip" });
+      setDesignForm({
+        title: "",
+        category: "Christmas",
+        tags: "",
+        thumbnail_url: "",
+        file_url: "",
+        file_type: "zip",
+      });
       fetchDashboardData();
     } catch (err) {
       showNotification(err.message, "error");
     }
   };
 
+  const handleSaveDesignEdit = async (e) => {
+    e.preventDefault();
+    if (!editingDesign) return;
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "update_design",
+        id: editingDesign.id,
+        title: editingDesign.title,
+        category: editingDesign.category,
+        file_type: editingDesign.file_type || "zip",
+        file_url: editingDesign.file_url,
+        thumbnail_url: editingDesign.thumbnail_url || "",
+        tags: editingDesign.tagsInput,
+      });
+      showNotification("Design asset updated!");
+      setEditingDesign(null);
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleToggleDesignFreeSample = async (design) => {
+    const existingTags = Array.isArray(design.tags) ? design.tags : [];
+    const isCurrentlyFree = existingTags.some((t) => String(t).toLowerCase() === "free");
+    const nextTags = isCurrentlyFree
+      ? existingTags.filter((t) => String(t).toLowerCase() !== "free")
+      : [...existingTags, "free"];
+
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "update_design",
+        id: design.id,
+        title: design.title,
+        category: design.category || "General",
+        file_type: design.file_type || "zip",
+        file_url: design.file_url,
+        thumbnail_url: design.thumbnail_url || "",
+        tags: nextTags,
+      });
+      showNotification(
+        isCurrentlyFree ? "Switched design to PRO Vault tier" : "Marked design as FREE Sample!"
+      );
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const parseBulkDesignsText = (raw) => {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return Array.isArray(parsed) ? parsed.filter((r) => r && r.title && r.file_url) : [];
+      } catch {
+        return [];
+      }
+    }
+    // Parse CSV lines: title,category,file_url,thumbnail_url,file_type,tags
+    const lines = trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const items = [];
+    for (let i = 0; i < lines.length; i++) {
+      const parts = lines[i].split(",").map((p) => p.trim());
+      if (i === 0 && parts[0].toLowerCase() === "title") continue;
+      if (parts.length >= 3 && parts[0] && parts[2]) {
+        items.push({
+          title: parts[0],
+          category: parts[1] || "General",
+          file_url: parts[2],
+          thumbnail_url: parts[3] || "",
+          file_type: parts[4] || "zip",
+          tags: parts.slice(5).join(";"),
+        });
+      }
+    }
+    return items;
+  };
+
+  const handleBulkImportDesigns = async (e) => {
+    e.preventDefault();
+    const parsedItems = parseBulkDesignsText(bulkInputText);
+    if (parsedItems.length === 0) {
+      showNotification(
+        "Could not parse any valid designs. Use JSON array or CSV: title,category,file_url,thumbnail_url,file_type,tags",
+        "error"
+      );
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const res = await callAdminApi({
+        action: "bulk_import_designs",
+        items: parsedItems,
+      });
+      showNotification(`Imported ${res.importedCount} designs into Vault!`);
+      setBulkInputText("");
+      setShowBulkModal(false);
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleDeleteDesign = async (id) => {
     if (!confirm("Are you sure you want to delete this design template?")) return;
     try {
-      const { error } = await supabase
-        .from("designs")
-        .delete()
-        .eq("id", id);
-      if (error) throw error;
+      if (session?.access_token) {
+        await callAdminApi({ action: "delete_design", id });
+      } else {
+        const { error } = await supabase.from("designs").delete().eq("id", id);
+        if (error) throw error;
+      }
       fetchDashboardData();
       showNotification("Design deleted successfully");
     } catch (err) {
@@ -359,13 +770,10 @@ export default function AdminDashboard() {
         excerpt: blogForm.excerpt || null,
         content: blogForm.content,
         cover_image: blogForm.cover_image || null,
-        author: "0Machine Team"
+        author: "0Machine Team",
       };
 
-      const { error } = await supabase
-        .from("blogs")
-        .insert([payload]);
-
+      const { error } = await supabase.from("blogs").insert([payload]);
       if (error) throw error;
 
       showNotification("Blog post published successfully!");
@@ -379,10 +787,7 @@ export default function AdminDashboard() {
   const handleDeleteBlog = async (id) => {
     if (!confirm("Are you sure you want to delete this blog post?")) return;
     try {
-      const { error } = await supabase
-        .from("blogs")
-        .delete()
-        .eq("id", id);
+      const { error } = await supabase.from("blogs").delete().eq("id", id);
       if (error) throw error;
       fetchDashboardData();
       showNotification("Blog post deleted successfully");
@@ -393,11 +798,21 @@ export default function AdminDashboard() {
 
   const getStripePortalLink = (stripeCustId) => {
     if (!stripeCustId) return "#";
-    // General direct customer dashboard search link or fallback portal
     return `https://dashboard.stripe.com/customers/${stripeCustId}`;
   };
 
-  // Render Functions
+  const buildMailtoReplyLink = (msg) => {
+    const subject = encodeURIComponent("Re: Your 0Machine Workshop Inquiry");
+    const quoted = (msg.message || "")
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n");
+    const body = encodeURIComponent(
+      `Hi ${msg.name || "there"},\n\nThanks for reaching out to 0Machine!\n\n\nBest regards,\nAnouar — 0Machine Team\nhttps://www.0machine.com\n\n--- Original Message ---\n${quoted}`
+    );
+    return `mailto:${msg.email}?subject=${subject}&body=${body}`;
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-dark-950 text-white">
@@ -431,30 +846,32 @@ export default function AdminDashboard() {
             {!session ? (
               <div className="space-y-4">
                 {/* Localhost Developer Instant Access */}
-                {typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSession({
-                        user: {
-                          id: "09dcc15b-75cb-46ad-b664-8138383ec5c9",
-                          email: "admin@0machine.com",
-                        },
-                      });
-                    }}
-                    className="w-full bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 border border-[#B1FA63]/40 text-[#B1FA63] font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all text-xs shadow-lg shadow-[#B1FA63]/10"
-                  >
-                    <Zap size={14} className="fill-[#B1FA63]" />
-                    <span>⚡ Instant Localhost Admin Access (1-Click)</span>
-                  </button>
-                )}
+                {typeof window !== "undefined" &&
+                  (window.location.hostname === "localhost" ||
+                    window.location.hostname === "127.0.0.1") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSession({
+                          user: {
+                            id: "09dcc15b-75cb-46ad-b664-8138383ec5c9",
+                            email: "admin@0machine.com",
+                          },
+                        });
+                      }}
+                      className="w-full bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 border border-[#B1FA63]/40 text-[#B1FA63] font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all text-xs shadow-lg shadow-[#B1FA63]/10 cursor-pointer"
+                    >
+                      <Zap size={14} className="fill-[#B1FA63]" />
+                      <span>⚡ Instant Localhost Admin Access (1-Click)</span>
+                    </button>
+                  )}
 
                 {/* Google Sign-In Button */}
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={googleLoading}
-                  className="w-full bg-white text-gray-900 font-semibold text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-3 hover:bg-gray-100 transition-colors shadow-lg disabled:opacity-60"
+                  className="w-full bg-white text-gray-900 font-semibold text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-3 hover:bg-gray-100 transition-colors shadow-lg disabled:opacity-60 cursor-pointer"
                 >
                   {googleLoading ? (
                     <>
@@ -464,10 +881,22 @@ export default function AdminDashboard() {
                   ) : (
                     <>
                       <svg className="w-5 h-5" viewBox="0 0 24 24">
-                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                        <path
+                          fill="#4285F4"
+                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                        />
                       </svg>
                       <span>Sign In with Google</span>
                     </>
@@ -476,19 +905,23 @@ export default function AdminDashboard() {
 
                 <div className="relative my-4 flex items-center justify-center">
                   <div className="border-t border-white/10 w-full"></div>
-                  <span className="bg-dark-950 px-3 text-[10px] uppercase font-semibold text-gray-500 shrink-0">or password</span>
+                  <span className="bg-dark-950 px-3 text-[10px] uppercase font-semibold text-gray-500 shrink-0">
+                    or password
+                  </span>
                   <div className="border-t border-white/10 w-full"></div>
                 </div>
 
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1 font-medium">Administrator Email</label>
+                    <label className="block text-xs text-gray-400 mb-1 font-medium">
+                      Administrator Email
+                    </label>
                     <input
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-accent-500 transition-colors text-sm"
-                      placeholder="admin@cooldelo.com"
+                      placeholder="admin@0machine.com"
                       required
                     />
                   </div>
@@ -512,10 +945,13 @@ export default function AdminDashboard() {
               <div className="text-center space-y-4">
                 <div className="bg-amber-500/10 border border-amber-500/20 text-amber-400 p-3 rounded-lg text-xs flex items-center gap-2">
                   <AlertTriangle size={14} />
-                  <span>Access Denied: <strong>{session.user.email}</strong> is not listed as an administrator.</span>
+                  <span>
+                    Access Denied: <strong>{session.user.email}</strong> is not listed as an
+                    administrator.
+                  </span>
                 </div>
-                <button 
-                  onClick={() => supabase.auth.signOut()} 
+                <button
+                  onClick={() => supabase.auth.signOut()}
                   className="w-full bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl py-2.5 text-white text-sm font-medium transition-colors flex items-center justify-center gap-2"
                 >
                   <LogOut size={16} />
@@ -530,31 +966,54 @@ export default function AdminDashboard() {
     );
   }
 
-  // Admin Dashboard Content
-  const unreadMessagesCount = messages.filter(m => m.status === 'unread').length;
-  const activeSubsCount = usersList.filter(u => u.subscription_status === 'active' || u.subscription_status === 'trialing').length;
+  // ==========================================
+  // DERIVED METRICS & FILTERS
+  // ==========================================
+  const unreadMessagesCount = messages.filter((m) => m.status === "unread").length;
+  const activeSubsCount = usersList.filter(
+    (u) => u.subscription_status === "active" || u.subscription_status === "trialing"
+  ).length;
+  const activeStripePromosCount = stripePromos.filter((p) => p.active).length;
 
-  // Helper to calculate MRR for individual user
   const getUserMRR = (user) => {
     if (!user) return 0;
-    if (user.subscription_status !== 'active' && user.subscription_status !== 'trialing' && user.plan !== 'pro') return 0;
-    if (user.subscription_price_id === 'price_1TuaQVGNkz6GTxuMi59lGKB5' || user.plan === 'industrial') return 69;
-    if (user.subscription_price_id === 'price_1TAtn4GNkz6GTxuMwTn9DjU3' || user.plan === 'starter' || user.plan === 'hobbyist') return 9;
-    return 19; // Standard Pro Workshop price
+    const isPaidActive =
+      user.subscription_status === "active" ||
+      (user.plan === "pro" && user.subscription_status !== "trialing" && user.subscription_status !== "free" && user.subscription_status !== "cancelled") ||
+      (user.plan === "starter" && user.subscription_status === "active");
+    if (!isPaidActive) return 0;
+    if (
+      user.subscription_price_id === "price_1TuaQVGNkz6GTxuMi59lGKB5" ||
+      user.plan === "industrial"
+    )
+      return 69;
+    if (
+      user.subscription_price_id === "price_1TAtn4GNkz6GTxuMwTn9DjU3" ||
+      user.plan === "starter" ||
+      user.plan === "hobbyist"
+    )
+      return 9;
+    return 19;
   };
 
-  // Helper to analyze activity stats per user
   const getUserActivityInfo = (user) => {
     const userId = user.user_id;
-    const email = user.email ? user.email.toLowerCase() : "";
+    const uEmail = user.email ? user.email.toLowerCase() : "";
 
-    const userEvents = analyticsEvents.filter(e => 
-      (e.user_id && e.user_id === userId) || 
-      (email && e.metadata?.email && e.metadata.email.toLowerCase() === email)
+    const userEvents = analyticsEvents.filter(
+      (e) =>
+        (userId &&
+          (e.user_id === userId ||
+            e.metadata?.user_id === userId ||
+            e.metadata?.userId === userId)) ||
+        (uEmail && e.metadata?.email && String(e.metadata.email).toLowerCase() === uEmail)
     );
 
-    let lastActiveMs = user.updated_at ? new Date(user.updated_at).getTime() : 0;
-    userEvents.forEach(e => {
+    let lastActiveMs = Math.max(
+      user.last_sign_in_at ? new Date(user.last_sign_in_at).getTime() : 0,
+      user.updated_at ? new Date(user.updated_at).getTime() : 0
+    );
+    userEvents.forEach((e) => {
       const t = new Date(e.created_at).getTime();
       if (t > lastActiveMs) lastActiveMs = t;
     });
@@ -563,25 +1022,39 @@ export default function AdminDashboard() {
     const nowMs = Date.now();
     const twentyFourHoursMs = 24 * 60 * 60 * 1000;
 
-    // Return after signup: activity timestamp > signup + 24h
-    const eventsAfter24h = userEvents.filter(e => new Date(e.created_at).getTime() > (signupMs + twentyFourHoursMs));
-    const hasReturnedAfter24h = (lastActiveMs > signupMs + twentyFourHoursMs) || eventsAfter24h.length > 0;
-    const isNeverReturned = signupMs > 0 && (nowMs - signupMs > twentyFourHoursMs) && !hasReturnedAfter24h;
-
-    // Core activation events: cost_calculated, project_created, quote_created, invoice_created, material_added, activated, ai_message_sent
-    const activationEvents = userEvents.filter(e => 
-      ['activated', 'cost_calculated', 'project_created', 'quote_created', 'invoice_created', 'material_added', 'ai_message_sent'].includes(e.event_name)
+    const eventsAfter24h = userEvents.filter(
+      (e) => new Date(e.created_at).getTime() > signupMs + twentyFourHoursMs
     );
-    const isNeverActivated = activationEvents.length === 0;
+    const hasReturnedAfter24h =
+      lastActiveMs > signupMs + twentyFourHoursMs || eventsAfter24h.length > 0;
+    const isNeverReturned =
+      signupMs > 0 && nowMs - signupMs > twentyFourHoursMs && !hasReturnedAfter24h;
 
-    // Inactive Pro user (>14 days)
-    const isPro = user.subscription_status === 'active' || user.subscription_status === 'trialing' || user.plan === 'pro';
+    const activationEvents = userEvents.filter((e) =>
+      [
+        "activated",
+        "cost_calculated",
+        "project_created",
+        "quote_created",
+        "invoice_created",
+        "material_added",
+        "ai_message_sent",
+      ].includes(e.event_name)
+    );
+    const isNeverActivated = activationEvents.length === 0 && (user.ai_lifetime_used || 0) === 0;
+
+    const isPro =
+      user.subscription_status === "active" ||
+      user.subscription_status === "trialing" ||
+      user.plan === "pro";
     const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-    const isInactivePro = isPro && (lastActiveMs === 0 || (nowMs - lastActiveMs > fourteenDaysMs));
+    const isInactivePro = isPro && (lastActiveMs === 0 || nowMs - lastActiveMs > fourteenDaysMs);
 
-    // Highly active user: active across 3+ distinct days or 8+ events
-    const activeDaysCount = new Set(userEvents.map(e => e.created_at ? e.created_at.slice(0, 10) : '')).size;
-    const isHighlyActive = activeDaysCount >= 3 || userEvents.length >= 8;
+    const activeDaysCount = new Set(
+      userEvents.map((e) => (e.created_at ? e.created_at.slice(0, 10) : ""))
+    ).size;
+    const isHighlyActive =
+      activeDaysCount >= 3 || userEvents.length >= 8 || (user.ai_lifetime_used || 0) >= 3;
 
     return {
       lastActiveMs,
@@ -589,32 +1062,42 @@ export default function AdminDashboard() {
       isNeverActivated,
       isInactivePro,
       isHighlyActive,
-      mrr: getUserMRR(user)
+      mrr: getUserMRR(user),
     };
   };
 
-  // Pre-calculate user activity list & risk signals
-  const usersWithStats = usersList.map(u => ({ user: u, stats: getUserActivityInfo(u) }));
-  
-  const neverReturnedUsers = usersWithStats.filter(item => item.stats.isNeverReturned);
-  const neverActivatedUsers = usersWithStats.filter(item => item.stats.isNeverActivated);
-  const inactiveProUsers = usersWithStats.filter(item => item.stats.isInactivePro);
-  const highlyActiveUsers = usersWithStats.filter(item => item.stats.isHighlyActive);
+  const usersWithStats = usersList.map((u) => ({ user: u, stats: getUserActivityInfo(u) }));
+
+  const neverReturnedUsers = usersWithStats.filter((item) => item.stats.isNeverReturned);
+  const neverActivatedUsers = usersWithStats.filter((item) => item.stats.isNeverActivated);
+  const inactiveProUsers = usersWithStats.filter((item) => item.stats.isInactivePro);
+  const highlyActiveUsers = usersWithStats.filter((item) => item.stats.isHighlyActive);
 
   const inactiveProMRR = inactiveProUsers.reduce((sum, item) => sum + item.stats.mrr, 0);
 
-  // Subscriptions & Revenue Metrics Calculations
-  const freeUsersCount = usersList.filter(u => u.subscription_status !== 'active' && u.subscription_status !== 'trialing' && u.plan !== 'pro').length;
-  const proUsersCount = usersList.filter(u => u.subscription_status === 'active' || u.subscription_status === 'trialing' || u.plan === 'pro').length;
-  const activeSubsCountFull = usersList.filter(u => u.subscription_status === 'active' || u.subscription_status === 'trialing').length;
+  const freeUsersCount = usersList.filter(
+    (u) =>
+      u.subscription_status !== "active" &&
+      u.subscription_status !== "trialing" &&
+      u.plan !== "pro" &&
+      u.plan !== "starter"
+  ).length;
+  const proUsersCount = usersList.filter(
+    (u) =>
+      u.subscription_status === "active" ||
+      u.subscription_status === "trialing" ||
+      u.plan === "pro"
+  ).length;
+  const activeSubsCountFull = usersList.filter(
+    (u) => u.subscription_status === "active" || u.subscription_status === "trialing"
+  ).length;
   const currentMRR = usersList.reduce((sum, u) => sum + getUserMRR(u), 0);
 
-  // Time Period Filter metrics calculation (7d, 30d, 90d, all)
   const getPeriodCutoffMs = (filter) => {
-    if (filter === '7d') return 7 * 24 * 60 * 60 * 1000;
-    if (filter === '30d') return 30 * 24 * 60 * 60 * 1000;
-    if (filter === '90d') return 90 * 24 * 60 * 60 * 1000;
-    return 0; // All time
+    if (filter === "7d") return 7 * 24 * 60 * 60 * 1000;
+    if (filter === "30d") return 30 * 24 * 60 * 60 * 1000;
+    if (filter === "90d") return 90 * 24 * 60 * 60 * 1000;
+    return 0;
   };
 
   const periodCutoffMs = getPeriodCutoffMs(subDateFilter);
@@ -624,137 +1107,545 @@ export default function AdminDashboard() {
     return Date.now() - t <= periodCutoffMs;
   };
 
-  const periodNewUpgrades = usersList.filter(u => 
-    (u.subscription_status === 'active' || u.plan === 'pro') && isWithinPeriod(u.created_at || u.updated_at)
+  const periodNewUpgrades = usersList.filter(
+    (u) =>
+      (u.subscription_status === "active" || u.plan === "pro") &&
+      isWithinPeriod(u.created_at || u.updated_at)
   ).length;
 
-  const periodCancellations = usersList.filter(u => 
-    (u.cancel_at_period_end === true || u.subscription_status === 'canceled') && isWithinPeriod(u.updated_at)
+  const periodCancellations = usersList.filter(
+    (u) =>
+      (u.cancel_at_period_end === true ||
+        u.subscription_status === "canceled" ||
+        u.subscription_status === "cancelled") &&
+      isWithinPeriod(u.updated_at)
   ).length;
 
-  const periodFailedPayments = usersList.filter(u => 
-    u.subscription_status === 'past_due' && isWithinPeriod(u.updated_at)
+  const periodFailedPayments = usersList.filter(
+    (u) => u.subscription_status === "past_due" && isWithinPeriod(u.updated_at)
   ).length;
 
   const periodRevenue = usersList
-    .filter(u => (u.subscription_status === 'active' || u.plan === 'pro') && isWithinPeriod(u.created_at || u.updated_at))
+    .filter(
+      (u) =>
+        (u.subscription_status === "active" || u.plan === "pro") &&
+        isWithinPeriod(u.created_at || u.updated_at)
+    )
     .reduce((sum, u) => sum + getUserMRR(u), 0);
 
-  // Filtered users list for Subscriptions table
+  // Combined Search + Plan + Risk Signal Filter for Subscriptions Directory
   const getFilteredUsers = () => {
-    if (riskFilter === 'never_returned') return neverReturnedUsers.map(i => i.user);
-    if (riskFilter === 'never_activated') return neverActivatedUsers.map(i => i.user);
-    if (riskFilter === 'inactive_pro') return inactiveProUsers.map(i => i.user);
-    if (riskFilter === 'highly_active') return highlyActiveUsers.map(i => i.user);
-    return usersList;
+    let base = usersList;
+    if (riskFilter === "never_returned") base = neverReturnedUsers.map((i) => i.user);
+    else if (riskFilter === "never_activated") base = neverActivatedUsers.map((i) => i.user);
+    else if (riskFilter === "inactive_pro") base = inactiveProUsers.map((i) => i.user);
+    else if (riskFilter === "highly_active") base = highlyActiveUsers.map((i) => i.user);
+
+    if (planFilter === "free") {
+      base = base.filter(
+        (u) =>
+          (u.plan || "free") === "free" &&
+          u.subscription_status !== "active" &&
+          u.subscription_status !== "trialing"
+      );
+    } else if (planFilter === "starter") {
+      base = base.filter((u) => u.plan === "starter");
+    } else if (planFilter === "pro") {
+      base = base.filter((u) => u.plan === "pro" || u.subscription_status === "active");
+    } else if (planFilter === "trialing") {
+      base = base.filter((u) => u.subscription_status === "trialing");
+    }
+
+    const q = userSearchQuery.trim().toLowerCase();
+    if (q) {
+      base = base.filter(
+        (u) =>
+          (u.email && u.email.toLowerCase().includes(q)) ||
+          (u.user_id && u.user_id.toLowerCase().includes(q)) ||
+          (u.stripe_customer_id && u.stripe_customer_id.toLowerCase().includes(q)) ||
+          (u.plan && u.plan.toLowerCase().includes(q))
+      );
+    }
+    return base;
   };
 
   const filteredUsersList = getFilteredUsers();
 
-  const formatLastActive = (ms) => {
-    if (!ms || ms === 0) return "Never";
-    const diffHours = Math.floor((Date.now() - ms) / (1000 * 60 * 60));
-    if (diffHours < 1) return "Just now";
+  // Filtered Designs List
+  const designCategories = Array.from(
+    new Set(designs.map((d) => d.category).filter(Boolean))
+  ).sort();
+
+  const filteredDesigns = designs.filter((d) => {
+    const tags = Array.isArray(d.tags) ? d.tags : [];
+    const isFreeSample = tags.some((t) => String(t).toLowerCase() === "free");
+
+    if (designCategoryFilter === "__free__" && !isFreeSample) return false;
+    if (
+      designCategoryFilter !== "all" &&
+      designCategoryFilter !== "__free__" &&
+      d.category !== designCategoryFilter
+    ) {
+      return false;
+    }
+
+    const q = designSearch.trim().toLowerCase();
+    if (q) {
+      const inTitle = (d.title || "").toLowerCase().includes(q);
+      const inCat = (d.category || "").toLowerCase().includes(q);
+      const inTags = tags.some((t) => String(t).toLowerCase().includes(q));
+      return inTitle || inCat || inTags;
+    }
+    return true;
+  });
+
+  // Built-in Trial Code Redemptions from analytics_events
+  const trialPromoRedemptions = {};
+  analyticsEvents
+    .filter((e) => e.event_name === "promo_code_applied")
+    .forEach((e) => {
+      const c = String(e.metadata?.code || e.metadata?.promo_code || "")
+        .toUpperCase()
+        .trim();
+      if (c) trialPromoRedemptions[c] = (trialPromoRedemptions[c] || 0) + 1;
+    });
+
+  const formatRelativeTime = (dateInput) => {
+    if (!dateInput) return "Never";
+    const ms = typeof dateInput === "number" ? dateInput : new Date(dateInput).getTime();
+    if (!ms || Number.isNaN(ms)) return "Never";
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 60) return "Just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHours = Math.floor(diffMin / 60);
     if (diffHours < 24) return `${diffHours}h ago`;
     const diffDays = Math.floor(diffHours / 24);
     return `${diffDays}d ago`;
   };
 
+  const describeActivityEvent = (ev) => {
+    const name = ev.event_name || "event";
+    const meta = ev.metadata || {};
+    if (name === "pageview") {
+      return {
+        badge: "Page View",
+        color: "bg-white/[0.06] text-gray-300 border-white/10",
+        detail: ev.page_path || "/",
+      };
+    }
+    if (name === "signup_started" || name === "hero_primary_cta_click") {
+      return {
+        badge: "Signup Intent",
+        color: "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/30",
+        detail: `Source: ${meta.source || ev.page_path || "hero"}`,
+      };
+    }
+    if (name === "pricing_plan_click") {
+      return {
+        badge: "Pricing Click",
+        color: "bg-[#FE7733]/15 text-[#FE7733] border-[#FE7733]/30",
+        detail: `Plan: ${(meta.plan || "pro").toUpperCase()} (${meta.billing_cycle || "monthly"})`,
+      };
+    }
+    if (
+      name === "cad_generator_click" ||
+      name === "ai_studio_click" ||
+      name === "design_vault_click"
+    ) {
+      return {
+        badge: "Tool Demo",
+        color: "bg-blue-500/15 text-blue-300 border-blue-500/30",
+        detail: `${name.replace(/_/g, " ")} · ${meta.generator || meta.action || meta.source || "landing"}`,
+      };
+    }
+    if (name === "subscription_paid" || name === "purchase" || name === "checkout_started") {
+      return {
+        badge: "Revenue",
+        color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/35",
+        detail: `${name.replace(/_/g, " ").toUpperCase()} ${meta.email || ""}`,
+      };
+    }
+    if (name === "promo_code_applied") {
+      return {
+        badge: "Promo Used",
+        color: "bg-purple-500/15 text-purple-300 border-purple-500/30",
+        detail: `Code: ${meta.code || "TRIAL"}`,
+      };
+    }
+    return {
+      badge: name.replace(/_/g, " "),
+      color: "bg-white/[0.05] text-gray-300 border-white/10",
+      detail: ev.page_path || meta.source || "—",
+    };
+  };
+
+  // ==========================================
+  // SHOPIFY-STYLE VERTICAL SIDEBAR STRUCTURE
+  // ==========================================
+  const navGroups = [
+    {
+      group: "Workspace",
+      items: [
+        { id: "overview", label: "Overview", icon: Layers },
+        {
+          id: "subscriptions",
+          label: "Subscriptions",
+          icon: Users,
+          badge: usersList.length,
+        },
+        {
+          id: "messages",
+          label: "Inquiries",
+          icon: Mail,
+          badge: unreadMessagesCount,
+          badgeAlert: unreadMessagesCount > 0,
+        },
+      ],
+    },
+    {
+      group: "Monetization & AI",
+      items: [
+        {
+          id: "ai_wallet",
+          label: "AI Credits & Wallet",
+          icon: Coins,
+          badge: aiSummary.activeWallets,
+        },
+        {
+          id: "discounts",
+          label: "Discounts & Promos",
+          icon: Tag,
+          badge: activeStripePromosCount,
+        },
+      ],
+    },
+    {
+      group: "Analytics & CRO",
+      items: [
+        { id: "analytics", label: "Live Analytics", icon: BarChart2 },
+        { id: "funnel", label: "Conversion Funnel", icon: TrendingUp },
+      ],
+    },
+    {
+      group: "Content & Assets",
+      items: [
+        { id: "designs", label: "Design Library", icon: FolderOpen, badge: designs.length },
+        { id: "blogs", label: "SEO Blogs", icon: FileText },
+      ],
+    },
+  ];
+
+  const activeNavItem =
+    navGroups.flatMap((g) => g.items).find((item) => item.id === activeTab) ||
+    navGroups[0].items[0];
+
+  const renderSidebarContent = () => (
+    <div className="flex flex-col justify-between h-full">
+      <div className="overflow-y-auto">
+        <div className="h-16 px-4 flex items-center justify-between border-b border-white/[0.07]">
+          <a href="/admin" className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.webp"
+              alt="0Machine"
+              width={124}
+              height={31}
+              className="h-7 w-auto object-contain"
+            />
+            <span className="px-1.5 py-0.5 rounded-md bg-[#FE7733]/15 border border-[#FE7733]/35 text-[10px] font-mono font-bold text-[#FE7733] uppercase">
+              Admin
+            </span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
+            className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav aria-label="Admin sections" className="p-3 space-y-5">
+          {navGroups.map((section) => (
+            <div key={section.group}>
+              <div className="px-3 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-gray-500">
+                {section.group}
+              </div>
+              <div className="space-y-1">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setSidebarOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-[#1A1D1B] text-white border border-white/10 shadow-sm"
+                          : "text-gray-400 hover:text-gray-100 hover:bg-white/[0.04] border border-transparent"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          size={16}
+                          className={
+                            isActive
+                              ? "text-[#FE7733] flex-shrink-0"
+                              : "text-gray-500 flex-shrink-0"
+                          }
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+
+                      {typeof item.badge === "number" && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold flex-shrink-0 ${
+                            item.badgeAlert
+                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                              : isActive
+                              ? "bg-[#FE7733]/20 text-[#FE7733]"
+                              : "bg-white/[0.06] text-gray-400"
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+      </div>
+
+      <div className="p-3 border-t border-white/[0.07] space-y-2">
+        <a
+          href="/"
+          target="_blank"
+          rel="noreferrer"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-gray-400 hover:text-white hover:bg-white/[0.04] transition-colors"
+        >
+          <span>View Live Storefront</span>
+          <ExternalLink size={13} />
+        </a>
+
+        <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-[#FE7733]/20 border border-[#FE7733]/35 text-[#FE7733] text-xs font-bold flex items-center justify-center flex-shrink-0 uppercase">
+              {(session.user.email || "A")[0]}
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-white truncate">
+                {session.user.email}
+              </div>
+              <div className="text-[10px] text-[#B1FA63] font-mono">
+                {isLocalMockSession ? "Local Preview" : "Administrator"}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSession(null);
+              supabase.auth.signOut();
+            }}
+            title="Log Out"
+            aria-label="Log Out"
+            className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer flex-shrink-0"
+          >
+            <LogOut size={15} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <>
-      <Navbar />
-      <main className="min-h-screen pt-28 pb-24 relative bg-dark-950 text-gray-300">
-        <div className="max-w-7xl mx-auto px-6">
-          
-          {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-6 mb-8">
-            <div>
-              <h1 className="text-3xl font-bold text-white font-[Outfit] flex items-center gap-2">
-                <span>🛡️</span> Admin Console
-              </h1>
-              <p className="text-gray-400 text-xs mt-1">
-                Signed in as <span className="text-accent-400 font-semibold">{session.user.email}</span>
-              </p>
-            </div>
-            
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => {
-                  playChaChingSound();
-                  showNotification("💰 CHA-CHING! Sound test successful 🎉", "success");
-                }}
-                className="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-3.5 py-2 rounded-xl text-amber-400 text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-amber-500/10 cursor-pointer"
-                title="Test Cha-Ching Purchase Sound"
-              >
-                <span>🔔</span>
-                <span>Test Cha-Ching</span>
-              </button>
+    <div className="min-h-screen bg-[#0B0D0C] text-gray-300 flex">
+      {/* Desktop Fixed Vertical Left Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#101311] border-r border-white/[0.07] z-30">
+        {renderSidebarContent()}
+      </aside>
 
-              <button 
-                onClick={fetchDashboardData}
-                className="p-2 border border-white/10 rounded-xl hover:bg-white/5 text-gray-400 hover:text-white transition-colors"
-                title="Refresh Data"
-              >
-                <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-              </button>
-              
-              <button 
-                onClick={() => supabase.auth.signOut()} 
-                className="bg-white/5 hover:bg-white/10 border border-white/10 px-4 py-2 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              >
-                <LogOut size={14} />
-                <span>Log Out</span>
-              </button>
-            </div>
+      {/* Mobile Slide-Over Sidebar Drawer */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-[#101311] border-r border-white/10 h-full z-10">
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Right Main Workspace */}
+      <div className="flex-1 lg:pl-64 min-w-0 flex flex-col min-h-screen">
+        {/* Top Workspace Action Bar */}
+        <header className="sticky top-0 z-20 h-16 px-4 sm:px-8 bg-[#0B0D0C]/90 backdrop-blur-md border-b border-white/[0.07] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open admin navigation"
+              className="lg:hidden p-2 rounded-xl border border-white/10 bg-[#141715] text-white cursor-pointer"
+            >
+              <Menu size={18} />
+            </button>
+            <h1 className="text-lg sm:text-xl font-bold text-white font-[Outfit] truncate">
+              {activeNavItem.label}
+            </h1>
           </div>
 
-          {/* Notifications Alert */}
-          {notification.text && (
-            <div className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl shadow-lg border backdrop-blur-md flex items-center gap-2 text-sm transition-all duration-300 ${
-              notification.type === "error" 
-                ? "bg-red-500/20 border-red-500/30 text-red-400" 
-                : "bg-green-500/20 border-green-500/30 text-green-400"
-            }`}>
-              <CheckCircle2 size={16} />
-              <span>{notification.text}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={fetchDashboardData}
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/10 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] text-gray-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+              title="Refresh Data"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin text-[#FE7733]" : ""} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
 
-          {/* Tab Selection */}
-          <div className="flex gap-2 overflow-x-auto border-b border-white/5 pb-2 mb-8 scrollbar-thin">
-            {[
-              { id: "overview", label: "Overview", icon: Layers },
-              { id: "experiment", label: "🧪 Split Test (5 Variants)", icon: FlaskConical },
-              { id: "funnel", label: "Conversion Funnel", icon: TrendingUp },
-              { id: "subscriptions", label: `Subscriptions (${activeSubsCount})`, icon: Users },
-              { id: "messages", label: `Inquiries (${unreadMessagesCount})`, icon: Mail },
-              { id: "analytics", label: "Live Analytics", icon: BarChart2 },
-              { id: "designs", label: "Design Library", icon: Settings },
-              { id: "blogs", label: "SEO Blogs", icon: FileText },
-            ].map(t => {
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setActiveTab(t.id)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap ${
-                    activeTab === t.id 
-                      ? "bg-accent-500/10 border-accent-500/20 text-white" 
-                      : "border-transparent text-gray-500 hover:text-gray-300 hover:bg-white/[0.02]"
-                  }`}
-                >
-                  <Icon size={14} />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => {
+                setSession(null);
+                supabase.auth.signOut();
+              }}
+              className="inline-flex items-center gap-1.5 bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 px-3.5 py-2 rounded-xl text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Log Out</span>
+            </button>
           </div>
+        </header>
 
-          {/* TAB CONTENTS */}
-          
-          {/* 1. OVERVIEW TAB */}
+        {/* Localhost 1-Click Session Notice */}
+        {isLocalMockSession && (
+          <div className="mx-4 sm:mx-8 mt-4 px-4 py-2.5 rounded-xl bg-[#B1FA63]/10 border border-[#B1FA63]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-[#B1FA63]">
+              <ShieldCheck size={15} className="flex-shrink-0" />
+              <span>
+                <strong>Localhost UI Preview Mode:</strong> Public analytics &amp; 92 designs are
+                loaded. Sign in with your real Admin account to load &amp; mutate protected Stripe
+                Promo Codes, User Plans, and AI Wallets.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSession(null)}
+              className="text-white bg-white/10 hover:bg-white/15 px-3 py-1 rounded-lg font-semibold text-[11px] self-start sm:self-auto cursor-pointer"
+            >
+              Sign In Live
+            </button>
+          </div>
+        )}
+
+        {/* Toast Notifications */}
+        {notification.text && (
+          <div
+            className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl shadow-lg border backdrop-blur-md flex items-center gap-2 text-sm transition-all duration-300 ${
+              notification.type === "error"
+                ? "bg-red-500/20 border-red-500/30 text-red-300"
+                : "bg-green-500/20 border-green-500/30 text-green-300"
+            }`}
+          >
+            <CheckCircle2 size={16} />
+            <span>{notification.text}</span>
+          </div>
+        )}
+
+        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+          {/* ========================================== */}
+          {/* 1. OVERVIEW TAB (WITH LIVE ACTIVITY FEED) */}
+          {/* ========================================== */}
           {activeTab === "overview" && (
             <div className="space-y-8">
+              {/* Top Quick KPI Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <div className="flex justify-between items-start mb-2">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                      Registered Users
+                    </span>
+                    <span className="p-1.5 bg-[#FE7733]/10 rounded-lg text-[#FE7733]">
+                      <Users size={16} />
+                    </span>
+                  </div>
+                  <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                    {usersList.length}
+                  </h3>
+                  <p className="text-[11px] text-gray-400 mt-1.5">
+                    {activeSubsCount} active Pro / Trial · ${currentMRR} MRR
+                  </p>
+                </div>
+
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <div className="flex justify-between items-start mb-2">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                      AI Credits Balance
+                    </span>
+                    <span className="p-1.5 bg-[#B1FA63]/10 rounded-lg text-[#B1FA63]">
+                      <Coins size={16} />
+                    </span>
+                  </div>
+                  <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                    {aiSummary.totalBalance}
+                  </h3>
+                  <p className="text-[11px] text-gray-400 mt-1.5">
+                    {aiSummary.totalUsed} consumed · {aiSummary.activeWallets} wallets
+                  </p>
+                </div>
+
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <div className="flex justify-between items-start mb-2">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                      Support Inbox
+                    </span>
+                    <span className="p-1.5 bg-blue-500/10 rounded-lg text-blue-400">
+                      <Mail size={16} />
+                    </span>
+                  </div>
+                  <h3 className="text-3xl font-bold text-white font-[Outfit]">{messages.length}</h3>
+                  <p className="text-[11px] text-amber-400 mt-1.5">
+                    {unreadMessagesCount} unread inquiries pending
+                  </p>
+                </div>
+
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <div className="flex justify-between items-start mb-2">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                      Supabase Size
+                    </span>
+                    <span className="p-1.5 bg-green-500/10 rounded-lg text-green-400">
+                      <Database size={16} />
+                    </span>
+                  </div>
+                  <h3 className="text-2xl font-bold text-white font-[Outfit]">
+                    {(stats.dbSize / (1024 * 1024)).toFixed(2)} MB
+                  </h3>
+                  <div className="w-full bg-white/5 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                    <div
+                      className="bg-green-500 h-full rounded-full"
+                      style={{
+                        width: `${Math.min(100, (stats.dbSize / (500 * 1024 * 1024)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-gray-500 mt-1">Limit: 500 MB</p>
+                </div>
+              </div>
 
               {/* SECTION 1 — 🧠 USERS AT RISK */}
               <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
@@ -763,7 +1654,9 @@ export default function AdminDashboard() {
                     <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2">
                       <span>🧠</span> Users At Risk
                     </h3>
-                    <p className="text-xs text-gray-400 mt-0.5">Real database & activity retention signals for early 0machine users</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Real database &amp; activity retention signals for 0Machine users
+                    </p>
                   </div>
                   <div className="text-[10px] text-gray-500 font-mono">
                     Click any card to filter users table
@@ -771,418 +1664,481 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {/* Signal 1: Signed up, never returned */}
                   <button
                     type="button"
-                    onClick={() => { setRiskFilter('never_returned'); setActiveTab('subscriptions'); }}
-                    className={`text-left p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
-                      riskFilter === 'never_returned' && activeTab === 'subscriptions'
-                        ? "bg-amber-500/15 border-amber-500/40 text-white shadow-lg shadow-amber-500/10"
-                        : "bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-amber-500/30"
-                    }`}
+                    onClick={() => {
+                      setRiskFilter("never_returned");
+                      setActiveTab("subscriptions");
+                    }}
+                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-amber-500/30 transition-all cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <span>⚠️</span> Signed up, never returned
+                    <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2">
+                      ⚠️ Signed up, never returned
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">{neverReturnedUsers.length}</div>
-                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">Verified email, no activity after 24 hours</p>
-                  </button>
-
-                  {/* Signal 2: Verified but never activated */}
-                  <button
-                    type="button"
-                    onClick={() => { setRiskFilter('never_activated'); setActiveTab('subscriptions'); }}
-                    className={`text-left p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
-                      riskFilter === 'never_activated' && activeTab === 'subscriptions'
-                        ? "bg-amber-500/15 border-amber-500/40 text-white shadow-lg shadow-amber-500/10"
-                        : "bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-amber-500/30"
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <span>⚠️</span> Verified, never activated
+                    <div className="text-3xl font-black text-white font-[Outfit]">
+                      {neverReturnedUsers.length}
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">{neverActivatedUsers.length}</div>
-                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">Zero core feature/calculator usage</p>
-                  </button>
-
-                  {/* Signal 3: Inactive Pro users */}
-                  <button
-                    type="button"
-                    onClick={() => { setRiskFilter('inactive_pro'); setActiveTab('subscriptions'); }}
-                    className={`text-left p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
-                      riskFilter === 'inactive_pro' && activeTab === 'subscriptions'
-                        ? "bg-red-500/15 border-red-500/40 text-white shadow-lg shadow-red-500/10"
-                        : "bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-red-500/30"
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold text-red-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <span>⚠️</span> Inactive Pro (14+ days)
-                    </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">{inactiveProUsers.length}</div>
-                    <p className="text-xs text-red-400 font-bold mt-1.5 flex items-center gap-1">
-                      <span>${inactiveProMRR}</span> MRR from inactive Pro users
+                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">
+                      No activity after first 24 hours
                     </p>
                   </button>
 
-                  {/* Signal 4: Highly active users */}
                   <button
                     type="button"
-                    onClick={() => { setRiskFilter('highly_active'); setActiveTab('subscriptions'); }}
-                    className={`text-left p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
-                      riskFilter === 'highly_active' && activeTab === 'subscriptions'
-                        ? "bg-green-500/15 border-green-500/40 text-white shadow-lg shadow-green-500/10"
-                        : "bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-green-500/30"
-                    }`}
+                    onClick={() => {
+                      setRiskFilter("never_activated");
+                      setActiveTab("subscriptions");
+                    }}
+                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-amber-500/30 transition-all cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold text-green-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <span>🔥</span> Highly Active Users
+                    <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2">
+                      ⚠️ Registered, never activated
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">{highlyActiveUsers.length}</div>
-                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">Frequent multi-day workflow activity</p>
+                    <div className="text-3xl font-black text-white font-[Outfit]">
+                      {neverActivatedUsers.length}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">
+                      Zero calculator / AI / project usage
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRiskFilter("inactive_pro");
+                      setActiveTab("subscriptions");
+                    }}
+                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-red-500/30 transition-all cursor-pointer"
+                  >
+                    <div className="text-[11px] font-bold text-red-400 uppercase tracking-wider mb-2">
+                      ⚠️ Inactive Pro (14+ days)
+                    </div>
+                    <div className="text-3xl font-black text-white font-[Outfit]">
+                      {inactiveProUsers.length}
+                    </div>
+                    <p className="text-xs text-red-400 font-bold mt-1.5">
+                      ${inactiveProMRR} MRR at churn risk
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRiskFilter("highly_active");
+                      setActiveTab("subscriptions");
+                    }}
+                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-green-500/30 transition-all cursor-pointer"
+                  >
+                    <div className="text-[11px] font-bold text-green-400 uppercase tracking-wider mb-2">
+                      🔥 Highly Active Users
+                    </div>
+                    <div className="text-3xl font-black text-white font-[Outfit]">
+                      {highlyActiveUsers.length}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">
+                      Multi-day workflow or AI usage
+                    </p>
                   </button>
                 </div>
               </div>
 
-              {/* SECTION 2 — 💰 SUBSCRIPTIONS & REVENUE */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 space-y-6">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/5 pb-4">
-                  <div>
-                    <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2">
-                      <span>💰</span> Subscriptions & Revenue
+              {/* SECTION 2 — LIVE RECENT ACTIVITY FEED + REVENUE SUMMARY */}
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                {/* Live Recent Activity Feed (3 cols) */}
+                <div className="lg:col-span-3 bg-white/5 border border-white/5 rounded-2xl p-6 flex flex-col">
+                  <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-white/5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#B1FA63] animate-pulse" />
+                      <div>
+                        <h3 className="text-base font-bold text-white font-[Outfit] flex items-center gap-2">
+                          <Activity size={16} className="text-[#B1FA63]" />
+                          <span>Live Recent Activity Feed</span>
+                        </h3>
+                        <p className="text-[11px] text-gray-400">
+                          Real-time storefront &amp; product events from Supabase Realtime
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-mono text-gray-500">
+                      Latest {Math.min(18, analyticsEvents.length)} events
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                    {analyticsEvents.slice(0, 18).map((ev, idx) => {
+                      const info = describeActivityEvent(ev);
+                      const utmSource = ev.metadata?.utm_source;
+                      return (
+                        <div
+                          key={ev.id || `${ev.created_at}-${idx}`}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-white/[0.02] border border-white/[0.05] hover:bg-white/[0.04] transition-colors text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase whitespace-nowrap ${info.color}`}
+                            >
+                              {info.badge}
+                            </span>
+                            <span className="text-gray-200 font-mono truncate">{info.detail}</span>
+                            {utmSource && (
+                              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 text-[10px] font-mono">
+                                utm:{utmSource}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono text-gray-500 whitespace-nowrap flex-shrink-0">
+                            {formatRelativeTime(ev.created_at)}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {analyticsEvents.length === 0 && (
+                      <div className="py-12 text-center text-gray-500 text-xs">
+                        No recent telemetry events recorded yet.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Subscriptions & Storage Snapshot (2 cols) */}
+                <div className="lg:col-span-2 space-y-6">
+                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6 space-y-4">
+                    <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                      <h3 className="text-base font-bold text-white font-[Outfit]">
+                        💰 Revenue Snapshot
+                      </h3>
+                      <div className="flex items-center gap-1 bg-[#141715] border border-white/10 p-0.5 rounded-lg text-[10px]">
+                        {["7d", "30d", "all"].map((tf) => (
+                          <button
+                            key={tf}
+                            type="button"
+                            onClick={() => setSubDateFilter(tf)}
+                            className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                              subDateFilter === tf
+                                ? "bg-[#FE7733] text-white"
+                                : "text-gray-400 hover:text-white"
+                            }`}
+                          >
+                            {tf.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                        <span className="text-gray-400">Free Users</span>
+                        <div className="text-xl font-bold text-white mt-1">{freeUsersCount}</div>
+                      </div>
+                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                        <span className="text-gray-400">Pro / Trial</span>
+                        <div className="text-xl font-bold text-[#FE7733] mt-1">{proUsersCount}</div>
+                      </div>
+                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                        <span className="text-gray-400">New Upgrades</span>
+                        <div className="text-xl font-bold text-blue-400 mt-1">
+                          {periodNewUpgrades}
+                        </div>
+                      </div>
+                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                        <span className="text-gray-400">Current MRR</span>
+                        <div className="text-xl font-bold text-[#B1FA63] mt-1">${currentMRR}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Table Storage Breakdown */}
+                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                    <h3 className="text-sm font-bold text-white font-[Outfit] mb-3">
+                      PostgreSQL Table Storage
                     </h3>
-                    <p className="text-xs text-gray-400 mt-0.5">Current subscription state & time-filtered financial performance</p>
-                  </div>
-
-                  {/* Time Filter Controls */}
-                  <div className="flex items-center gap-1 bg-dark-900 border border-white/10 p-1 rounded-xl text-xs">
-                    {[
-                      { id: "7d", label: "7 days" },
-                      { id: "30d", label: "30 days" },
-                      { id: "90d", label: "90 days" },
-                      { id: "all", label: "All time" },
-                    ].map(tf => (
-                      <button
-                        key={tf.id}
-                        type="button"
-                        onClick={() => setSubDateFilter(tf.id)}
-                        className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
-                          subDateFilter === tf.id 
-                            ? "bg-accent-500 text-white font-semibold shadow-md shadow-accent-500/20" 
-                            : "text-gray-400 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        {tf.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* CURRENT STATE METRICS */}
-                <div>
-                  <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-3">CURRENT STATE METRICS</div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Free Users</span>
-                      <div className="text-2xl font-bold text-white font-[Outfit] mt-1">{freeUsersCount}</div>
+                    <div className="space-y-2">
+                      {Object.entries(stats.tableSizes || {})
+                        .slice(0, 6)
+                        .map(([tbl, bytes]) => (
+                          <div
+                            key={tbl}
+                            className="flex justify-between items-center bg-white/[0.02] border border-white/5 px-3 py-2 rounded-xl text-xs"
+                          >
+                            <span className="font-mono text-gray-200 truncate">{tbl}</span>
+                            <span className="font-mono text-gray-500">
+                              {(bytes / 1024).toFixed(1)} KB
+                            </span>
+                          </div>
+                        ))}
                     </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Pro Users</span>
-                      <div className="text-2xl font-bold text-accent-400 font-[Outfit] mt-1">{proUsersCount}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Active Subscriptions</span>
-                      <div className="text-2xl font-bold text-green-400 font-[Outfit] mt-1">{activeSubsCountFull}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Current MRR</span>
-                      <div className="text-2xl font-bold text-amber-400 font-[Outfit] mt-1">${currentMRR}</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* PERIOD METRICS */}
-                <div>
-                  <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-3">
-                    PERIOD METRICS ({subDateFilter.toUpperCase()})
-                  </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">New Upgrades</span>
-                      <div className="text-2xl font-bold text-blue-400 font-[Outfit] mt-1">{periodNewUpgrades}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Cancellations</span>
-                      <div className="text-2xl font-bold text-red-400 font-[Outfit] mt-1">{periodCancellations}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Failed Payments</span>
-                      <div className="text-2xl font-bold text-yellow-400 font-[Outfit] mt-1">{periodFailedPayments}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Period Revenue</span>
-                      <div className="text-2xl font-bold text-emerald-400 font-[Outfit] mt-1">${periodRevenue}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Stat Cards & Storage Overview */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                
-                {/* Card 1: Subscriptions */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Active Subs</span>
-                    <span className="p-1.5 bg-accent-500/10 rounded-lg text-accent-400"><Users size={16} /></span>
-                  </div>
-                  <h3 className="text-3xl font-bold text-white font-[Outfit]">{activeSubsCount}</h3>
-                  <p className="text-[10px] text-gray-500 mt-2">Total registered: {usersList.length}</p>
-                </div>
-
-                {/* Card 2: Inquiries */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Support Inbox</span>
-                    <span className="p-1.5 bg-blue-500/10 rounded-lg text-blue-400"><Mail size={16} /></span>
-                  </div>
-                  <h3 className="text-3xl font-bold text-white font-[Outfit]">{messages.length}</h3>
-                  <p className="text-[10px] text-yellow-400 mt-2">{unreadMessagesCount} unread emails pending</p>
-                </div>
-
-                {/* Card 3: Supabase Storage */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Supabase Size</span>
-                    <span className="p-1.5 bg-green-500/10 rounded-lg text-green-400"><Database size={16} /></span>
-                  </div>
-                  <h3 className="text-2xl font-bold text-white font-[Outfit]">
-                    {(stats.dbSize / (1024 * 1024)).toFixed(2)} MB
-                  </h3>
-                  <div className="w-full bg-white/5 h-1.5 rounded-full mt-3 overflow-hidden">
-                    <div 
-                      className="bg-green-500 h-full rounded-full" 
-                      style={{ width: `${Math.min(100, (stats.dbSize / (500 * 1024 * 1024)) * 100)}%` }}
-                    />
-                  </div>
-                  <p className="text-[9px] text-gray-500 mt-1.5">
-                    Limit: 500 MB (Free tier)
-                  </p>
-                </div>
-              </div>
-
-              {/* Database Table Breakdown */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">PostgreSQL Table Storage Breakdown</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-3">
-                    {Object.entries(stats.tableSizes || {}).slice(0, 5).map(([tbl, bytes]) => (
-                      <div key={tbl} className="flex justify-between items-center bg-white/[0.01] border border-white/5 p-3 rounded-xl">
-                        <span className="text-xs font-medium text-white">{tbl}</span>
-                        <span className="text-xs text-gray-500">{(bytes / 1024).toFixed(1)} KB</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="space-y-3">
-                    {Object.entries(stats.tableSizes || {}).slice(5, 10).map(([tbl, bytes]) => (
-                      <div key={tbl} className="flex justify-between items-center bg-white/[0.01] border border-white/5 p-3 rounded-xl">
-                        <span className="text-xs font-medium text-white">{tbl}</span>
-                        <span className="text-xs text-gray-500">{(bytes / 1024).toFixed(1)} KB</span>
-                      </div>
-                    ))}
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 2. SUBSCRIPTIONS TAB */}
+          {/* ========================================== */}
+          {/* 2. SUBSCRIPTIONS DIRECTORY (SEARCH + CSV + OVERRIDE) */}
+          {/* ========================================== */}
           {activeTab === "subscriptions" && (
-            <div className="space-y-8">
-              
-              {/* SECTION 2 — 💰 SUBSCRIPTIONS & REVENUE BANNER */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 space-y-6">
+            <div className="space-y-6">
+              {/* Revenue Metrics Header */}
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/5 pb-4">
                   <div>
-                    <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2">
-                      <span>💰</span> Subscriptions & Revenue Metrics
+                    <h3 className="text-xl font-bold text-white font-[Outfit]">
+                      💰 Customers &amp; Subscriptions
                     </h3>
-                    <p className="text-xs text-gray-400 mt-0.5">Real Stripe & Supabase user billing analytics</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Joined Auth + Billing + AI Wallet directory with manual VIP overrides &amp;
+                      Meta Ads CSV export
+                    </p>
                   </div>
 
-                  {/* Time Filter Controls */}
-                  <div className="flex items-center gap-1 bg-dark-900 border border-white/10 p-1 rounded-xl text-xs">
-                    {[
-                      { id: "7d", label: "7 days" },
-                      { id: "30d", label: "30 days" },
-                      { id: "90d", label: "90 days" },
-                      { id: "all", label: "All time" },
-                    ].map(tf => (
-                      <button
-                        key={tf.id}
-                        type="button"
-                        onClick={() => setSubDateFilter(tf.id)}
-                        className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
-                          subDateFilter === tf.id 
-                            ? "bg-accent-500 text-white font-semibold shadow-md shadow-accent-500/20" 
-                            : "text-gray-400 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        {tf.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleExportUsersCsv(filteredUsersList)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 border border-[#B1FA63]/35 text-[#B1FA63] text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Download size={14} />
+                      <span>Export CSV ({filteredUsersList.length})</span>
+                    </button>
 
-                {/* CURRENT STATE METRICS */}
-                <div>
-                  <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-3">CURRENT STATE METRICS</div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Free Users</span>
-                      <div className="text-2xl font-bold text-white font-[Outfit] mt-1">{freeUsersCount}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Pro Users</span>
-                      <div className="text-2xl font-bold text-accent-400 font-[Outfit] mt-1">{proUsersCount}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Active Subscriptions</span>
-                      <div className="text-2xl font-bold text-green-400 font-[Outfit] mt-1">{activeSubsCountFull}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Current MRR</span>
-                      <div className="text-2xl font-bold text-amber-400 font-[Outfit] mt-1">${currentMRR}</div>
+                    <div className="flex items-center gap-1 bg-dark-900 border border-white/10 p-1 rounded-xl text-xs">
+                      {[
+                        { id: "7d", label: "7d" },
+                        { id: "30d", label: "30d" },
+                        { id: "90d", label: "90d" },
+                        { id: "all", label: "All" },
+                      ].map((tf) => (
+                        <button
+                          key={tf.id}
+                          type="button"
+                          onClick={() => setSubDateFilter(tf.id)}
+                          className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
+                            subDateFilter === tf.id
+                              ? "bg-accent-500 text-white font-semibold"
+                              : "text-gray-400 hover:text-white"
+                          }`}
+                        >
+                          {tf.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
 
-                {/* PERIOD METRICS */}
-                <div>
-                  <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-3">
-                    PERIOD METRICS ({subDateFilter.toUpperCase()})
+                <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                    <span className="text-[11px] text-gray-400">Total Users</span>
+                    <div className="text-2xl font-bold text-white mt-1">{usersList.length}</div>
                   </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">New Upgrades</span>
-                      <div className="text-2xl font-bold text-blue-400 font-[Outfit] mt-1">{periodNewUpgrades}</div>
+                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                    <span className="text-[11px] text-gray-400">Free Tier</span>
+                    <div className="text-2xl font-bold text-gray-200 mt-1">{freeUsersCount}</div>
+                  </div>
+                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                    <span className="text-[11px] text-gray-400">Active / Pro</span>
+                    <div className="text-2xl font-bold text-[#FE7733] mt-1">
+                      {activeSubsCountFull}
                     </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Cancellations</span>
-                      <div className="text-2xl font-bold text-red-400 font-[Outfit] mt-1">{periodCancellations}</div>
+                  </div>
+                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                    <span className="text-[11px] text-gray-400">Current MRR</span>
+                    <div className="text-2xl font-bold text-[#B1FA63] mt-1">${currentMRR}</div>
+                  </div>
+                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                    <span className="text-[11px] text-gray-400">
+                      Cancellations ({subDateFilter})
+                    </span>
+                    <div className="text-2xl font-bold text-red-400 mt-1">
+                      {periodCancellations}
                     </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Failed Payments</span>
-                      <div className="text-2xl font-bold text-yellow-400 font-[Outfit] mt-1">{periodFailedPayments}</div>
-                    </div>
-                    <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                      <span className="text-xs text-gray-400 font-medium">Period Revenue</span>
-                      <div className="text-2xl font-bold text-emerald-400 font-[Outfit] mt-1">${periodRevenue}</div>
+                  </div>
+                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                    <span className="text-[11px] text-gray-400">Past Due ({subDateFilter})</span>
+                    <div className="text-2xl font-bold text-amber-400 mt-1">
+                      {periodFailedPayments}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* EXTENDED SUBSCRIPTIONS TABLE WITH RISK FILTERS */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden space-y-6">
-                
-                {/* Table Header & Risk Filter Tabs */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/5 pb-4">
-                  <h3 className="text-lg font-bold text-white font-[Outfit]">User Subscriptions Directory</h3>
-                  
-                  {/* Signal Filter Badges */}
+              {/* Users Directory Table */}
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden space-y-5">
+                {/* Search + Plan Filter + Risk Filter Bar */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/5 pb-4">
+                  <div className="relative flex-1 max-w-md">
+                    <Search
+                      size={15}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500"
+                    />
+                    <input
+                      type="text"
+                      value={userSearchQuery}
+                      onChange={(e) => setUserSearchQuery(e.target.value)}
+                      placeholder="Search email, user UUID, or Stripe cus_..."
+                      className="w-full bg-[#141715] border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                    />
+                  </div>
+
+                  {/* Plan Filter Pills */}
                   <div className="flex flex-wrap gap-1.5 text-xs">
                     {[
-                      { id: "all", label: `All Users (${usersList.length})` },
-                      { id: "never_returned", label: `⚠️ Never Returned (${neverReturnedUsers.length})` },
-                      { id: "never_activated", label: `⚠️ Never Activated (${neverActivatedUsers.length})` },
-                      { id: "inactive_pro", label: `⚠️ Inactive Pro (${inactiveProUsers.length})` },
-                      { id: "highly_active", label: `🔥 Highly Active (${highlyActiveUsers.length})` },
-                    ].map(f => (
+                      { id: "all", label: "All Plans" },
+                      { id: "pro", label: "Pro" },
+                      { id: "trialing", label: "Trialing" },
+                      { id: "starter", label: "Starter" },
+                      { id: "free", label: "Free" },
+                    ].map((pf) => (
                       <button
-                        key={f.id}
+                        key={pf.id}
                         type="button"
-                        onClick={() => setRiskFilter(f.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                          riskFilter === f.id
-                            ? "bg-accent-500/20 border-accent-500/50 text-white shadow-sm"
-                            : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white hover:bg-white/5"
+                        onClick={() => setPlanFilter(pf.id)}
+                        className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                          planFilter === pf.id
+                            ? "bg-[#FE7733]/20 border-[#FE7733]/50 text-white"
+                            : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
                         }`}
                       >
-                        {f.label}
+                        {pf.label}
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* Retention Signal Filter Pills */}
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  {[
+                    { id: "all", label: `All Signals (${usersList.length})` },
+                    {
+                      id: "never_returned",
+                      label: `⚠️ Never Returned (${neverReturnedUsers.length})`,
+                    },
+                    {
+                      id: "never_activated",
+                      label: `⚠️ Never Activated (${neverActivatedUsers.length})`,
+                    },
+                    { id: "inactive_pro", label: `⚠️ Inactive Pro (${inactiveProUsers.length})` },
+                    {
+                      id: "highly_active",
+                      label: `🔥 Highly Active (${highlyActiveUsers.length})`,
+                    },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setRiskFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                        riskFilter === f.id
+                          ? "bg-white/15 border-white/30 text-white"
+                          : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
-                        <th className="py-3 px-4">User Email</th>
-                        <th className="py-3 px-4">Company</th>
-                        <th className="py-3 px-4">Plan / Tier</th>
-                        <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4">Started</th>
-                        <th className="py-3 px-4">Last Payment / Period End</th>
-                        <th className="py-3 px-4 text-center">MRR</th>
-                        <th className="py-3 px-4 text-center">Last Active</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-3">User Email</th>
+                        <th className="py-3 px-3">Plan</th>
+                        <th className="py-3 px-3">Status</th>
+                        <th className="py-3 px-3 text-center">AI Wallet</th>
+                        <th className="py-3 px-3">Joined</th>
+                        <th className="py-3 px-3">Period End</th>
+                        <th className="py-3 px-3 text-center">MRR</th>
+                        <th className="py-3 px-3 text-center">Last Active</th>
+                        <th className="py-3 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredUsersList.map((user) => {
                         const activityStats = getUserActivityInfo(user);
                         const userMRR = getUserMRR(user);
-                        const companyName = user.company_name || user.company || "—";
+                        const planLabel =
+                          user.subscription_price_id === "price_1TuaQPGNkz6GTxuMEEjO6kny"
+                            ? "PRO"
+                            : (user.plan || "free").toUpperCase();
+                        const statusLabel = (user.subscription_status || "free").toUpperCase();
 
                         return (
-                          <tr key={user.user_id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                            <td className="py-3.5 px-4 font-medium text-white">
-                              {user.email || "No Email"}
+                          <tr
+                            key={user.user_id}
+                            className="border-b border-white/5 hover:bg-white/[0.02] transition-colors"
+                          >
+                            <td className="py-3.5 px-3">
+                              <div className="font-semibold text-white">
+                                {user.email || "No Email"}
+                              </div>
+                              <div className="text-[10px] text-gray-500 font-mono">
+                                {String(user.user_id || "").slice(0, 8)}…
+                              </div>
                             </td>
-                            <td className="py-3.5 px-4 text-gray-400 font-medium">{companyName}</td>
-                            <td className="py-3.5 px-4 text-gray-300 font-mono">
-                              {user.subscription_price_id === 'price_1TuaQPGNkz6GTxuMEEjO6kny' ? "Pro Workshop" :
-                               user.subscription_price_id === 'price_1TuaQVGNkz6GTxuMi59lGKB5' ? "Industrial" :
-                               user.subscription_price_id === 'price_1TAtn4GNkz6GTxuMwTn9DjU3' ? "Hobbyist" :
-                               (user.plan?.toUpperCase() || "FREE")}
+                            <td className="py-3.5 px-3 font-mono font-bold text-gray-200">
+                              {planLabel}
                             </td>
-                            <td className="py-3.5 px-4">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                user.subscription_status === 'active' || user.subscription_status === 'trialing'
-                                  ? "bg-green-500/10 text-green-400 border border-green-500/20" 
-                                  : user.subscription_status === 'past_due'
-                                  ? "bg-yellow-500/10 text-yellow-400 border border-yellow-500/20"
-                                  : "bg-red-500/10 text-red-400 border border-red-500/20"
-                              }`}>
-                                {user.subscription_status?.toUpperCase() || "INACTIVE"}
+                            <td className="py-3.5 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  user.subscription_status === "active"
+                                    ? "bg-green-500/15 text-green-400 border border-green-500/25"
+                                    : user.subscription_status === "trialing"
+                                    ? "bg-blue-500/15 text-blue-300 border border-blue-500/25"
+                                    : user.subscription_status === "past_due"
+                                    ? "bg-yellow-500/15 text-yellow-400 border border-yellow-500/25"
+                                    : "bg-white/[0.05] text-gray-400 border border-white/10"
+                                }`}
+                              >
+                                {statusLabel}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 text-gray-500">
-                              {user.created_at ? new Date(user.created_at).toLocaleDateString() : "—"}
+                            <td className="py-3.5 px-3 text-center">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#B1FA63]/10 border border-[#B1FA63]/20 text-[#B1FA63] font-mono font-bold">
+                                {user.ai_balance ?? 0} cr
+                              </span>
                             </td>
-                            <td className="py-3.5 px-4 text-gray-500">
-                              {user.current_period_end ? new Date(user.current_period_end).toLocaleDateString() : (user.updated_at ? new Date(user.updated_at).toLocaleDateString() : "—")}
+                            <td className="py-3.5 px-3 text-gray-400 font-mono">
+                              {user.created_at
+                                ? new Date(user.created_at).toLocaleDateString()
+                                : "—"}
                             </td>
-                            <td className="py-3.5 px-4 text-center font-bold text-amber-400 font-mono">
+                            <td className="py-3.5 px-3 text-gray-400 font-mono">
+                              {user.current_period_end
+                                ? new Date(user.current_period_end).toLocaleDateString()
+                                : "—"}
+                            </td>
+                            <td className="py-3.5 px-3 text-center font-bold text-amber-400 font-mono">
                               ${userMRR}/mo
                             </td>
-                            <td className="py-3.5 px-4 text-center text-gray-400 font-mono">
-                              {formatLastActive(activityStats.lastActiveMs)}
+                            <td className="py-3.5 px-3 text-center text-gray-400 font-mono">
+                              {formatRelativeTime(activityStats.lastActiveMs)}
                             </td>
-                            <td className="py-3.5 px-4 text-right">
-                              {user.stripe_customer_id ? (
-                                <a 
-                                  href={getStripePortalLink(user.stripe_customer_id)} 
-                                  target="_blank" 
-                                  rel="noreferrer"
-                                  className="text-accent-400 hover:underline inline-flex items-center gap-1 font-semibold"
+                            <td className="py-3.5 px-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setManagedUser(user);
+                                    setModalCredits(50);
+                                    setModalCreditNote("");
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white font-semibold text-[11px] cursor-pointer"
                                 >
-                                  <span>View Stripe</span>
-                                </a>
-                              ) : (
-                                <span className="text-gray-600">—</span>
-                              )}
+                                  Manage
+                                </button>
+                                {user.stripe_customer_id && (
+                                  <a
+                                    href={getStripePortalLink(user.stripe_customer_id)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-2 py-1 rounded-lg bg-[#FE7733]/15 text-[#FE7733] hover:bg-[#FE7733]/25 font-semibold text-[11px]"
+                                  >
+                                    Stripe
+                                  </a>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1191,7 +2147,9 @@ export default function AdminDashboard() {
                       {filteredUsersList.length === 0 && (
                         <tr>
                           <td colSpan="9" className="py-12 text-center text-gray-400 font-medium">
-                            ✓ No users currently matching this signal.
+                            {isLocalMockSession
+                              ? "Sign in with your real Admin Email or Google account to load all registered users."
+                              : "✓ No users matching current search & filter."}
                           </td>
                         </tr>
                       )}
@@ -1199,72 +2157,591 @@ export default function AdminDashboard() {
                   </table>
                 </div>
               </div>
-
             </div>
           )}
 
-          {/* 3. SUPPORT MESSAGES TAB */}
+          {/* ========================================== */}
+          {/* 3. INQUIRIES TAB (WITH 1-CLICK EMAIL REPLY) */}
+          {/* ========================================== */}
           {activeTab === "messages" && (
             <div className="space-y-6">
               <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Support & Request Inquiries</h3>
-                
+                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">
+                  Support &amp; Request Inquiries
+                </h3>
+
                 <div className="space-y-4">
                   {messages.map((msg) => (
-                    <div 
-                      key={msg.id} 
+                    <div
+                      key={msg.id}
                       className={`border p-5 rounded-2xl backdrop-blur-xl transition-all ${
-                        msg.status === 'unread' 
-                          ? "bg-accent-500/[0.02] border-accent-500/20" 
-                          : "bg-white/[0.01] border-white/5 opacity-75"
+                        msg.status === "unread"
+                          ? "bg-accent-500/[0.03] border-accent-500/25"
+                          : "bg-white/[0.01] border-white/5 opacity-80"
                       }`}
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                         <div>
-                          <span className="text-xs text-gray-500">{new Date(msg.created_at).toLocaleString()}</span>
-                          <h4 className="text-sm font-bold text-white mt-0.5">{msg.name} ({msg.email})</h4>
+                          <span className="text-xs text-gray-500">
+                            {new Date(msg.created_at).toLocaleString()}
+                          </span>
+                          <h4 className="text-sm font-bold text-white mt-0.5">
+                            {msg.name} ({msg.email})
+                          </h4>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          {msg.email && (
+                            <a
+                              href={buildMailtoReplyLink(msg)}
+                              onClick={() => {
+                                if (msg.status === "unread") {
+                                  handleMarkMessageRead(msg.id, "read");
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 px-3 py-1 rounded-lg text-[11px] font-bold text-[#B1FA63] border border-[#B1FA63]/30 transition-colors"
+                            >
+                              <Reply size={12} />
+                              <span>Reply via Email</span>
+                            </a>
+                          )}
                           <button
-                            onClick={() => handleMarkMessageRead(msg.id, msg.status === 'unread' ? 'read' : 'unread')}
-                            className="bg-white/5 hover:bg-white/10 px-3 py-1 rounded-lg text-[10px] font-semibold text-white border border-white/10 transition-colors"
+                            type="button"
+                            onClick={() =>
+                              handleMarkMessageRead(
+                                msg.id,
+                                msg.status === "unread" ? "read" : "unread"
+                              )
+                            }
+                            className="bg-white/5 hover:bg-white/10 px-3 py-1 rounded-lg text-[11px] font-semibold text-white border border-white/10 transition-colors cursor-pointer"
                           >
-                            Mark as {msg.status === 'unread' ? 'Read' : 'Unread'}
+                            Mark as {msg.status === "unread" ? "Read" : "Unread"}
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDeleteMessage(msg.id)}
-                            className="bg-red-500/10 hover:bg-red-500/20 px-3 py-1 rounded-lg text-[10px] font-semibold text-red-400 border border-red-500/10 transition-colors"
+                            className="bg-red-500/10 hover:bg-red-500/20 px-3 py-1 rounded-lg text-[11px] font-semibold text-red-400 border border-red-500/15 transition-colors cursor-pointer"
                           >
                             Delete
                           </button>
                         </div>
                       </div>
-                      <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                      <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
+                        {msg.message}
+                      </p>
                     </div>
                   ))}
                   {messages.length === 0 && (
-                    <div className="py-12 text-center text-gray-500">Your support inbox is empty.</div>
+                    <div className="py-12 text-center text-gray-500">
+                      Your support inbox is empty.
+                    </div>
                   )}
                 </div>
               </div>
             </div>
           )}
 
-          {/* 4. DESIGN LIBRARY TAB */}
+          {/* ========================================== */}
+          {/* 4. AI CREDITS & WALLET TAB (NEW FEATURE #1) */}
+          {/* ========================================== */}
+          {activeTab === "ai_wallet" && (
+            <div className="space-y-8">
+              {/* AI Economics KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                    Total Purchased / Gifted
+                  </span>
+                  <div className="text-3xl font-black text-white font-[Outfit] mt-1.5">
+                    {aiSummary.totalPurchased} <span className="text-sm text-gray-400">cr</span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    Across {aiSummary.activeWallets} active AI wallets
+                  </p>
+                </div>
+
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                    Total Credits Consumed
+                  </span>
+                  <div className="text-3xl font-black text-[#FE7733] font-[Outfit] mt-1.5">
+                    {aiSummary.totalUsed} <span className="text-sm text-gray-400">cr</span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    Est. AI API cost: ~${(aiSummary.totalUsed * 0.02).toFixed(2)} USD
+                  </p>
+                </div>
+
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                    Remaining Wallet Balance
+                  </span>
+                  <div className="text-3xl font-black text-[#B1FA63] font-[Outfit] mt-1.5">
+                    {aiSummary.totalBalance} <span className="text-sm text-gray-400">cr</span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">Never-expiring user balance pool</p>
+                </div>
+
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                    Live Recharge Packs
+                  </span>
+                  <div className="text-lg font-bold text-white font-[Outfit] mt-2">
+                    $10 · $25 · $50
+                  </div>
+                  <p className="text-[11px] text-emerald-400 mt-1.5 font-mono">
+                    100 cr / 300 cr / 700 cr (~80% gross margin)
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* + Gift AI Credits Form */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit space-y-4">
+                  <div className="flex items-center gap-2">
+                    <Gift size={18} className="text-[#B1FA63]" />
+                    <h3 className="text-lg font-bold text-white font-[Outfit]">
+                      Gift AI Credits
+                    </h3>
+                  </div>
+                  <p className="text-xs text-gray-400">
+                    Instantly grant bonus AI Studio vector credits to any user via atomic{" "}
+                    <code className="text-gray-300">add_ai_credits</code> ledger RPC.
+                  </p>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs text-gray-400 mb-1">Select User</label>
+                      <select
+                        value={giftTargetUserId}
+                        onChange={(e) => setGiftTargetUserId(e.target.value)}
+                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                      >
+                        <option value="">— Choose registered user —</option>
+                        {usersList.map((u) => (
+                          <option key={u.user_id} value={u.user_id}>
+                            {u.email} ({u.ai_balance ?? 0} cr)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-gray-400 mb-1">
+                        Credits Amount (+1 to +10,000)
+                      </label>
+                      <div className="grid grid-cols-4 gap-1.5 mb-2">
+                        {[25, 50, 100, 300].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setGiftAmount(preset)}
+                            className={`py-1.5 rounded-lg text-xs font-mono font-bold border cursor-pointer ${
+                              Number(giftAmount) === preset
+                                ? "bg-[#B1FA63]/20 border-[#B1FA63]/50 text-[#B1FA63]"
+                                : "bg-white/[0.03] border-white/10 text-gray-300 hover:text-white"
+                            }`}
+                          >
+                            +{preset}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10000}
+                        value={giftAmount}
+                        onChange={(e) => setGiftAmount(Number(e.target.value))}
+                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-gray-400 mb-1">
+                        Ledger Note (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={giftNote}
+                        onChange={(e) => setGiftNote(e.target.value)}
+                        placeholder="e.g. VIP Creator Bonus / Support Gift"
+                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={actionBusy || !giftTargetUserId}
+                      onClick={() => handleGiftCredits(giftTargetUserId, giftAmount, giftNote)}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#B1FA63] hover:bg-[#9ee850] disabled:opacity-50 text-[#0B0D0C] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Gift size={14} />
+                      <span>{actionBusy ? "Granting Credits..." : `Grant +${giftAmount} Credits`}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recent AI Credit Ledger Table */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden">
+                  <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">
+                    Recent AI Credit Transactions Ledger
+                  </h3>
+                  <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                          <th className="py-2.5 px-3">Time</th>
+                          <th className="py-2.5 px-3">User</th>
+                          <th className="py-2.5 px-3 text-center">Delta</th>
+                          <th className="py-2.5 px-3 text-center">Balance After</th>
+                          <th className="py-2.5 px-3">Description</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {aiTransactions.map((tx) => {
+                          const isPositive = Number(tx.amount) > 0;
+                          return (
+                            <tr
+                              key={tx.id}
+                              className="border-b border-white/5 hover:bg-white/[0.02]"
+                            >
+                              <td className="py-3 px-3 font-mono text-gray-500 whitespace-nowrap">
+                                {formatRelativeTime(tx.created_at)}
+                              </td>
+                              <td className="py-3 px-3 text-white font-medium truncate max-w-[180px]">
+                                {tx.user_email}
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono font-bold">
+                                <span
+                                  className={
+                                    isPositive ? "text-[#B1FA63]" : "text-[#FE7733]"
+                                  }
+                                >
+                                  {isPositive ? `+${tx.amount}` : tx.amount}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono text-gray-300">
+                                {tx.balance_after} cr
+                              </td>
+                              <td className="py-3 px-3 text-gray-400 truncate max-w-[220px]">
+                                {tx.description || tx.type || "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+
+                        {aiTransactions.length === 0 && (
+                          <tr>
+                            <td colSpan="5" className="py-10 text-center text-gray-500">
+                              {isLocalMockSession
+                                ? "Sign in with your real Admin account to view live AI Credit ledger."
+                                : "No AI credit transactions recorded yet."}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* 5. DISCOUNTS & PROMO CODES TAB (NEW FEATURE #3) */}
+          {/* ========================================== */}
+          {activeTab === "discounts" && (
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Create Stripe Promotion Code */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Tag size={18} className="text-[#FE7733]" />
+                    <h3 className="text-lg font-bold text-white font-[Outfit]">
+                      Create Stripe Promo Code
+                    </h3>
+                  </div>
+                  <p className="text-xs text-gray-400 mb-5">
+                    Creates a live Stripe Coupon &amp; Promotion Code immediately accepted on{" "}
+                    <code className="text-gray-300">0Machine</code> Checkout.
+                  </p>
+
+                  <form onSubmit={handleCreatePromo} className="space-y-4">
+                    <div>
+                      <label className="block text-xs text-gray-400 mb-1">
+                        Customer Code (Uppercase)
+                      </label>
+                      <input
+                        type="text"
+                        value={promoForm.code}
+                        onChange={(e) =>
+                          setPromoForm({
+                            ...promoForm,
+                            code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""),
+                          })
+                        }
+                        placeholder="e.g. META30 or XTOOLVIP"
+                        maxLength={24}
+                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono uppercase focus:outline-none focus:border-[#FE7733]"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs text-gray-400 mb-1">Discount Type</label>
+                        <select
+                          value={promoForm.discountType}
+                          onChange={(e) =>
+                            setPromoForm({ ...promoForm, discountType: e.target.value })
+                          }
+                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                        >
+                          <option value="percent">% Percent Off</option>
+                          <option value="amount">$ Fixed USD Off</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-gray-400 mb-1">
+                          {promoForm.discountType === "percent" ? "Percent (%)" : "Amount ($ USD)"}
+                        </label>
+                        {promoForm.discountType === "percent" ? (
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={promoForm.percentOff}
+                            onChange={(e) =>
+                              setPromoForm({ ...promoForm, percentOff: Number(e.target.value) })
+                            }
+                            className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                            required
+                          />
+                        ) : (
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={promoForm.amountOffUsd}
+                            onChange={(e) =>
+                              setPromoForm({ ...promoForm, amountOffUsd: Number(e.target.value) })
+                            }
+                            className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                            required
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs text-gray-400 mb-1">Billing Duration</label>
+                        <select
+                          value={promoForm.duration}
+                          onChange={(e) => setPromoForm({ ...promoForm, duration: e.target.value })}
+                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                        >
+                          <option value="once">First Invoice Only</option>
+                          <option value="repeating">Multi-Month</option>
+                          <option value="forever">Forever</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-gray-400 mb-1">
+                          Max Uses (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={promoForm.maxRedemptions}
+                          onChange={(e) =>
+                            setPromoForm({ ...promoForm, maxRedemptions: e.target.value })
+                          }
+                          placeholder="Unlimited"
+                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                        />
+                      </div>
+                    </div>
+
+                    {promoForm.duration === "repeating" && (
+                      <div>
+                        <label className="block text-xs text-gray-400 mb-1">
+                          Duration in Months (1–24)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={24}
+                          value={promoForm.durationInMonths}
+                          onChange={(e) =>
+                            setPromoForm({
+                              ...promoForm,
+                              durationInMonths: Number(e.target.value),
+                            })
+                          }
+                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={actionBusy}
+                      className="w-full glow-btn text-xs py-2.5 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Plus size={14} />
+                      <span>{actionBusy ? "Creating on Stripe..." : "Create Stripe Promo Code"}</span>
+                    </button>
+                  </form>
+                </div>
+
+                {/* Live Stripe Promo Codes Table */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden space-y-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-lg font-bold text-white font-[Outfit]">
+                        Stripe Checkout Promotion Codes
+                      </h3>
+                      <p className="text-xs text-gray-400">
+                        Synced directly with Stripe Billing API
+                      </p>
+                    </div>
+                    {stripeError && (
+                      <span className="text-[11px] text-amber-400 font-mono">{stripeError}</span>
+                    )}
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                          <th className="py-2.5 px-3">Code</th>
+                          <th className="py-2.5 px-3">Discount</th>
+                          <th className="py-2.5 px-3">Duration</th>
+                          <th className="py-2.5 px-3 text-center">Redemptions</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {stripePromos.map((p) => (
+                          <tr
+                            key={p.id}
+                            className="border-b border-white/5 hover:bg-white/[0.02]"
+                          >
+                            <td className="py-3.5 px-3 font-mono font-bold text-white">{p.code}</td>
+                            <td className="py-3.5 px-3 font-mono text-[#B1FA63] font-bold">
+                              {p.percent_off
+                                ? `${p.percent_off}% OFF`
+                                : p.amount_off
+                                ? `$${p.amount_off} ${p.currency} OFF`
+                                : "—"}
+                            </td>
+                            <td className="py-3.5 px-3 text-gray-400 capitalize">
+                              {p.duration === "repeating"
+                                ? `${p.duration_in_months} months`
+                                : p.duration}
+                            </td>
+                            <td className="py-3.5 px-3 text-center font-mono text-white">
+                              {p.times_redeemed}
+                              {p.max_redemptions ? ` / ${p.max_redemptions}` : ""}
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  p.active
+                                    ? "bg-green-500/15 text-green-400 border border-green-500/25"
+                                    : "bg-white/[0.05] text-gray-500 border border-white/10"
+                                }`}
+                              >
+                                {p.active ? "ACTIVE" : "INACTIVE"}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3 text-right">
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() => handleTogglePromo(p.id, !p.active)}
+                                className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white cursor-pointer"
+                              >
+                                {p.active ? "Disable" : "Activate"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+
+                        {stripePromos.length === 0 && (
+                          <tr>
+                            <td colSpan="6" className="py-10 text-center text-gray-500">
+                              {isLocalMockSession
+                                ? "Sign in with your real Admin account to view & manage live Stripe Promotion Codes."
+                                : "No Stripe Promotion Codes created yet."}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Built-in In-App Trial Codes Telemetry */}
+                  <div className="pt-4 border-t border-white/10">
+                    <h4 className="text-sm font-bold text-white font-[Outfit] mb-1">
+                      In-App Instant Trial Codes (No-Card Onboarding)
+                    </h4>
+                    <p className="text-xs text-gray-400 mb-3">
+                      Redeemable inside <code className="text-gray-300">app.0machine.com</code>{" "}
+                      Paywall modal — tracked via <code className="text-gray-300">promo_code_applied</code>
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                      {BUILT_IN_TRIAL_CODES.map((tc) => (
+                        <div
+                          key={tc.code}
+                          className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col justify-between"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono font-bold text-white">{tc.code}</span>
+                            <span className="font-mono text-[11px] font-bold text-[#FE7733]">
+                              {trialPromoRedemptions[tc.code] || 0} uses
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-gray-400 mt-1">{tc.reward}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* 6. DESIGN LIBRARY TAB (EDIT + FREE TAG + BULK IMPORT) */}
+          {/* ========================================== */}
           {activeTab === "designs" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              
-              {/* Form Col */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit">
-                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Add Vector Asset</h3>
+              {/* Upload Single Vector Asset */}
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-white font-[Outfit]">Add Vector Asset</h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 border border-[#B1FA63]/30 text-[#B1FA63] text-[11px] font-bold cursor-pointer"
+                  >
+                    <Upload size={13} />
+                    <span>Bulk Import</span>
+                  </button>
+                </div>
+
                 <form onSubmit={handleAddDesign} className="space-y-4">
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Asset Title</label>
                     <input
                       type="text"
                       value={designForm.title}
-                      onChange={(e) => setDesignForm({...designForm, title: e.target.value})}
-                      placeholder="e.g. Christmas Reindeer Stand"
+                      onChange={(e) => setDesignForm({ ...designForm, title: e.target.value })}
+                      placeholder="e.g. Montessori Wooden Lantern"
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
                     />
@@ -1276,7 +2753,7 @@ export default function AdminDashboard() {
                       <input
                         type="text"
                         value={designForm.category}
-                        onChange={(e) => setDesignForm({...designForm, category: e.target.value})}
+                        onChange={(e) => setDesignForm({ ...designForm, category: e.target.value })}
                         className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                         required
                       />
@@ -1285,7 +2762,9 @@ export default function AdminDashboard() {
                       <label className="block text-xs text-gray-400 mb-1">File Type</label>
                       <select
                         value={designForm.file_type}
-                        onChange={(e) => setDesignForm({...designForm, file_type: e.target.value})}
+                        onChange={(e) =>
+                          setDesignForm({ ...designForm, file_type: e.target.value })
+                        }
                         className="w-full bg-dark-900 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       >
                         <option value="zip">ZIP Bundle</option>
@@ -1296,11 +2775,13 @@ export default function AdminDashboard() {
                   </div>
 
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Google Drive File Link</label>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Google Drive / Storage File URL
+                    </label>
                     <input
                       type="url"
                       value={designForm.file_url}
-                      onChange={(e) => setDesignForm({...designForm, file_url: e.target.value})}
+                      onChange={(e) => setDesignForm({ ...designForm, file_url: e.target.value })}
                       placeholder="https://drive.google.com/..."
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
@@ -1312,89 +2793,195 @@ export default function AdminDashboard() {
                     <input
                       type="url"
                       value={designForm.thumbnail_url}
-                      onChange={(e) => setDesignForm({...designForm, thumbnail_url: e.target.value})}
-                      placeholder="https://image-hosting.com/..."
+                      onChange={(e) =>
+                        setDesignForm({ ...designForm, thumbnail_url: e.target.value })
+                      }
+                      placeholder="https://..."
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Tags (comma-separated)</label>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Tags (comma-separated — add <code>free</code> for Free Sample)
+                    </label>
                     <input
                       type="text"
                       value={designForm.tags}
-                      onChange={(e) => setDesignForm({...designForm, tags: e.target.value})}
-                      placeholder="decor, wood, christmas"
+                      onChange={(e) => setDesignForm({ ...designForm, tags: e.target.value })}
+                      placeholder="decor, plywood, free"
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
 
-                  <button type="submit" className="w-full glow-btn text-xs py-2.5 flex items-center justify-center gap-1">
+                  <button
+                    type="submit"
+                    className="w-full glow-btn text-xs py-2.5 flex items-center justify-center gap-1 cursor-pointer"
+                  >
                     <Plus size={14} />
                     <span>Upload Vector Asset</span>
                   </button>
                 </form>
               </div>
 
-              {/* List Col */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden">
-                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Designs Library List</h3>
-                <div className="overflow-x-auto">
+              {/* Designs Library Directory */}
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
+                  <div>
+                    <h3 className="text-lg font-bold text-white font-[Outfit]">
+                      Designs Vault ({filteredDesigns.length} / {designs.length})
+                    </h3>
+                    <p className="text-xs text-gray-400">
+                      Click tier badge to toggle Free Sample vs Pro Vault
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                      />
+                      <input
+                        type="text"
+                        value={designSearch}
+                        onChange={(e) => setDesignSearch(e.target.value)}
+                        placeholder="Search designs..."
+                        className="bg-[#141715] border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                      />
+                    </div>
+
+                    <select
+                      value={designCategoryFilter}
+                      onChange={(e) => setDesignCategoryFilter(e.target.value)}
+                      className="bg-[#141715] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                    >
+                      <option value="all">All Categories</option>
+                      <option value="__free__">★ Free Samples Only</option>
+                      {designCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
-                        <th className="py-3 px-4">Thumbnail</th>
-                        <th className="py-3 px-4">Title</th>
-                        <th className="py-3 px-4">Category</th>
-                        <th className="py-3 px-4 text-center">Downloads</th>
-                        <th className="py-3 px-4 text-right">Delete</th>
+                        <th className="py-3 px-3">Thumb</th>
+                        <th className="py-3 px-3">Title</th>
+                        <th className="py-3 px-3">Category</th>
+                        <th className="py-3 px-3 text-center">Access Tier</th>
+                        <th className="py-3 px-3 text-center">DL</th>
+                        <th className="py-3 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {designs.map((d) => (
-                        <tr key={d.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                          <td className="py-2.5 px-4">
-                            {d.thumbnail_url ? (
-                              <img src={d.thumbnail_url} alt="" className="w-10 h-10 object-cover rounded-lg border border-white/10" />
-                            ) : (
-                              <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-lg flex items-center justify-center text-xs">📁</div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-4 font-semibold text-white">
-                            <a href={d.file_url} target="_blank" rel="noreferrer" className="hover:underline flex items-center gap-1">
-                              <span>{d.title}</span>
-                            </a>
-                          </td>
-                          <td className="py-2.5 px-4 text-gray-400">{d.category}</td>
-                          <td className="py-2.5 px-4 text-center text-gray-500 font-mono">{d.downloads_count || 0}</td>
-                          <td className="py-2.5 px-4 text-right">
-                            <button
-                              onClick={() => handleDeleteDesign(d.id)}
-                              className="text-red-400 hover:text-red-500 p-1 rounded-lg border border-red-500/10 hover:bg-red-500/5 transition-colors"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                      {designs.length === 0 && (
+                      {filteredDesigns.map((d) => {
+                        const tags = Array.isArray(d.tags) ? d.tags : [];
+                        const isFreeSample = tags.some(
+                          (t) => String(t).toLowerCase() === "free"
+                        );
+                        return (
+                          <tr
+                            key={d.id}
+                            className="border-b border-white/5 hover:bg-white/[0.02] transition-colors"
+                          >
+                            <td className="py-2.5 px-3">
+                              {d.thumbnail_url ? (
+                                <img
+                                  src={d.thumbnail_url}
+                                  alt=""
+                                  className="w-10 h-10 object-cover rounded-lg border border-white/10"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-lg flex items-center justify-center text-xs">
+                                  📁
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <a
+                                href={d.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-white hover:underline block truncate max-w-[200px]"
+                              >
+                                {d.title}
+                              </a>
+                              <span className="text-[10px] font-mono text-gray-500 uppercase">
+                                {d.file_type || "zip"}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-gray-400">{d.category}</td>
+                            <td className="py-2.5 px-3 text-center">
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() => handleToggleDesignFreeSample(d)}
+                                title="Click to toggle Free Sample vs Pro Vault"
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
+                                  isFreeSample
+                                    ? "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35 hover:bg-[#B1FA63]/25"
+                                    : "bg-[#FE7733]/15 text-[#FE7733] border-[#FE7733]/30 hover:bg-[#FE7733]/25"
+                                }`}
+                              >
+                                {isFreeSample ? "FREE SAMPLE" : "PRO VAULT"}
+                              </button>
+                            </td>
+                            <td className="py-2.5 px-3 text-center text-gray-500 font-mono">
+                              {d.downloads_count || 0}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingDesign({
+                                      ...d,
+                                      tagsInput: tags.join(", "),
+                                    })
+                                  }
+                                  className="text-gray-300 hover:text-white p-1.5 rounded-lg border border-white/10 hover:bg-white/5 transition-colors cursor-pointer"
+                                  title="Edit Design"
+                                >
+                                  <Edit size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteDesign(d.id)}
+                                  className="text-red-400 hover:text-red-500 p-1.5 rounded-lg border border-red-500/15 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                  title="Delete Design"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {filteredDesigns.length === 0 && (
                         <tr>
-                          <td colSpan="5" className="py-8 text-center text-gray-500">No designs uploaded yet.</td>
+                          <td colSpan="6" className="py-8 text-center text-gray-500">
+                            No designs match your search.
+                          </td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
-
             </div>
           )}
 
-          {/* 5. BLOG CMS TAB */}
+          {/* ========================================== */}
+          {/* 7. BLOG CMS TAB */}
+          {/* ========================================== */}
           {activeTab === "blogs" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              
-              {/* Write Form */}
               <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit lg:col-span-1">
                 <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Write Blog Post</h3>
                 <form onSubmit={handleAddBlog} className="space-y-4">
@@ -1405,8 +2992,11 @@ export default function AdminDashboard() {
                       value={blogForm.title}
                       onChange={(e) => {
                         const title = e.target.value;
-                        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-                        setBlogForm({...blogForm, title, slug});
+                        const slug = title
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, "-")
+                          .replace(/(^-|-$)/g, "");
+                        setBlogForm({ ...blogForm, title, slug });
                       }}
                       placeholder="How to quote laser cut jobs"
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
@@ -1419,7 +3009,7 @@ export default function AdminDashboard() {
                     <input
                       type="text"
                       value={blogForm.slug}
-                      onChange={(e) => setBlogForm({...blogForm, slug: e.target.value})}
+                      onChange={(e) => setBlogForm({ ...blogForm, slug: e.target.value })}
                       placeholder="how-to-quote-laser-cut-jobs"
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
@@ -1427,49 +3017,59 @@ export default function AdminDashboard() {
                   </div>
 
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Cover Image Link (URL)</label>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Cover Image Link (URL)
+                    </label>
                     <input
                       type="url"
                       value={blogForm.cover_image}
-                      onChange={(e) => setBlogForm({...blogForm, cover_image: e.target.value})}
+                      onChange={(e) => setBlogForm({ ...blogForm, cover_image: e.target.value })}
                       placeholder="https://image-hosting.com/blog-cover.jpg"
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Meta Description / Excerpt</label>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Meta Description / Excerpt
+                    </label>
                     <textarea
                       rows="2"
                       value={blogForm.excerpt}
-                      onChange={(e) => setBlogForm({...blogForm, excerpt: e.target.value})}
+                      onChange={(e) => setBlogForm({ ...blogForm, excerpt: e.target.value })}
                       placeholder="A short summary of the article for search results..."
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs resize-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Article Content (HTML or Markdown)</label>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Article Content (HTML or Markdown)
+                    </label>
                     <textarea
                       rows="8"
                       value={blogForm.content}
-                      onChange={(e) => setBlogForm({...blogForm, content: e.target.value})}
+                      onChange={(e) => setBlogForm({ ...blogForm, content: e.target.value })}
                       placeholder="Write your article here..."
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs font-mono"
                       required
                     />
                   </div>
 
-                  <button type="submit" className="w-full glow-btn text-xs py-2.5 flex items-center justify-center gap-1">
+                  <button
+                    type="submit"
+                    className="w-full glow-btn text-xs py-2.5 flex items-center justify-center gap-1 cursor-pointer"
+                  >
                     <Plus size={14} />
                     <span>Publish Post</span>
                   </button>
                 </form>
               </div>
 
-              {/* Published Posts */}
               <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden">
-                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Published Blog Posts</h3>
+                <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">
+                  Published Blog Posts
+                </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -1482,14 +3082,20 @@ export default function AdminDashboard() {
                     </thead>
                     <tbody>
                       {blogs.map((b) => (
-                        <tr key={b.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                        <tr
+                          key={b.id}
+                          className="border-b border-white/5 hover:bg-white/[0.02] transition-colors"
+                        >
                           <td className="py-3 px-4 font-semibold text-white">{b.title}</td>
                           <td className="py-3 px-4 text-accent-400 font-mono">/blog/{b.slug}</td>
-                          <td className="py-3 px-4 text-gray-500">{new Date(b.published_at).toLocaleDateString()}</td>
+                          <td className="py-3 px-4 text-gray-500">
+                            {new Date(b.published_at).toLocaleDateString()}
+                          </td>
                           <td className="py-3 px-4 text-right">
                             <button
+                              type="button"
                               onClick={() => handleDeleteBlog(b.id)}
-                              className="text-red-400 hover:text-red-500 p-1 rounded-lg border border-red-500/10 hover:bg-red-500/5 transition-colors"
+                              className="text-red-400 hover:text-red-500 p-1 rounded-lg border border-red-500/10 hover:bg-red-500/5 transition-colors cursor-pointer"
                             >
                               <Trash2 size={14} />
                             </button>
@@ -1498,460 +3104,1009 @@ export default function AdminDashboard() {
                       ))}
                       {blogs.length === 0 && (
                         <tr>
-                          <td colSpan="4" className="py-8 text-center text-gray-500">No blog posts published yet.</td>
+                          <td colSpan="4" className="py-8 text-center text-gray-500">
+                            No blog posts published yet.
+                          </td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
-
             </div>
           )}
 
-          {/* 6. ANALYTICS TAB */}
-          {activeTab === "analytics" && (() => {
-            const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
-            
-            // Calculate metrics
-            const liveSessions = new Set(
+          {/* ========================================== */}
+          {/* 8. LIVE ANALYTICS TAB */}
+          {/* ========================================== */}
+          {activeTab === "analytics" &&
+            (() => {
+              const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+              const liveSessions = new Set(
+                analyticsEvents
+                  .filter((e) => new Date(e.created_at) >= fiveMinsAgo)
+                  .map((e) => e.session_id)
+              ).size;
+
+              const totalViews = analyticsEvents.filter((e) => e.event_name === "pageview").length;
+              const uniqueVisitors = new Set(
+                analyticsEvents.map((e) => e.session_id).filter(Boolean)
+              ).size;
+
+              const CRO_CLICK_EVENTS = [
+                "cta_click",
+                "signup_started",
+                "hero_primary_cta_click",
+                "hero_secondary_cta_click",
+                "pricing_plan_click",
+                "ai_studio_click",
+                "cad_generator_click",
+                "design_vault_click",
+              ];
+
+              const convertingSessions = new Set(
+                analyticsEvents
+                  .filter(
+                    (e) =>
+                      e.event_name === "cta_click" ||
+                      e.event_name === "signup_started" ||
+                      e.event_name === "hero_primary_cta_click" ||
+                      e.event_name === "pricing_plan_click" ||
+                      (e.event_name === "pageview" &&
+                        e.page_path === "/dashboard?subscription=success")
+                  )
+                  .map((e) => e.session_id)
+                  .filter(Boolean)
+              ).size;
+
+              const conversionRate =
+                uniqueVisitors > 0 ? ((convertingSessions / uniqueVisitors) * 100).toFixed(1) : 0;
+
+              const pageCounts = {};
               analyticsEvents
-                .filter(e => new Date(e.created_at) >= fiveMinsAgo)
-                .map(e => e.session_id)
-            ).size;
+                .filter((e) => e.event_name === "pageview")
+                .forEach((e) => {
+                  const path = e.page_path || "/";
+                  pageCounts[path] = (pageCounts[path] || 0) + 1;
+                });
+              const topPages = Object.entries(pageCounts)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 7);
 
-            const totalViews = analyticsEvents.filter(e => e.event_name === 'pageview').length;
-            const uniqueVisitors = new Set(analyticsEvents.map(e => e.session_id)).size;
-            
-            const trialClicks = analyticsEvents.filter(e => 
-              e.event_name === 'cta_click' || 
-              (e.event_name === 'pageview' && e.page_path === '/dashboard?subscription=success')
-            ).length;
-
-            const conversionRate = uniqueVisitors > 0 ? ((trialClicks / uniqueVisitors) * 100).toFixed(1) : 0;
-
-            // Group by pages
-            const pageCounts = {};
-            analyticsEvents
-              .filter(e => e.event_name === 'pageview')
-              .forEach(e => {
-                const path = e.page_path || '/';
-                pageCounts[path] = (pageCounts[path] || 0) + 1;
+              const referrerCounts = {};
+              analyticsEvents.forEach((e) => {
+                let ref = e.referrer || "direct";
+                if (ref.includes("://")) {
+                  ref = ref.split("://")[1].split("/")[0];
+                }
+                if (ref.startsWith("www.")) {
+                  ref = ref.substring(4);
+                }
+                referrerCounts[ref] = (referrerCounts[ref] || 0) + 1;
               });
-            const topPages = Object.entries(pageCounts)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 7);
+              const topReferrers = Object.entries(referrerCounts)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 7);
 
-            // Group by referrers
-            const referrerCounts = {};
-            analyticsEvents.forEach(e => {
-              let ref = e.referrer || 'direct';
-              if (ref.includes('://')) {
-                ref = ref.split('://')[1].split('/')[0];
-              }
-              if (ref.startsWith('www.')) {
-                ref = ref.substring(4);
-              }
-              referrerCounts[ref] = (referrerCounts[ref] || 0) + 1;
-            });
-            const topReferrers = Object.entries(referrerCounts)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 7);
+              const ctaDetails = {};
+              analyticsEvents
+                .filter(
+                  (e) => CRO_CLICK_EVENTS.includes(e.event_name) || e.event_name === "faq_interaction"
+                )
+                .forEach((e) => {
+                  let label = e.event_name;
+                  if (e.event_name === "cta_click") {
+                    label = `cta_click · ${e.metadata?.button || "unknown"}`;
+                  } else if (e.event_name === "signup_started") {
+                    label = `signup_started · ${e.metadata?.source || "direct"}`;
+                  } else if (e.event_name === "pricing_plan_click") {
+                    label = `pricing_plan_click · ${e.metadata?.plan || "plan"} (${
+                      e.metadata?.billing_cycle || "cycle"
+                    })`;
+                  } else if (e.event_name === "cad_generator_click") {
+                    label = `cad_generator_click · ${
+                      e.metadata?.generator || e.metadata?.source || "tool"
+                    }`;
+                  } else if (e.event_name === "ai_studio_click") {
+                    label = `ai_studio_click · ${
+                      e.metadata?.action || e.metadata?.source || "studio"
+                    }`;
+                  } else if (e.event_name === "design_vault_click") {
+                    label = `design_vault_click · ${
+                      e.metadata?.action || e.metadata?.source || "vault"
+                    }`;
+                  } else if (e.event_name === "faq_interaction") {
+                    label = `faq_interaction · ${e.metadata?.question_id || "item"}`;
+                  }
+                  ctaDetails[label] = (ctaDetails[label] || 0) + 1;
+                });
 
-            // Funnel items
-            const ctaDetails = {};
-            analyticsEvents
-              .filter(e => e.event_name === 'cta_click')
-              .forEach(e => {
-                const btn = e.metadata?.button || 'unknown';
-                ctaDetails[btn] = (ctaDetails[btn] || 0) + 1;
+              const sectionViews = {
+                "Landing Page Views (landing_page_view)": analyticsEvents.filter(
+                  (e) => e.event_name === "landing_page_view"
+                ).length,
+                "Ecosystem / Workshop Bento (workshop_section_view)": analyticsEvents.filter(
+                  (e) => e.event_name === "workshop_section_view"
+                ).length,
+                "Sheet Nesting Engagement (nesting_section_view)": analyticsEvents.filter(
+                  (e) => e.event_name === "nesting_section_view"
+                ).length,
+                "Pricing Section Reached (pricing_section_view)": analyticsEvents.filter(
+                  (e) => e.event_name === "pricing_section_view"
+                ).length,
+              };
+
+              const utmCounts = {};
+              analyticsEvents.forEach((e) => {
+                const src = e.metadata?.utm_source;
+                const camp = e.metadata?.utm_campaign;
+                if (src || camp) {
+                  const key = `${src || "unknown"} / ${e.metadata?.utm_medium || "none"} · ${
+                    camp || "no-campaign"
+                  }`;
+                  utmCounts[key] = (utmCounts[key] || 0) + 1;
+                }
               });
+              const topUtmCampaigns = Object.entries(utmCounts)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 7);
 
-            return (
-              <div className="space-y-8">
-                {/* Stats row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6 relative overflow-hidden">
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Live Active Users</span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping mt-1.5" />
+              return (
+                <div className="space-y-8">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 relative overflow-hidden">
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                          Live Active Users
+                        </span>
+                        <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping mt-1.5" />
+                      </div>
+                      <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                        {liveSessions}
+                      </h3>
+                      <p className="text-[10px] text-green-400 mt-2">
+                        Active sessions (last 5 mins)
+                      </p>
                     </div>
-                    <h3 className="text-3xl font-bold text-white font-[Outfit]">{liveSessions}</h3>
-                    <p className="text-[10px] text-green-400 mt-2">Active sessions (last 5 mins)</p>
+
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                          Pageviews (90d)
+                        </span>
+                        <span className="p-1.5 bg-accent-500/10 rounded-lg text-accent-400">
+                          <BarChart2 size={16} />
+                        </span>
+                      </div>
+                      <h3 className="text-3xl font-bold text-white font-[Outfit]">{totalViews}</h3>
+                      <p className="text-[10px] text-gray-500 mt-2">Total tracked page loads</p>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                          Unique Visitors
+                        </span>
+                        <span className="p-1.5 bg-purple-500/10 rounded-lg text-purple-400">
+                          <Users size={16} />
+                        </span>
+                      </div>
+                      <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                        {uniqueVisitors}
+                      </h3>
+                      <p className="text-[10px] text-gray-500 mt-2">Unique anonymous device IDs</p>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                          CTA Conversion Rate
+                        </span>
+                        <span className="p-1.5 bg-blue-500/10 rounded-lg text-blue-400">
+                          <Eye size={16} />
+                        </span>
+                      </div>
+                      <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                        {conversionRate}%
+                      </h3>
+                      <p className="text-[10px] text-gray-500 mt-2">
+                        Unique clicks on trials / visits
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pageviews (30d)</span>
-                      <span className="p-1.5 bg-accent-500/10 rounded-lg text-accent-400"><BarChart2 size={16} /></span>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                      <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
+                        Top Visited Pages
+                      </h3>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                              <th className="py-2.5 px-4">Page Path</th>
+                              <th className="py-2.5 px-4 text-right">Views</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {topPages.map(([path, count]) => (
+                              <tr key={path} className="border-b border-white/5 hover:bg-white/[0.02]">
+                                <td className="py-3 px-4 font-mono text-gray-300">{path}</td>
+                                <td className="py-3 px-4 text-right text-white font-bold">
+                                  {count}
+                                </td>
+                              </tr>
+                            ))}
+                            {topPages.length === 0 && (
+                              <tr>
+                                <td colSpan="2" className="py-6 text-center text-gray-500">
+                                  No page views recorded yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                    <h3 className="text-3xl font-bold text-white font-[Outfit]">{totalViews}</h3>
-                    <p className="text-[10px] text-gray-500 mt-2">Total tracked page loads</p>
+
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                      <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
+                        Top Traffic Referrers
+                      </h3>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                              <th className="py-2.5 px-4">Referrer Source</th>
+                              <th className="py-2.5 px-4 text-right">Visits</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {topReferrers.map(([ref, count]) => (
+                              <tr key={ref} className="border-b border-white/5 hover:bg-white/[0.02]">
+                                <td className="py-3 px-4 font-semibold text-gray-300">
+                                  {ref === "direct" ? "📥 Direct Traffic" : ref}
+                                </td>
+                                <td className="py-3 px-4 text-right text-white font-bold">
+                                  {count}
+                                </td>
+                              </tr>
+                            ))}
+                            {topReferrers.length === 0 && (
+                              <tr>
+                                <td colSpan="2" className="py-6 text-center text-gray-500">
+                                  No referrer data recorded yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Unique Visitors</span>
-                      <span className="p-1.5 bg-purple-500/10 rounded-lg text-purple-400"><Users size={16} /></span>
-                    </div>
-                    <h3 className="text-3xl font-bold text-white font-[Outfit]">{uniqueVisitors}</h3>
-                    <p className="text-[10px] text-gray-500 mt-2">Unique anonymous device IDs</p>
-                  </div>
-
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">CTA Conversion Rate</span>
-                      <span className="p-1.5 bg-blue-500/10 rounded-lg text-blue-400"><Eye size={16} /></span>
-                    </div>
-                    <h3 className="text-3xl font-bold text-white font-[Outfit]">{conversionRate}%</h3>
-                    <p className="text-[10px] text-gray-500 mt-2">Unique clicks on trials / visits</p>
-                  </div>
-                </div>
-
-                {/* Double column Page/Referrer tables */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  {/* Top Pages */}
                   <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
-                    <h3 className="text-base font-bold text-white font-[Outfit] mb-4">Top Visited Pages</h3>
+                    <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
+                      CTA Button Click Breakdown
+                    </h3>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
-                            <th className="py-2.5 px-4">Page Path</th>
-                            <th className="py-2.5 px-4 text-right">Views</th>
+                            <th className="py-2.5 px-4">Button Identifier (CTA Target)</th>
+                            <th className="py-2.5 px-4 text-right">Click Count</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {topPages.map(([path, count]) => (
-                            <tr key={path} className="border-b border-white/5 hover:bg-white/[0.02]">
-                              <td className="py-3 px-4 font-mono text-gray-300">{path}</td>
+                          {Object.entries(ctaDetails).map(([btn, count]) => (
+                            <tr key={btn} className="border-b border-white/5 hover:bg-white/[0.02]">
+                              <td className="py-3 px-4 font-mono text-gray-300">{btn}</td>
                               <td className="py-3 px-4 text-right text-white font-bold">{count}</td>
                             </tr>
                           ))}
-                          {topPages.length === 0 && (
+                          {Object.keys(ctaDetails).length === 0 && (
                             <tr>
-                              <td colSpan="2" className="py-6 text-center text-gray-500">No page views recorded yet.</td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Top Referrers */}
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
-                    <h3 className="text-base font-bold text-white font-[Outfit] mb-4">Top Traffic Referrers</h3>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
-                            <th className="py-2.5 px-4">Referrer Source</th>
-                            <th className="py-2.5 px-4 text-right">Visits</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {topReferrers.map(([ref, count]) => (
-                            <tr key={ref} className="border-b border-white/5 hover:bg-white/[0.02]">
-                              <td className="py-3 px-4 font-semibold text-gray-300">
-                                {ref === 'direct' ? '📥 Direct Traffic' : ref}
+                              <td colSpan="2" className="py-6 text-center text-gray-500">
+                                No button clicks tracked yet.
                               </td>
-                              <td className="py-3 px-4 text-right text-white font-bold">{count}</td>
-                            </tr>
-                          ))}
-                          {topReferrers.length === 0 && (
-                            <tr>
-                              <td colSpan="2" className="py-6 text-center text-gray-500">No referrer data recorded yet.</td>
                             </tr>
                           )}
                         </tbody>
                       </table>
                     </div>
                   </div>
-                </div>
 
-                {/* Funnel Click Analysis */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
-                  <h3 className="text-base font-bold text-white font-[Outfit] mb-4">CTA Button Click Breakdown</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
-                          <th className="py-2.5 px-4">Button Identifier (CTA Target)</th>
-                          <th className="py-2.5 px-4 text-right">Click Count</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(ctaDetails).map(([btn, count]) => (
-                          <tr key={btn} className="border-b border-white/5 hover:bg-white/[0.02]">
-                            <td className="py-3 px-4 font-mono text-gray-300">{btn}</td>
-                            <td className="py-3 px-4 text-right text-white font-bold">{count}</td>
-                          </tr>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                      <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
+                        Landing Page Section Engagement
+                      </h3>
+                      <div className="space-y-3 text-xs">
+                        {Object.entries(sectionViews).map(([secLabel, secCount]) => (
+                          <div
+                            key={secLabel}
+                            className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-3 rounded-xl"
+                          >
+                            <span className="text-gray-300 font-medium">{secLabel}</span>
+                            <span className="font-mono font-bold text-white">{secCount}</span>
+                          </div>
                         ))}
-                        {Object.keys(ctaDetails).length === 0 && (
-                          <tr>
-                            <td colSpan="2" className="py-6 text-center text-gray-500">No button clicks tracked yet.</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                      <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
+                        UTM Campaign Attribution
+                      </h3>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                              <th className="py-2.5 px-4">Source / Medium · Campaign</th>
+                              <th className="py-2.5 px-4 text-right">Events</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {topUtmCampaigns.map(([utmKey, count]) => (
+                              <tr
+                                key={utmKey}
+                                className="border-b border-white/5 hover:bg-white/[0.02]"
+                              >
+                                <td className="py-3 px-4 font-mono text-gray-300">{utmKey}</td>
+                                <td className="py-3 px-4 text-right text-white font-bold">
+                                  {count}
+                                </td>
+                              </tr>
+                            ))}
+                            {topUtmCampaigns.length === 0 && (
+                              <tr>
+                                <td colSpan="2" className="py-6 text-center text-gray-500">
+                                  No UTM-tagged campaign traffic recorded yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   </div>
                 </div>
+              );
+            })()}
+
+          {/* ========================================== */}
+          {/* 9. CONVERSION FUNNEL TAB */}
+          {/* ========================================== */}
+          {activeTab === "funnel" &&
+            (() => {
+              const now = Date.now();
+              let cutoffMs = 0;
+              if (funnelDateFilter === "today") cutoffMs = 24 * 60 * 60 * 1000;
+              else if (funnelDateFilter === "7d") cutoffMs = 7 * 24 * 60 * 60 * 1000;
+              else if (funnelDateFilter === "30d") cutoffMs = 30 * 24 * 60 * 60 * 1000;
+              else if (funnelDateFilter === "90d") cutoffMs = 90 * 24 * 60 * 60 * 1000;
+
+              const filteredEvents = analyticsEvents.filter((e) => {
+                if (cutoffMs === 0) return true;
+                return new Date(e.created_at) >= new Date(now - cutoffMs);
+              });
+
+              const signupStartsCount = filteredEvents.filter(
+                (e) => e.event_name === "signup_started"
+              ).length;
+              const pricingPlanClicks = filteredEvents.filter(
+                (e) => e.event_name === "pricing_plan_click"
+              );
+              const proPlanClicks = pricingPlanClicks.filter(
+                (e) => e.metadata?.plan === "pro"
+              ).length;
+              const starterPlanClicks = pricingPlanClicks.filter(
+                (e) => e.metadata?.plan === "starter"
+              ).length;
+              const freePlanClicks = pricingPlanClicks.filter(
+                (e) => e.metadata?.plan === "free"
+              ).length;
+
+              const signupsCount =
+                filteredEvents.filter(
+                  (e) => e.event_name === "signup_completed" || e.event_name === "sign_up"
+                ).length || usersList.length;
+
+              const activatedCount = filteredEvents.filter(
+                (e) => e.event_name === "activated"
+              ).length;
+
+              const proViewsEvents = filteredEvents.filter(
+                (e) => e.event_name === "pro_feature_viewed"
+              );
+              const proViewsCount = proViewsEvents.length;
+
+              const designLibraryViews = proViewsEvents.filter(
+                (e) => e.metadata?.feature === "design_library"
+              ).length;
+              const nestingViews = proViewsEvents.filter(
+                (e) => e.metadata?.feature === "nesting"
+              ).length;
+              const invoiceViews = proViewsEvents.filter(
+                (e) => e.metadata?.feature === "invoice_generator"
+              ).length;
+
+              const checkoutsCount = filteredEvents.filter(
+                (e) => e.event_name === "checkout_started" || e.event_name === "purchase_attempt"
+              ).length;
+
+              const paidEventsCount = filteredEvents.filter(
+                (e) => e.event_name === "subscription_paid"
+              ).length;
+              const paidCount = Math.max(paidEventsCount, activeSubsCount);
+
+              const signupToActivated =
+                signupsCount > 0 ? ((activatedCount / signupsCount) * 100).toFixed(1) : "0.0";
+              const activatedToProViewed =
+                activatedCount > 0 ? ((proViewsCount / activatedCount) * 100).toFixed(1) : "0.0";
+              const proViewedToCheckout =
+                proViewsCount > 0 ? ((checkoutsCount / proViewsCount) * 100).toFixed(1) : "0.0";
+              const checkoutToPaid =
+                checkoutsCount > 0 ? ((paidCount / checkoutsCount) * 100).toFixed(1) : "0.0";
+              const overallSignupToPaid =
+                signupsCount > 0 ? ((paidCount / signupsCount) * 100).toFixed(1) : "0.0";
+
+              return (
+                <div className="space-y-8">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white/5 border border-white/5 p-4 rounded-2xl">
+                    <div>
+                      <h3 className="text-lg font-bold text-white font-[Outfit]">
+                        Conversion Funnel &amp; Pixel Analytics
+                      </h3>
+                      <p className="text-xs text-gray-400">
+                        Track user progression from signup intent to paid Pro subscription
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 bg-dark-900 border border-white/10 p-1 rounded-xl text-xs">
+                      {[
+                        { id: "today", label: "Today" },
+                        { id: "7d", label: "7 Days" },
+                        { id: "30d", label: "30 Days" },
+                        { id: "90d", label: "90 Days" },
+                        { id: "all", label: "All Time" },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setFunnelDateFilter(f.id)}
+                          className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
+                            funnelDateFilter === f.id
+                              ? "bg-accent-500 text-white font-semibold"
+                              : "text-gray-400 hover:text-white"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                      <div className="text-[10px] font-semibold text-accent-400 uppercase tracking-wider mb-1">
+                        Step 1 — Signup
+                      </div>
+                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                        {signupsCount}
+                      </h4>
+                      <p className="text-xs text-gray-400 mt-1">Total Registrations</p>
+                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-gray-400">
+                        Signup CTA clicks: <strong className="text-white">{signupStartsCount}</strong>
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                      <div className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider mb-1">
+                        Step 2 — Activated
+                      </div>
+                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                        {activatedCount}
+                      </h4>
+                      <p className="text-xs text-gray-400 mt-1">Ran Calculation</p>
+                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-blue-400 font-semibold">
+                        {signupToActivated}% conversion
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                      <div className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider mb-1">
+                        Step 3 — Pro Viewed
+                      </div>
+                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                        {proViewsCount}
+                      </h4>
+                      <p className="text-xs text-gray-400 mt-1">Opened Pro Tool</p>
+                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-purple-400 font-semibold">
+                        {activatedToProViewed}% conversion
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                      <div className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">
+                        Step 4 — Checkout
+                      </div>
+                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                        {checkoutsCount}
+                      </h4>
+                      <p className="text-xs text-gray-400 mt-1">Clicked Upgrade</p>
+                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-amber-400 font-semibold">
+                        {proViewedToCheckout}% conversion
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 border border-amber-500/30 rounded-2xl p-5 bg-gradient-to-b from-amber-500/10 to-transparent">
+                      <div className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">
+                        Step 5 — Paid
+                      </div>
+                      <h4 className="text-3xl font-black text-amber-400 font-[Outfit]">
+                        {paidCount}
+                      </h4>
+                      <p className="text-xs text-gray-300 mt-1">Verified Subscribers</p>
+                      <div className="mt-4 pt-3 border-t border-white/10 text-[11px] text-amber-400 font-bold">
+                        {overallSignupToPaid}% overall conv.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                      <h3 className="text-base font-bold text-white font-[Outfit] mb-6 flex items-center gap-2">
+                        <TrendingUp size={18} className="text-accent-400" />
+                        <span>Funnel Conversion Rates</span>
+                      </h3>
+
+                      <div className="space-y-5 text-xs">
+                        <div>
+                          <div className="flex justify-between mb-1.5 font-semibold">
+                            <span className="text-gray-300">Signup → Product Activation</span>
+                            <span className="text-blue-400">{signupToActivated}%</span>
+                          </div>
+                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-blue-500 rounded-full"
+                              style={{ width: `${Math.min(parseFloat(signupToActivated), 100)}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between mb-1.5 font-semibold">
+                            <span className="text-gray-300">Activation → Pro Feature Viewed</span>
+                            <span className="text-purple-400">{activatedToProViewed}%</span>
+                          </div>
+                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-purple-500 rounded-full"
+                              style={{
+                                width: `${Math.min(parseFloat(activatedToProViewed), 100)}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between mb-1.5 font-semibold">
+                            <span className="text-gray-300">
+                              Pro Feature Viewed → Checkout Started
+                            </span>
+                            <span className="text-amber-400">{proViewedToCheckout}%</span>
+                          </div>
+                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-amber-500 rounded-full"
+                              style={{
+                                width: `${Math.min(parseFloat(proViewedToCheckout), 100)}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between mb-1.5 font-semibold">
+                            <span className="text-gray-300">
+                              Checkout Started → Paid Subscription
+                            </span>
+                            <span className="text-green-400">{checkoutToPaid}%</span>
+                          </div>
+                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-green-500 rounded-full"
+                              style={{ width: `${Math.min(parseFloat(checkoutToPaid), 100)}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-white/10">
+                          <div className="flex justify-between mb-1.5 font-bold text-sm">
+                            <span className="text-white">Overall Signup → Paid Conversion</span>
+                            <span className="text-amber-400">{overallSignupToPaid}%</span>
+                          </div>
+                          <div className="w-full h-3 bg-white/5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-accent-500 to-amber-400 rounded-full"
+                              style={{
+                                width: `${Math.min(parseFloat(overallSignupToPaid), 100)}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                      <h3 className="text-base font-bold text-white font-[Outfit] mb-6 flex items-center gap-2">
+                        <Zap size={18} className="text-amber-400" />
+                        <span>Pro Feature Conversion Breakdown</span>
+                      </h3>
+
+                      <div className="space-y-4">
+                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                          <div>
+                            <div className="font-bold text-white text-sm">Design Library</div>
+                            <div className="text-gray-400 text-xs mt-0.5">
+                              5,000+ ready-to-cut vector templates
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-lg font-extrabold text-white">
+                              {designLibraryViews}
+                            </div>
+                            <div className="text-[10px] text-purple-400 font-semibold">Views</div>
+                          </div>
+                        </div>
+
+                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                          <div>
+                            <div className="font-bold text-white text-sm">Nesting Tool</div>
+                            <div className="text-gray-400 text-xs mt-0.5">
+                              Sheet layout &amp; material waste optimizer
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-lg font-extrabold text-white">{nestingViews}</div>
+                            <div className="text-[10px] text-blue-400 font-semibold">Views</div>
+                          </div>
+                        </div>
+
+                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                          <div>
+                            <div className="font-bold text-white text-sm">Invoice Generator</div>
+                            <div className="text-gray-400 text-xs mt-0.5">
+                              Branded custom PDF client invoices
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-lg font-extrabold text-white">{invoiceViews}</div>
+                            <div className="text-[10px] text-green-400 font-semibold">Views</div>
+                          </div>
+                        </div>
+
+                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                          <div>
+                            <div className="font-bold text-white text-sm">
+                              Pricing Plan Intent (Landing Page)
+                            </div>
+                            <div className="text-gray-400 text-xs mt-0.5">
+                              Pro: {proPlanClicks} · Starter: {starterPlanClicks} · Free:{" "}
+                              {freePlanClicks}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-lg font-extrabold text-white">
+                              {pricingPlanClicks.length}
+                            </div>
+                            <div className="text-[10px] text-amber-400 font-semibold">
+                              Plan Clicks
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+        </main>
+      </div>
+
+      {/* ========================================== */}
+      {/* MODAL 1: MANAGE USER PLAN & GIFT CREDITS */}
+      {/* ========================================== */}
+      {managedUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-[#121513] border border-white/10 rounded-2xl p-6 w-full max-w-lg space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <h3 className="text-lg font-bold text-white font-[Outfit]">
+                  Manage User Account
+                </h3>
+                <p className="text-xs text-gray-400 font-mono mt-0.5">{managedUser.email}</p>
               </div>
-            );
-          })()}
+              <button
+                type="button"
+                onClick={() => setManagedUser(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-          {/* 7. CONVERSION FUNNEL TAB */}
-          {activeTab === "funnel" && (() => {
-            // Filter events by date range
-            const now = Date.now();
-            let cutoffMs = 0;
-            if (funnelDateFilter === "today") cutoffMs = 24 * 60 * 60 * 1000;
-            else if (funnelDateFilter === "7d") cutoffMs = 7 * 24 * 60 * 60 * 1000;
-            else if (funnelDateFilter === "30d") cutoffMs = 30 * 24 * 60 * 60 * 1000;
-            else if (funnelDateFilter === "90d") cutoffMs = 90 * 24 * 60 * 60 * 1000;
-
-            const filteredEvents = analyticsEvents.filter(e => {
-              if (cutoffMs === 0) return true;
-              return new Date(e.created_at) >= new Date(now - cutoffMs);
-            });
-
-            // Funnel Step 1: Signups
-            const signupsCount = filteredEvents.filter(e => e.event_name === 'signup_completed' || e.event_name === 'sign_up').length || usersList.length;
-            
-            // Funnel Step 2: Activated
-            const activatedCount = filteredEvents.filter(e => e.event_name === 'activated').length;
-
-            // Funnel Step 3: Pro Feature Viewed
-            const proViewsEvents = filteredEvents.filter(e => e.event_name === 'pro_feature_viewed');
-            const proViewsCount = proViewsEvents.length;
-
-            // Breakdown by feature
-            const designLibraryViews = proViewsEvents.filter(e => e.metadata?.feature === 'design_library').length;
-            const nestingViews = proViewsEvents.filter(e => e.metadata?.feature === 'nesting').length;
-            const invoiceViews = proViewsEvents.filter(e => e.metadata?.feature === 'invoice_generator').length;
-
-            // Funnel Step 4: Checkout Started
-            const checkoutsCount = filteredEvents.filter(e => e.event_name === 'checkout_started' || e.event_name === 'purchase_attempt').length;
-
-            // Funnel Step 5: Paid
-            const paidEventsCount = filteredEvents.filter(e => e.event_name === 'subscription_paid').length;
-            const paidCount = Math.max(paidEventsCount, activeSubsCount);
-
-            // Conversion Rates Calculation
-            const signupToActivated = signupsCount > 0 ? ((activatedCount / signupsCount) * 100).toFixed(1) : "0.0";
-            const activatedToProViewed = activatedCount > 0 ? ((proViewsCount / activatedCount) * 100).toFixed(1) : "0.0";
-            const proViewedToCheckout = proViewsCount > 0 ? ((checkoutsCount / proViewsCount) * 100).toFixed(1) : "0.0";
-            const checkoutToPaid = checkoutsCount > 0 ? ((paidCount / checkoutsCount) * 100).toFixed(1) : "0.0";
-            const overallSignupToPaid = signupsCount > 0 ? ((paidCount / signupsCount) * 100).toFixed(1) : "0.0";
-
-            return (
-              <div className="space-y-8">
-                {/* Filter bar */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white/5 border border-white/5 p-4 rounded-2xl">
-                  <div>
-                    <h3 className="text-lg font-bold text-white font-[Outfit]">Conversion Funnel & Pixel Analytics</h3>
-                    <p className="text-xs text-gray-400">Track user progression f signup to paid Pro subscription</p>
-                  </div>
-
-                  <div className="flex items-center gap-2 bg-dark-900 border border-white/10 p-1 rounded-xl text-xs">
-                    {[
-                      { id: "today", label: "Today" },
-                      { id: "7d", label: "7 Days" },
-                      { id: "30d", label: "30 Days" },
-                      { id: "90d", label: "90 Days" },
-                      { id: "all", label: "All Time" },
-                    ].map(f => (
-                      <button
-                        key={f.id}
-                        onClick={() => setFunnelDateFilter(f.id)}
-                        className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                          funnelDateFilter === f.id ? "bg-accent-500 text-white font-semibold" : "text-gray-400 hover:text-white"
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 5-Step Funnel Visual Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                  
-                  {/* Step 1 */}
-                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 relative overflow-hidden">
-                    <div className="text-[10px] font-semibold text-accent-400 uppercase tracking-wider mb-1">Step 1 — Signup</div>
-                    <h4 className="text-3xl font-black text-white font-[Outfit]">{signupsCount}</h4>
-                    <p className="text-xs text-gray-400 mt-1">Total Registrations</p>
-                    <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-gray-500">
-                      Baseline entry point
-                    </div>
-                  </div>
-
-                  {/* Step 2 */}
-                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 relative overflow-hidden">
-                    <div className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider mb-1">Step 2 — Activated</div>
-                    <h4 className="text-3xl font-black text-white font-[Outfit]">{activatedCount}</h4>
-                    <p className="text-xs text-gray-400 mt-1">Ran Calculation</p>
-                    <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-blue-400 font-semibold">
-                      {signupToActivated}% conversion
-                    </div>
-                  </div>
-
-                  {/* Step 3 */}
-                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 relative overflow-hidden">
-                    <div className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider mb-1">Step 3 — Pro Viewed</div>
-                    <h4 className="text-3xl font-black text-white font-[Outfit]">{proViewsCount}</h4>
-                    <p className="text-xs text-gray-400 mt-1">Opened Pro Tool</p>
-                    <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-purple-400 font-semibold">
-                      {activatedToProViewed}% conversion
-                    </div>
-                  </div>
-
-                  {/* Step 4 */}
-                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 relative overflow-hidden">
-                    <div className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">Step 4 — Checkout</div>
-                    <h4 className="text-3xl font-black text-white font-[Outfit]">{checkoutsCount}</h4>
-                    <p className="text-xs text-gray-400 mt-1">Clicked Upgrade</p>
-                    <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-amber-400 font-semibold">
-                      {proViewedToCheckout}% conversion
-                    </div>
-                  </div>
-
-                  {/* Step 5 */}
-                  <div className="bg-white/5 border border-amber-500/30 rounded-2xl p-5 relative overflow-hidden bg-gradient-to-b from-amber-500/10 to-transparent">
-                    <div className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">Step 5 — Paid</div>
-                    <h4 className="text-3xl font-black text-amber-400 font-[Outfit]">{paidCount}</h4>
-                    <p className="text-xs text-gray-300 mt-1">Verified Subscribers</p>
-                    <div className="mt-4 pt-3 border-t border-white/10 text-[11px] text-amber-400 font-bold">
-                      {overallSignupToPaid}% overall conv.
-                    </div>
-                  </div>
-
-                </div>
-
-                {/* Conversion Rates & Feature Breakdown */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  
-                  {/* Conversion Funnel Rates */}
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                    <h3 className="text-base font-bold text-white font-[Outfit] mb-6 flex items-center gap-2">
-                      <TrendingUp size={18} className="text-accent-400" />
-                      <span>Funnel Conversion Rates</span>
-                    </h3>
-
-                    <div className="space-y-5 text-xs">
-                      <div>
-                        <div className="flex justify-between mb-1.5 font-semibold">
-                          <span className="text-gray-300">Signup → Product Activation</span>
-                          <span className="text-blue-400">{signupToActivated}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                          <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.min(parseFloat(signupToActivated), 100)}%` }} />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between mb-1.5 font-semibold">
-                          <span className="text-gray-300">Activation → Pro Feature Viewed</span>
-                          <span className="text-purple-400">{activatedToProViewed}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                          <div className="h-full bg-purple-500 rounded-full" style={{ width: `${Math.min(parseFloat(activatedToProViewed), 100)}%` }} />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between mb-1.5 font-semibold">
-                          <span className="text-gray-300">Pro Feature Viewed → Checkout Started</span>
-                          <span className="text-amber-400">{proViewedToCheckout}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                          <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(parseFloat(proViewedToCheckout), 100)}%` }} />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between mb-1.5 font-semibold">
-                          <span className="text-gray-300">Checkout Started → Paid Subscription</span>
-                          <span className="text-green-400">{checkoutToPaid}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                          <div className="h-full bg-green-500 rounded-full" style={{ width: `${Math.min(parseFloat(checkoutToPaid), 100)}%` }} />
-                        </div>
-                      </div>
-
-                      <div className="pt-3 border-t border-white/10">
-                        <div className="flex justify-between mb-1.5 font-bold text-sm">
-                          <span className="text-white">Overall Signup → Paid Conversion Rate</span>
-                          <span className="text-amber-400">{overallSignupToPaid}%</span>
-                        </div>
-                        <div className="w-full h-3 bg-white/5 rounded-full overflow-hidden">
-                          <div className="h-full bg-gradient-to-r from-accent-500 to-amber-400 rounded-full" style={{ width: `${Math.min(parseFloat(overallSignupToPaid), 100)}%` }} />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Pro Feature Views Breakdown */}
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                    <h3 className="text-base font-bold text-white font-[Outfit] mb-6 flex items-center gap-2">
-                      <Zap size={18} className="text-amber-400" />
-                      <span>Pro Feature Conversion Breakdown</span>
-                    </h3>
-
-                    <div className="space-y-4">
-                      
-                      <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-white text-sm">Design Library</div>
-                          <div className="text-gray-400 text-xs mt-0.5">5,000+ ready-to-cut vector templates</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-lg font-extrabold text-white">{designLibraryViews}</div>
-                          <div className="text-[10px] text-purple-400 font-semibold">Views</div>
-                        </div>
-                      </div>
-
-                      <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-white text-sm">Nesting Tool</div>
-                          <div className="text-gray-400 text-xs mt-0.5">Sheet layout & material waste optimizer</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-lg font-extrabold text-white">{nestingViews}</div>
-                          <div className="text-[10px] text-blue-400 font-semibold">Views</div>
-                        </div>
-                      </div>
-
-                      <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-white text-sm">Invoice Generator</div>
-                          <div className="text-gray-400 text-xs mt-0.5">Branded custom PDF client invoices</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-lg font-extrabold text-white">{invoiceViews}</div>
-                          <div className="text-[10px] text-green-400 font-semibold">Views</div>
-                        </div>
-                      </div>
-
-                    </div>
-                  </div>
-
-                </div>
+            {/* Manual Subscription Override Buttons */}
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                Manual Plan Override
               </div>
-            );
-          })()}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleOverridePlan(managedUser.user_id, "pro", "active", 30)}
+                  className="px-3.5 py-2.5 rounded-xl bg-[#FE7733]/15 hover:bg-[#FE7733]/25 border border-[#FE7733]/35 text-[#FE7733] font-bold text-xs text-left cursor-pointer"
+                >
+                  ★ Grant Pro (30 Days VIP)
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleOverridePlan(managedUser.user_id, "pro", "trialing", 7)}
+                  className="px-3.5 py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 font-bold text-xs text-left cursor-pointer"
+                >
+                  ⏱ Grant 7-Day Pro Trial
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleOverridePlan(managedUser.user_id, "pro", "active", null)}
+                  className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-xs text-left cursor-pointer"
+                >
+                  ♾ Grant Unlimited Pro
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleOverridePlan(managedUser.user_id, "free", "free", null)}
+                  className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-gray-300 font-bold text-xs text-left cursor-pointer"
+                >
+                  ↺ Reset to Free Tier
+                </button>
+              </div>
+            </div>
 
-          {activeTab === "experiment" && (
-            <ExperimentDashboardTab
-              analyticsEvents={analyticsEvents}
-              usersList={usersList}
-            />
-          )}
-
+            {/* Quick Gift AI Credits */}
+            <div className="pt-4 border-t border-white/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                  Gift AI Studio Credits
+                </span>
+                <span className="text-xs font-mono text-[#B1FA63]">
+                  Current Balance: {managedUser.ai_balance ?? 0} cr
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={modalCredits}
+                  onChange={(e) => setModalCredits(Number(e.target.value))}
+                  className="w-24 bg-[#181C19] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                />
+                <input
+                  type="text"
+                  value={modalCreditNote}
+                  onChange={(e) => setModalCreditNote(e.target.value)}
+                  placeholder="Optional note (e.g. Support bonus)"
+                  className="flex-1 bg-[#181C19] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() =>
+                    handleGiftCredits(managedUser.user_id, modalCredits, modalCreditNote)
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-[#B1FA63] hover:bg-[#9ee850] text-[#0B0D0C] font-bold text-xs whitespace-nowrap cursor-pointer"
+                >
+                  + Gift
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-      </main>
-      <Footer />
-    </>
+      )}
+
+      {/* ========================================== */}
+      {/* MODAL 2: EDIT DESIGN ASSET */}
+      {/* ========================================== */}
+      {editingDesign && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <form
+            onSubmit={handleSaveDesignEdit}
+            className="bg-[#121513] border border-white/10 rounded-2xl p-6 w-full max-w-lg space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-lg font-bold text-white font-[Outfit]">Edit Vector Asset</h3>
+              <button
+                type="button"
+                onClick={() => setEditingDesign(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Title</label>
+              <input
+                type="text"
+                value={editingDesign.title}
+                onChange={(e) => setEditingDesign({ ...editingDesign, title: e.target.value })}
+                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Category</label>
+                <input
+                  type="text"
+                  value={editingDesign.category || ""}
+                  onChange={(e) =>
+                    setEditingDesign({ ...editingDesign, category: e.target.value })
+                  }
+                  className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">File Type</label>
+                <select
+                  value={editingDesign.file_type || "zip"}
+                  onChange={(e) =>
+                    setEditingDesign({ ...editingDesign, file_type: e.target.value })
+                  }
+                  className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                >
+                  <option value="zip">ZIP Bundle</option>
+                  <option value="dxf">DXF Vector</option>
+                  <option value="svg">SVG Vector</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">File URL</label>
+              <input
+                type="url"
+                value={editingDesign.file_url || ""}
+                onChange={(e) => setEditingDesign({ ...editingDesign, file_url: e.target.value })}
+                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Thumbnail URL</label>
+              <input
+                type="url"
+                value={editingDesign.thumbnail_url || ""}
+                onChange={(e) =>
+                  setEditingDesign({ ...editingDesign, thumbnail_url: e.target.value })
+                }
+                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Tags (comma-separated — include <code>free</code> for Free Sample)
+              </label>
+              <input
+                type="text"
+                value={editingDesign.tagsInput || ""}
+                onChange={(e) =>
+                  setEditingDesign({ ...editingDesign, tagsInput: e.target.value })
+                }
+                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingDesign(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-gray-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={actionBusy}
+                className="px-4 py-2 rounded-xl bg-[#FE7733] hover:bg-[#e56726] text-xs font-bold text-white cursor-pointer"
+              >
+                {actionBusy ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ========================================== */}
+      {/* MODAL 3: BULK IMPORT DESIGNS (JSON / CSV) */}
+      {/* ========================================== */}
+      {showBulkModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <form
+            onSubmit={handleBulkImportDesigns}
+            className="bg-[#121513] border border-white/10 rounded-2xl p-6 w-full max-w-2xl space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-white font-[Outfit]">
+                  Bulk Import Vector Designs (JSON or CSV)
+                </h3>
+                <p className="text-xs text-gray-400">
+                  Import up to 200 laser designs at once into <code>public.designs</code>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkModal(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="text-[11px] text-gray-400 bg-white/[0.03] border border-white/5 rounded-xl p-3 font-mono space-y-1">
+              <div className="text-gray-300 font-bold">Accepted CSV format (one per line):</div>
+              <div>title,category,file_url,thumbnail_url,file_type,tags</div>
+              <div className="text-gray-500">
+                Or paste a JSON array: [&#123;&quot;title&quot;:&quot;Box&quot;,&quot;category&quot;:&quot;Boxes&quot;,&quot;file_url&quot;:&quot;https://...&quot;&#125;]
+              </div>
+            </div>
+
+            <textarea
+              rows={9}
+              value={bulkInputText}
+              onChange={(e) => setBulkInputText(e.target.value)}
+              placeholder={`Oak Wine Box,Boxes,https://drive.google.com/file/1,https://img.com/1.webp,zip,box;gift\nMandala Coaster,Decor,https://drive.google.com/file/2,https://img.com/2.webp,svg,coaster;free`}
+              className="w-full bg-[#181C19] border border-white/10 rounded-xl p-3.5 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+              required
+            />
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-xs font-mono text-[#B1FA63]">
+                Parsed valid rows: {parseBulkDesignsText(bulkInputText).length}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkModal(false)}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-gray-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionBusy || parseBulkDesignsText(bulkInputText).length === 0}
+                  className="px-4 py-2 rounded-xl bg-[#B1FA63] hover:bg-[#9ee850] disabled:opacity-50 text-xs font-bold text-[#0B0D0C] cursor-pointer"
+                >
+                  {actionBusy
+                    ? "Importing..."
+                    : `Import ${parseBulkDesignsText(bulkInputText).length} Designs`}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }

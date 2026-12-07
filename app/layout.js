@@ -39,10 +39,10 @@ export const metadata = {
     type: "website",
     images: [
       {
-        url: "https://www.0machine.com/assets/designs/world_map.webp",
-        width: 1200,
-        height: 900,
-        alt: "0Machine Laser Workshop Operating System",
+        url: "https://www.0machine.com/assets/nanobanana/hero-laser-os.webp",
+        width: 1440,
+        height: 810,
+        alt: "0Machine Laser Workshop Operating System — AI Vector, 3D CAD & Nesting",
       },
     ],
   },
@@ -51,7 +51,7 @@ export const metadata = {
     title: "0Machine — Your Entire Laser Workshop. One Operating System.",
     description:
       "Design, generate, nest, produce, and manage your laser workshop from one connected workspace.",
-    images: ["https://www.0machine.com/assets/designs/world_map.webp"],
+    images: ["https://www.0machine.com/assets/nanobanana/hero-laser-os.webp"],
   },
   verification: {
     other: {

@@ -1,46 +1,62 @@
 "use client";
+import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import AppLink from "./AppLink";
 import { trackEvent } from "../lib/analytics";
 
 export default function FinalCTA() {
   return (
-    <section
-      id="get-started"
-      className="relative py-16 sm:py-24 bg-[#0B0C0B]"
-    >
+    <section id="get-started" className="relative py-16 sm:py-24 bg-[#090B0A]">
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
-        <div className="rounded-2xl border border-[#2C2E28] bg-[#131513] p-8 sm:p-12 lg:p-14 text-center">
-          <h2 className="text-2xl sm:text-4xl lg:text-[44px] font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] leading-[1.1] mb-4">
-            Ready to Run Your Workshop Smarter?
-          </h2>
+        <div className="relative rounded-3xl overflow-hidden border border-white/15 bg-[#121513] p-8 sm:p-14 text-center shadow-2xl">
+          {/* Subtle Nano Banana Laser Craft Backdrop */}
+          <img
+            src="/assets/nanobanana/hero-laser-os-sm.webp"
+            alt=""
+            aria-hidden="true"
+            width={768}
+            height={432}
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-screen pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#0D100F] via-[#0D100F]/85 to-[#0D100F]/75 pointer-events-none"
+          />
 
-          <p className="text-sm sm:text-lg text-[#94A0B2] max-w-2xl mx-auto leading-relaxed mb-8">
-            Start with the tools you need today. Grow into a complete workshop operating system with 0Machine.
-          </p>
+          <div className="relative z-10 max-w-2xl mx-auto space-y-5">
+            <h2 className="text-3xl sm:text-5xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.03em] leading-[1.06]">
+              Ready to Cut Smarter?
+            </h2>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 max-w-md sm:max-w-none mx-auto">
-            <AppLink
-              trackSignupStart
-              signupSource="final_cta_primary"
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 min-h-[48px] rounded-xl bg-[#FE7733] hover:bg-[#FF8A47] text-[#0E100F] font-bold text-sm sm:text-base font-[Outfit] transition-colors"
-            >
-              <span>Start Free — No Credit Card Required</span>
-              <ArrowRight size={17} aria-hidden="true" />
-            </AppLink>
+            <p className="text-sm sm:text-lg text-[#AAB4C4]">
+              Start free in seconds — AI vectors, 3D press-fit CAD, sheet nesting, and workshop quotes in one place.
+            </p>
 
-            <a
-              href="#create-generate"
-              onClick={() =>
-                trackEvent("cad_generator_click", {
-                  source: "final_cta_secondary",
-                  destination: "#create-generate",
-                })
-              }
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] rounded-xl bg-[#181A17] hover:bg-[#20231F] border border-[#2E302A] hover:border-[#B1FA63]/60 text-[#FFFCE1] font-semibold text-sm sm:text-base font-[Outfit] transition-colors"
-            >
-              <span>Explore 3D CAD &amp; AI Tools</span>
-            </a>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 pt-2">
+              <AppLink
+                trackSignupStart
+                signupSource="final_cta_primary"
+                className="inline-flex items-center justify-center gap-2.5 px-8 py-4 min-h-[50px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-sm sm:text-base font-[Outfit] shadow-[0_0_32px_rgba(254,119,51,0.4)] transition-all"
+              >
+                <span>Start Free — No Credit Card</span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </AppLink>
+
+              <Link
+                href="/tools"
+                onClick={() =>
+                  trackEvent("cad_generator_click", {
+                    source: "final_cta_tools",
+                    destination: "/tools",
+                  })
+                }
+                className="inline-flex items-center justify-center gap-2 px-6 py-4 min-h-[50px] rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-[#FFFCE1] font-bold text-sm sm:text-base font-[Outfit] transition-colors"
+              >
+                <span>Explore Free 3D CAD Tools</span>
+              </Link>
+            </div>
           </div>
         </div>
       </div>

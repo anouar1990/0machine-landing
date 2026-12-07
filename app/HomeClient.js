@@ -3,12 +3,9 @@ import { useEffect } from "react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Hero from "./components/Hero";
-import WorkshopOsSection from "./components/WorkshopOsSection";
-import CreateGenerateSection from "./components/CreateGenerateSection";
-import OptimizeProductionSection from "./components/OptimizeProductionSection";
-import ConnectedWorkflowSection from "./components/ConnectedWorkflowSection";
-import BuiltForWorkshopsSection from "./components/BuiltForWorkshopsSection";
-import SocialProof from "./components/SocialProof";
+import EcosystemBento from "./components/EcosystemBento";
+import LiveAiShowcase from "./components/LiveAiShowcase";
+import VaultShowcaseStrip from "./components/VaultShowcaseStrip";
 import Pricing from "./components/Pricing";
 import FaqSection from "./components/FaqSection";
 import FinalCTA from "./components/FinalCTA";
@@ -19,7 +16,7 @@ export default function HomeClient() {
     captureUTMs();
     trackEvent(
       "landing_page_view",
-      { page: "home_ecosystem_v1" },
+      { page: "home_nanobanana_v2" },
       "landing_page_view"
     );
   }, []);
@@ -27,26 +24,19 @@ export default function HomeClient() {
   return (
     <>
       <Navbar />
-      <main id="main-content" className="min-h-screen overflow-x-hidden bg-[#0E100F]">
-        {/* Section 1 — Hero */}
+      <main id="main-content" className="min-h-screen overflow-x-hidden bg-[#090B0A]">
+        {/* 1. Alive Hero with Nano Banana Laser Craft Centerpiece */}
         <Hero />
-        {/* Section 2 — The Complete Workshop OS */}
-        <WorkshopOsSection />
-        {/* Section 3 — Create & Generate */}
-        <CreateGenerateSection />
-        {/* Section 4 — Optimize Production */}
-        <OptimizeProductionSection />
-        {/* Section 5 — The Connected Workshop Workflow */}
-        <ConnectedWorkflowSection />
-        {/* Section 6 — Built for Real Workshops */}
-        <BuiltForWorkshopsSection />
-        {/* Section 7 — Proof & Social Trust */}
-        <SocialProof />
-        {/* Section 8 — Pricing */}
+        {/* 2. 4-Card Visual Bento (3D CAD, Sheet Nesting, Design Vault, Workshop OS) */}
+        <EcosystemBento />
+        {/* 3. Live Interactive Text-to-Vector AI Generator */}
+        <LiveAiShowcase />
+        {/* 4. Physical Laser-Cut Product Strip */}
+        <VaultShowcaseStrip />
+        {/* 5. Simple 3-Tier Pricing */}
         <Pricing />
-        {/* Section 9 — FAQ */}
+        {/* 6. Compact Collapsed SEO FAQ + Glowing Final CTA */}
         <FaqSection />
-        {/* Section 10 — Final CTA */}
         <FinalCTA />
       </main>
       <Footer />
