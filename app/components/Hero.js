@@ -3,7 +3,7 @@ import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion"
 import { useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { trackEvent } from "../lib/analytics";
-import StudioApertureViewport from "./StudioApertureViewport";
+import HeroVisualStage from "./HeroVisualStage";
 
 const HERO_TABS = [
   {
@@ -212,11 +212,10 @@ export default function Hero() {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(idx)}
-                    className={`flex items-center gap-1.5 sm:gap-2 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-300 cursor-pointer ${
-                      isActive
-                        ? "bg-[#FE7733] text-[#0E100F] shadow-lg shadow-[#FE7733]/25"
-                        : "text-[#8B95A8] hover:text-[#FFFCE1] hover:bg-[#191919]"
-                    }`}
+                    className={`flex items-center gap-1.5 sm:gap-2 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-300 cursor-pointer ${isActive
+                      ? "bg-[#FE7733] text-[#0E100F] shadow-lg shadow-[#FE7733]/25"
+                      : "text-[#8B95A8] hover:text-[#FFFCE1] hover:bg-[#191919]"
+                      }`}
                   >
                     <span className="hidden sm:inline">{tabLabel}</span>
                     <span className="sm:hidden">{tabShort}</span>
@@ -234,14 +233,8 @@ export default function Hero() {
           {/* Glow behind mockup (Vibrant Dual Brand Glow) */}
           <div className="absolute inset-0 bg-gradient-to-r from-[#FE7733]/15 via-[#B1FA63]/10 to-[#FE7733]/15 rounded-3xl blur-[75px] -z-10 scale-95" />
 
-          {/* Bespoke Retro-Futuristic Studio Aperture Viewport (GSAP Creative Atelier Frame) */}
-          <StudioApertureViewport
-            currentTab={currentTab}
-            activeTab={activeTab}
-            tabs={HERO_TABS}
-            onSelectTab={setActiveTab}
-            t={t}
-          />
+          {/* Outcome-Focused Ad-Marketing Visual Stage (No Raw App Screenshots) */}
+          <HeroVisualStage currentTab={currentTab} />
         </motion.div>
       </div>
     </section>

@@ -10,7 +10,7 @@ const CAD_TOOLS = [
     badgeColor: "bg-[#B1FA63] text-[#0E100F]",
     caption: "9-part ornament · 36 styles · 6 interactive 3D handles",
     href: "/tools/birdhouse-generator",
-    image: "/screenshots/screenshot-birdhouse-studio.webp",
+    svgPreview: "birdhouse",
     icon: Home,
   },
   {
@@ -19,7 +19,7 @@ const CAD_TOOLS = [
     badgeColor: "bg-[#FE7733] text-white",
     caption: "Kerf-compensated press-fit boxes with 3D fold preview",
     href: "/tools/box-generator",
-    image: "/screenshots/screenshot-box-generator.webp?v=20261201",
+    svgPreview: "box",
     icon: Box,
   },
   {
@@ -43,13 +43,46 @@ const CAD_TOOLS = [
 ];
 
 function VectorMiniPreview({ kind }) {
+  if (kind === "birdhouse") {
+    return (
+      <svg viewBox="0 0 240 150" className="w-full h-full bg-[#0C0F14]" aria-hidden="true">
+        <polygon points="84,82 128,56 172,82 172,130 128,142 84,130" fill="#2A190C" stroke="#180D05" strokeWidth="1.2" />
+        <polygon points="128,56 172,82 168,128 128,140" fill="#D5D0C6" stroke="#2B1708" strokeWidth="1.6" />
+        <polygon points="84,82 128,56 128,140 88,128" fill="#BDB7AC" stroke="#2B1708" strokeWidth="1.6" />
+        <polygon points="74,86 128,48 132,53 80,92" fill="#E5E0D6" stroke="#2B1708" strokeWidth="1.6" />
+        <polygon points="128,48 182,86 176,92 124,53" fill="#C9C3B8" stroke="#2B1708" strokeWidth="1.6" />
+        <path d="M122,49 L122,34 A6,6 0 0 1 134,34 L134,49 Z" fill="#D5D0C6" stroke="#2B1708" strokeWidth="1.5" />
+        <circle cx="148" cy="100" r="13" fill="#E5E0D6" stroke="#2B1708" strokeWidth="1.5" />
+        <circle cx="148" cy="100" r="8" fill="#1C1008" />
+        {[
+          { x: 103, y: 66 },
+          { x: 128, y: 46 },
+          { x: 148, y: 100 },
+          { x: 168, y: 84 },
+          { x: 128, y: 124 },
+        ].map((g, idx) => (
+          <g key={idx}>
+            <circle cx={g.x} cy={g.y} r="6.8" fill="none" stroke="#B1FA63" strokeWidth="0.9" strokeDasharray="2 1.5" opacity="0.8" />
+            <circle cx={g.x} cy={g.y} r="4.2" fill="#B1FA63" stroke="#FFFFFF" strokeWidth="1.1" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (kind === "box") {
+    return (
+      <svg viewBox="0 0 240 150" className="w-full h-full bg-[#0C0F14]" aria-hidden="true">
+        <polygon points="64,68 120,38 176,68 120,98" fill="#E4DFD5" stroke="#2B1708" strokeWidth="1.6" />
+        <polygon points="64,68 120,98 120,136 64,106" fill="#BDB7AC" stroke="#2B1708" strokeWidth="1.6" />
+        <polygon points="176,68 120,98 120,136 176,106" fill="#D5D0C6" stroke="#2B1708" strokeWidth="1.6" />
+        <line x1="64" y1="115" x2="120" y2="144" stroke="#FE7733" strokeWidth="1.4" strokeDasharray="3 2.5" />
+        <line x1="120" y1="144" x2="176" y2="115" stroke="#B1FA63" strokeWidth="1.4" strokeDasharray="3 2.5" />
+      </svg>
+    );
+  }
   if (kind === "hinge") {
     return (
-      <svg
-        viewBox="0 0 240 150"
-        className="w-full h-full bg-[#0C0F14]"
-        aria-hidden="true"
-      >
+      <svg viewBox="0 0 240 150" className="w-full h-full bg-[#0C0F14]" aria-hidden="true">
         <rect x="28" y="38" width="184" height="94" rx="6" fill="none" stroke="#FE7733" strokeWidth="1.6" />
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((col) => {
           const x = 48 + col * 14.4;
@@ -71,11 +104,7 @@ function VectorMiniPreview({ kind }) {
     );
   }
   return (
-    <svg
-      viewBox="0 0 240 150"
-      className="w-full h-full bg-[#0C0F14]"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 240 150" className="w-full h-full bg-[#0C0F14]" aria-hidden="true">
       {[0, 1, 2, 3].map((r) =>
         [0, 1, 2, 3, 4].map((c) => {
           const alpha = 0.2 + ((r + c) / 8) * 0.75;
@@ -139,16 +168,7 @@ export default function CadGeneratorsShowcase() {
               >
                 <div>
                   <div className="relative aspect-[16/10] bg-[#0B0D10] overflow-hidden border-b border-[#242620]">
-                    {tool.image ? (
-                      <img
-                        src={tool.image}
-                        alt={tool.title}
-                        loading="lazy"
-                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <VectorMiniPreview kind={tool.svgPreview} />
-                    )}
+                    <VectorMiniPreview kind={tool.svgPreview} />
                     <span
                       className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase tracking-wider shadow ${tool.badgeColor}`}
                     >

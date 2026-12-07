@@ -160,14 +160,6 @@ export default function RootLayout({ children }) {
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/apple-icon.png" />
-        <link
-          rel="preload"
-          as="image"
-          href="/screenshots/screenshot-designs-vault-mobile.webp?v=20261201"
-          type="image/webp"
-          media="(max-width: 768px)"
-          fetchPriority="high"
-        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}

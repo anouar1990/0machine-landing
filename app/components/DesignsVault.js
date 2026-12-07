@@ -210,11 +210,10 @@ export default function DesignsVault() {
                 <button
                   key={cat.id}
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#abff84] text-[#0e100f] shadow-lg shadow-[#abff84]/20"
-                      : "text-[#7c7c6f] hover:text-[#fffce1] hover:bg-[#191919]"
-                  }`}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${isSelected
+                    ? "bg-[#abff84] text-[#0e100f] shadow-lg shadow-[#abff84]/20"
+                    : "text-[#7c7c6f] hover:text-[#fffce1] hover:bg-[#191919]"
+                    }`}
                 >
                   {t(cat.key) || cat.label}
                 </button>
