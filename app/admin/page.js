@@ -34,6 +34,9 @@ import {
   Upload,
   Reply,
   ShieldCheck,
+  CreditCard,
+  Copy,
+  Lock,
 } from "lucide-react";
 
 const ADMIN_EMAILS = [
@@ -58,10 +61,66 @@ const BUILT_IN_TRIAL_CODES = [
   { code: "0MACHINE100", reward: "30-Day Pro Access", channel: "Founder Giveaway" },
 ];
 
+const DEFAULT_GATEWAYS_PREVIEW = [
+  {
+    id: "stripe",
+    display_name: "Stripe (Cards, Apple Pay, Google Pay)",
+    subtitle: "Dynamic checkout: Visa, Mastercard, Apple Pay, Google Pay & Link",
+    enabled: true,
+    mode: "live",
+    sort_order: 1,
+    isConfigured: true,
+    usingEnvFallback: true,
+    public_config: { badge: "Instant", short_label: "Card / Apple Pay" },
+    secretMasks: { secret_key: "••••••••env", webhook_secret: "••••••••env" },
+    webhookPath: "/api/webhooks/stripe",
+  },
+  {
+    id: "paypal",
+    display_name: "PayPal",
+    subtitle: "Pay with PayPal balance, bank account, or PayPal Credit",
+    enabled: false,
+    mode: "live",
+    sort_order: 2,
+    isConfigured: false,
+    usingEnvFallback: false,
+    public_config: { badge: "PayPal", short_label: "PayPal" },
+    secretMasks: {},
+    webhookPath: "/api/webhooks/paypal",
+  },
+  {
+    id: "nowpayments",
+    display_name: "Crypto (BTC, USDT, ETH — NOWPayments)",
+    subtitle: "300+ cryptocurrencies · Instant 30-Day / Annual Pro Pass & AI Credits",
+    enabled: false,
+    mode: "live",
+    sort_order: 3,
+    isConfigured: false,
+    usingEnvFallback: false,
+    public_config: { badge: "BTC / USDT", short_label: "Crypto (BTC/USDT)" },
+    secretMasks: {},
+    webhookPath: "/api/webhooks/nowpayments",
+  },
+  {
+    id: "razorpay",
+    display_name: "Razorpay",
+    subtitle: "International Cards, UPI, Netbanking & Wallets",
+    enabled: false,
+    mode: "live",
+    sort_order: 4,
+    isConfigured: false,
+    usingEnvFallback: false,
+    public_config: { badge: "Global / UPI", short_label: "Razorpay" },
+    secretMasks: {},
+    webhookPath: "/api/webhooks/razorpay",
+  },
+];
+
 const VALID_TABS = [
   "overview",
   "subscriptions",
   "messages",
+  "gateways",
   "ai_wallet",
   "discounts",
   "analytics",
@@ -96,6 +155,10 @@ export default function AdminDashboard() {
   const [aiTransactions, setAiTransactions] = useState([]);
   const [stripePromos, setStripePromos] = useState([]);
   const [stripeError, setStripeError] = useState(null);
+  const [paymentGateways, setPaymentGateways] = useState(DEFAULT_GATEWAYS_PREVIEW);
+  const [webhookEvents, setWebhookEvents] = useState([]);
+  const [expandedGatewayId, setExpandedGatewayId] = useState("paypal");
+  const [gatewayDrafts, setGatewayDrafts] = useState({});
 
   // Subscriptions Directory Filters & Manage Modal
   const [subDateFilter, setSubDateFilter] = useState("30d");
@@ -355,6 +418,10 @@ export default function AdminDashboard() {
         setAiTransactions(json.aiTransactions || []);
         setStripePromos(json.stripePromos || []);
         setStripeError(json.stripeError || null);
+        if (Array.isArray(json.paymentGateways) && json.paymentGateways.length > 0) {
+          setPaymentGateways(json.paymentGateways);
+        }
+        setWebhookEvents(json.webhookEvents || []);
         setDesigns(json.designs || []);
         setMessages(json.messages || []);
         setBlogs(json.blogs || []);
@@ -572,6 +639,114 @@ export default function AdminDashboard() {
       showNotification(err.message, "error");
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const updateGatewayDraft = (gatewayId, field, value) => {
+    setGatewayDrafts((prev) => ({
+      ...prev,
+      [gatewayId]: {
+        ...(prev[gatewayId] || {}),
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleToggleGateway = async (gw) => {
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "toggle_gateway",
+        gatewayId: gw.id,
+        enabled: !gw.enabled,
+      });
+      showNotification(
+        `${gw.display_name} ${!gw.enabled ? "enabled at checkout!" : "disabled."}`
+      );
+      await fetchDashboardData();
+    } catch (err) {
+      setExpandedGatewayId(gw.id);
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSaveGateway = async (gw) => {
+    const draft = gatewayDrafts[gw.id] || {};
+    const mode = draft.mode || gw.mode || "live";
+    let publicConfig = {};
+    let secrets = {};
+
+    if (gw.id === "stripe") {
+      publicConfig = {
+        publishable_key: draft.publishable_key ?? gw.public_config?.publishable_key ?? "",
+      };
+      secrets = {
+        secret_key: draft.secret_key || "",
+        webhook_secret: draft.webhook_secret || "",
+      };
+    } else if (gw.id === "paypal") {
+      publicConfig = {
+        client_id: draft.client_id ?? gw.public_config?.client_id ?? "",
+        webhook_id: draft.webhook_id ?? gw.public_config?.webhook_id ?? "",
+      };
+      secrets = {
+        client_secret: draft.client_secret || "",
+      };
+    } else if (gw.id === "nowpayments") {
+      secrets = {
+        api_key: draft.api_key || "",
+        ipn_secret: draft.ipn_secret || "",
+      };
+    } else if (gw.id === "razorpay") {
+      publicConfig = {
+        key_id: draft.key_id ?? gw.public_config?.key_id ?? "",
+      };
+      secrets = {
+        key_secret: draft.key_secret || "",
+        webhook_secret: draft.webhook_secret || "",
+      };
+    }
+
+    setActionBusy(true);
+    try {
+      await callAdminApi({
+        action: "save_gateway",
+        gatewayId: gw.id,
+        mode,
+        publicConfig,
+        secrets,
+      });
+      showNotification(`${gw.display_name} settings encrypted & saved!`);
+      setGatewayDrafts((prev) => ({ ...prev, [gw.id]: { mode } }));
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleTestGateway = async (gw) => {
+    setActionBusy(true);
+    try {
+      const res = await callAdminApi({
+        action: "test_gateway",
+        gatewayId: gw.id,
+      });
+      showNotification(res.message || `${gw.display_name} connection verified!`);
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const copyTextToClipboard = (txt, label = "Webhook URL") => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(txt);
+      showNotification(`${label} copied to clipboard!`);
     }
   };
 
@@ -1306,6 +1481,12 @@ export default function AdminDashboard() {
     {
       group: "Monetization & AI",
       items: [
+        {
+          id: "gateways",
+          label: "Payment Gateways",
+          icon: CreditCard,
+          badge: paymentGateways.filter((g) => g.enabled).length,
+        },
         {
           id: "ai_wallet",
           label: "AI Credits & Wallet",
@@ -2710,6 +2891,490 @@ export default function AdminDashboard() {
                       ))}
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* 5B. PAYMENT GATEWAYS TAB (SHOPIFY-STYLE MULTI-PROVIDER VAULT) */}
+          {/* ========================================== */}
+          {activeTab === "gateways" && (
+            <div className="space-y-8">
+              {/* Top Security & Architecture Banner */}
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2.5">
+                    <CreditCard size={20} className="text-[#FE7733]" />
+                    <span>Payment Gateways &amp; Checkout Methods</span>
+                  </h3>
+                  <p className="text-xs text-gray-400 mt-1 max-w-2xl leading-relaxed">
+                    Enable or disable payment providers across{" "}
+                    <code className="text-gray-200">0machine.com</code> and{" "}
+                    <code className="text-gray-200">app.0machine.com</code> (Pro/Starter
+                    Subscriptions &amp; AI Credit Packs). Secret keys are encrypted at rest with{" "}
+                    <strong className="text-[#B1FA63]">AES-256-GCM</strong> and never exposed to
+                    client browsers.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2.5 flex-shrink-0">
+                  <div className="px-3.5 py-2 rounded-xl bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-xs font-mono text-[#B1FA63] flex items-center gap-2">
+                    <Lock size={14} />
+                    <span>
+                      {paymentGateways.filter((g) => g.enabled).length} / {paymentGateways.length}{" "}
+                      Active
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Gateway Cards */}
+              <div className="space-y-4">
+                {paymentGateways.map((gw) => {
+                  const isExpanded = expandedGatewayId === gw.id;
+                  const draft = gatewayDrafts[gw.id] || {};
+                  const currentMode = draft.mode || gw.mode || "live";
+                  const webhookFullUrl = `https://www.0machine.com${gw.webhookPath || `/api/webhooks/${gw.id}`}`;
+                  const iconBadge =
+                    gw.id === "stripe"
+                      ? "💳"
+                      : gw.id === "paypal"
+                      ? "🅿️"
+                      : gw.id === "nowpayments"
+                      ? "₿"
+                      : "⚡";
+
+                  return (
+                    <div
+                      key={gw.id}
+                      className={`rounded-2xl border transition-all ${
+                        gw.enabled
+                          ? "bg-[#121614] border-[#B1FA63]/30 shadow-[0_8px_30px_rgba(177,250,99,0.05)]"
+                          : "bg-white/[0.03] border-white/[0.07]"
+                      }`}
+                    >
+                      {/* Card Header Row */}
+                      <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-3.5">
+                          <div className="w-11 h-11 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-xl flex-shrink-0">
+                            {iconBadge}
+                          </div>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-base font-bold text-white font-[Outfit]">
+                                {gw.display_name}
+                              </h4>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                                  gw.enabled
+                                    ? "bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/35"
+                                    : "bg-white/[0.05] text-gray-400 border border-white/10"
+                                }`}
+                              >
+                                {gw.enabled ? "ACTIVE" : "DISABLED"}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                                  gw.mode === "sandbox"
+                                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                    : "bg-blue-500/15 text-blue-300 border border-blue-500/30"
+                                }`}
+                              >
+                                {gw.mode || "live"}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
+                                  gw.isConfigured
+                                    ? "bg-emerald-500/15 text-emerald-300"
+                                    : "bg-amber-500/15 text-amber-300"
+                                }`}
+                              >
+                                {gw.isConfigured
+                                  ? gw.usingEnvFallback
+                                    ? "✓ Connected (Vercel Env)"
+                                    : "✓ Connected (Encrypted Vault)"
+                                  : "⚠️ Keys Needed"}
+                              </span>
+                            </div>
+                            <p className="text-xs text-gray-400 mt-1">{gw.subtitle}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                          {gw.isConfigured && (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleTestGateway(gw)}
+                              className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-200 cursor-pointer"
+                            >
+                              Test API
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedGatewayId(isExpanded ? null : gw.id)
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            {isExpanded ? "Hide Setup" : "Configure"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => handleToggleGateway(gw)}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                              gw.enabled
+                                ? "bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/25"
+                                : "bg-[#B1FA63] hover:bg-[#9ee850] text-[#0B0D0C]"
+                            }`}
+                          >
+                            {gw.enabled ? "Disable" : "Enable"}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expandable Credentials & Webhook Setup Drawer */}
+                      {isExpanded && (
+                        <div className="px-5 sm:px-6 pb-6 pt-4 border-t border-white/[0.07] space-y-4 bg-black/20 rounded-b-2xl">
+                          {gw.id === "stripe" && (
+                            <div className="p-3.5 rounded-xl bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-xs text-[#E4F7CE]">
+                              <strong>✨ Stripe Dynamic Payment Methods Enabled:</strong> Apple Pay,
+                              Google Pay, Link, PayPal-via-Stripe, Klarna, and Cards automatically
+                              appear at checkout based on your{" "}
+                              <a
+                                href="https://dashboard.stripe.com/settings/payment_methods"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline font-bold text-[#B1FA63]"
+                              >
+                                Stripe Payment Methods Dashboard
+                              </a>
+                              . Leave secret fields blank below to continue using your Vercel{" "}
+                              <code>STRIPE_SECRET_KEY</code>.
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs text-gray-400 mb-1">
+                                Environment Mode
+                              </label>
+                              <select
+                                value={currentMode}
+                                onChange={(e) =>
+                                  updateGatewayDraft(gw.id, "mode", e.target.value)
+                                }
+                                className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                              >
+                                <option value="live">Live Production</option>
+                                <option value="sandbox">Sandbox / Test Mode</option>
+                              </select>
+                            </div>
+
+                            {/* Webhook URL Copy Box */}
+                            <div className="sm:col-span-2">
+                              <label className="block text-xs text-gray-400 mb-1">
+                                Webhook / IPN Callback URL (Paste in {gw.id.toUpperCase()}{" "}
+                                Dashboard)
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={webhookFullUrl}
+                                  className="flex-1 bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-gray-300 font-mono"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyTextToClipboard(
+                                      webhookFullUrl,
+                                      `${gw.id.toUpperCase()} Webhook URL`
+                                    )
+                                  }
+                                  className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Copy size={13} />
+                                  <span>Copy</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Provider-Specific Inputs */}
+                          {gw.id === "stripe" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  Stripe Secret Key / RAK (
+                                  {gw.secretMasks?.secret_key
+                                    ? `Saved: ${gw.secretMasks.secret_key}`
+                                    : "Not set"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.secret_key || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft("stripe", "secret_key", e.target.value)
+                                  }
+                                  placeholder="rk_live_... or sk_live_... (leave blank to keep current)"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  Webhook Signing Secret (
+                                  {gw.secretMasks?.webhook_secret
+                                    ? `Saved: ${gw.secretMasks.webhook_secret}`
+                                    : "Not set"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.webhook_secret || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft("stripe", "webhook_secret", e.target.value)
+                                  }
+                                  placeholder="whsec_... (leave blank to keep current)"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {gw.id === "paypal" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  PayPal Client ID
+                                </label>
+                                <input
+                                  type="text"
+                                  value={
+                                    draft.client_id !== undefined
+                                      ? draft.client_id
+                                      : gw.public_config?.client_id || ""
+                                  }
+                                  onChange={(e) =>
+                                    updateGatewayDraft("paypal", "client_id", e.target.value)
+                                  }
+                                  placeholder="PayPal REST App Client ID"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  PayPal Client Secret (
+                                  {gw.secretMasks?.client_secret
+                                    ? `Saved: ${gw.secretMasks.client_secret}`
+                                    : "Required"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.client_secret || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft("paypal", "client_secret", e.target.value)
+                                  }
+                                  placeholder="Encrypted AES-256-GCM secret"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  Webhook ID (Optional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={
+                                    draft.webhook_id !== undefined
+                                      ? draft.webhook_id
+                                      : gw.public_config?.webhook_id || ""
+                                  }
+                                  onChange={(e) =>
+                                    updateGatewayDraft("paypal", "webhook_id", e.target.value)
+                                  }
+                                  placeholder="Instant return capture works automatically"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {gw.id === "nowpayments" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  NOWPayments API Key (
+                                  {gw.secretMasks?.api_key
+                                    ? `Saved: ${gw.secretMasks.api_key}`
+                                    : "Required"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.api_key || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft("nowpayments", "api_key", e.target.value)
+                                  }
+                                  placeholder="From NOWPayments Store Settings → API Keys"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  IPN Secret Key — HMAC-SHA512 (
+                                  {gw.secretMasks?.ipn_secret
+                                    ? `Saved: ${gw.secretMasks.ipn_secret}`
+                                    : "Required for auto-activation"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.ipn_secret || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft("nowpayments", "ipn_secret", e.target.value)
+                                  }
+                                  placeholder="From NOWPayments Store Settings → IPN Secret"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {gw.id === "razorpay" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  Razorpay Key ID
+                                </label>
+                                <input
+                                  type="text"
+                                  value={
+                                    draft.key_id !== undefined
+                                      ? draft.key_id
+                                      : gw.public_config?.key_id || ""
+                                  }
+                                  onChange={(e) =>
+                                    updateGatewayDraft("razorpay", "key_id", e.target.value)
+                                  }
+                                  placeholder="rzp_live_..."
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  Razorpay Key Secret (
+                                  {gw.secretMasks?.key_secret
+                                    ? `Saved: ${gw.secretMasks.key_secret}`
+                                    : "Required"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.key_secret || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft("razorpay", "key_secret", e.target.value)
+                                  }
+                                  placeholder="Encrypted AES-256-GCM secret"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-400 mb-1">
+                                  Webhook Secret (
+                                  {gw.secretMasks?.webhook_secret
+                                    ? `Saved: ${gw.secretMasks.webhook_secret}`
+                                    : "Required"}
+                                  )
+                                </label>
+                                <input
+                                  type="password"
+                                  value={draft.webhook_secret || ""}
+                                  onChange={(e) =>
+                                    updateGatewayDraft(
+                                      "razorpay",
+                                      "webhook_secret",
+                                      e.target.value
+                                    )
+                                  }
+                                  placeholder="Razorpay Webhook HMAC secret"
+                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex justify-end gap-2 pt-2">
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleSaveGateway(gw)}
+                              className="px-4 py-2 rounded-xl bg-[#FE7733] hover:bg-[#e86725] text-white font-bold text-xs cursor-pointer"
+                            >
+                              {actionBusy ? "Encrypting & Saving..." : "Save Gateway Credentials"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Recent Multi-Gateway Webhook Ledger */}
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                <h3 className="text-base font-bold text-white font-[Outfit] mb-3">
+                  Recent Multi-Gateway Webhook Fulfillment Log
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                        <th className="py-2.5 px-3">Time</th>
+                        <th className="py-2.5 px-3">Provider</th>
+                        <th className="py-2.5 px-3">Event Type</th>
+                        <th className="py-2.5 px-3">Event / Order ID</th>
+                        <th className="py-2.5 px-3 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {webhookEvents.map((ev) => (
+                        <tr
+                          key={`${ev.provider}-${ev.event_id}`}
+                          className="border-b border-white/5 hover:bg-white/[0.02]"
+                        >
+                          <td className="py-3 px-3 font-mono text-gray-500">
+                            {formatRelativeTime(ev.processed_at)}
+                          </td>
+                          <td className="py-3 px-3 font-mono font-bold uppercase text-white">
+                            {ev.provider}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-gray-300">{ev.event_type}</td>
+                          <td className="py-3 px-3 font-mono text-gray-400">{ev.event_id}</td>
+                          <td className="py-3 px-3 text-right">
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-mono font-bold uppercase">
+                              {ev.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                      {webhookEvents.length === 0 && (
+                        <tr>
+                          <td colSpan="5" className="py-8 text-center text-gray-500">
+                            No PayPal, Crypto (NOWPayments), or Razorpay webhook events processed
+                            yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>

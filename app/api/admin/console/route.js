@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
+import {
+  DEFAULT_SUPABASE_URL,
+  decryptGatewaySecrets,
+  encryptGatewaySecrets,
+  formatGatewayForAdmin,
+  resolveGatewayCredentials,
+  testGatewayConnection,
+} from '../../../lib/payment-vault';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,10 +28,10 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const PROMO_CODE_REGEX = /^[A-Z0-9_-]{3,24}$/;
 
 function getSupabaseAdmin() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (!serviceRoleKey) {
     throw new Error('Server misconfiguration: SUPABASE_SERVICE_ROLE_KEY is missing.');
   }
 
@@ -112,6 +120,8 @@ export async function GET(req) {
       eventsRes,
       dbSizeRes,
       stripePromosRes,
+      gatewaysRes,
+      webhookEventsRes,
     ] = await Promise.all([
       supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
       supabaseAdmin.from('user_settings').select('*'),
@@ -145,6 +155,12 @@ export async function GET(req) {
             .list({ limit: 50, expand: ['data.coupon'] })
             .catch((err) => ({ data: [], stripeError: err.message }))
         : Promise.resolve({ data: [], stripeError: 'STRIPE_SECRET_KEY not configured' }),
+      supabaseAdmin.from('payment_gateways').select('*').order('sort_order', { ascending: true }),
+      supabaseAdmin
+        .from('payment_webhook_events')
+        .select('*')
+        .order('processed_at', { ascending: false })
+        .limit(25),
     ]);
 
     const authUsers = authUsersRes?.data?.users || [];
@@ -247,6 +263,8 @@ export async function GET(req) {
 
     const dbRow = Array.isArray(dbSizeRes?.data) && dbSizeRes.data.length > 0 ? dbSizeRes.data[0] : null;
 
+    const paymentGateways = (gatewaysRes?.data || []).map(formatGatewayForAdmin);
+
     return NextResponse.json({
       ok: true,
       users: mergedUsers,
@@ -254,6 +272,8 @@ export async function GET(req) {
       aiTransactions,
       stripePromos,
       stripeError: stripePromosRes?.stripeError || null,
+      paymentGateways,
+      webhookEvents: webhookEventsRes?.data || [],
       designs: designsRes?.data || [],
       messages: messagesRes?.data || [],
       blogs: blogsRes?.data || [],
@@ -559,6 +579,134 @@ export async function POST(req) {
       const { error } = await supabaseAdmin.from('designs').insert(rows);
       if (error) throw error;
       return NextResponse.json({ ok: true, importedCount: rows.length });
+    }
+
+    // 9. SAVE PAYMENT GATEWAY CONFIGURATION (AES-256-GCM ENCRYPTED SECRETS)
+    if (action === 'save_gateway') {
+      const { gatewayId, mode, enabled, publicConfig = {}, secrets = {} } = body;
+      const allowedGateways = new Set(['stripe', 'paypal', 'nowpayments', 'razorpay']);
+      if (!allowedGateways.has(gatewayId)) {
+        return NextResponse.json({ error: 'Invalid payment gateway ID.' }, { status: 400 });
+      }
+
+      const { data: existing, error: fetchErr } = await supabaseAdmin
+        .from('payment_gateways')
+        .select('*')
+        .eq('id', gatewayId)
+        .maybeSingle();
+
+      if (fetchErr || !existing) {
+        return NextResponse.json({ error: 'Payment gateway record not found.' }, { status: 404 });
+      }
+
+      const nextMode = mode === 'sandbox' ? 'sandbox' : 'live';
+      const mergedPublic = {
+        ...(existing.public_config || {}),
+      };
+      for (const [k, v] of Object.entries(publicConfig || {})) {
+        if (typeof v === 'string') {
+          mergedPublic[k] = v.trim();
+        }
+      }
+
+      const existingSecrets = decryptGatewaySecrets(existing.encrypted_secrets);
+      const mergedSecrets = { ...existingSecrets };
+      for (const [k, v] of Object.entries(secrets || {})) {
+        if (typeof v === 'string' && v.trim() !== '') {
+          mergedSecrets[k] = v.trim();
+        }
+      }
+
+      const nextEncrypted = encryptGatewaySecrets(mergedSecrets);
+      const nextEnabled = enabled !== undefined ? Boolean(enabled) : Boolean(existing.enabled);
+
+      const candidateRow = {
+        ...existing,
+        mode: nextMode,
+        enabled: nextEnabled,
+        public_config: mergedPublic,
+        encrypted_secrets: nextEncrypted,
+      };
+
+      if (nextEnabled && !resolveGatewayCredentials(candidateRow).isConfigured) {
+        return NextResponse.json(
+          {
+            error: `Enter required API credentials for ${existing.display_name} before enabling it at checkout.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const { error: updErr } = await supabaseAdmin
+        .from('payment_gateways')
+        .update({
+          mode: nextMode,
+          enabled: nextEnabled,
+          public_config: mergedPublic,
+          encrypted_secrets: nextEncrypted,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', gatewayId);
+
+      if (updErr) throw updErr;
+      return NextResponse.json({ ok: true, gateway: formatGatewayForAdmin(candidateRow) });
+    }
+
+    // 10. TOGGLE PAYMENT GATEWAY ENABLED / DISABLED
+    if (action === 'toggle_gateway') {
+      const { gatewayId, enabled } = body;
+      const allowedGateways = new Set(['stripe', 'paypal', 'nowpayments', 'razorpay']);
+      if (!allowedGateways.has(gatewayId)) {
+        return NextResponse.json({ error: 'Invalid payment gateway ID.' }, { status: 400 });
+      }
+
+      const { data: existing, error: fetchErr } = await supabaseAdmin
+        .from('payment_gateways')
+        .select('*')
+        .eq('id', gatewayId)
+        .maybeSingle();
+
+      if (fetchErr || !existing) {
+        return NextResponse.json({ error: 'Payment gateway record not found.' }, { status: 404 });
+      }
+
+      const nextEnabled = Boolean(enabled);
+      if (nextEnabled && !resolveGatewayCredentials(existing).isConfigured) {
+        return NextResponse.json(
+          {
+            error: `Configure API credentials for ${existing.display_name} first before activating it.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const { error: updErr } = await supabaseAdmin
+        .from('payment_gateways')
+        .update({
+          enabled: nextEnabled,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', gatewayId);
+
+      if (updErr) throw updErr;
+      return NextResponse.json({ ok: true });
+    }
+
+    // 11. TEST LIVE PAYMENT GATEWAY API CONNECTION
+    if (action === 'test_gateway') {
+      const { gatewayId } = body;
+      const { data: existing, error: fetchErr } = await supabaseAdmin
+        .from('payment_gateways')
+        .select('*')
+        .eq('id', gatewayId)
+        .maybeSingle();
+
+      if (fetchErr || !existing) {
+        return NextResponse.json({ error: 'Payment gateway record not found.' }, { status: 404 });
+      }
+
+      const testRes = await testGatewayConnection(existing);
+      return NextResponse.json(testRes);
     }
 
     return NextResponse.json({ error: `Unknown admin action: ${action}` }, { status: 400 });
