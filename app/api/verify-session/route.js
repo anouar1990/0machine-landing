@@ -11,14 +11,28 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const STRIPE_SESSION_ID_REGEX = /^cs_(?:test|live)_[A-Za-z0-9]+$/;
+const STRIPE_SESSION_ID_REGEX = /^cs_(?:test|live)_[A-Za-z0-9_]+$/;
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
 
 export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const sessionId = (searchParams.get('session_id') || '').trim();
+  const purpose = (searchParams.get('purpose') || '').trim();
 
   if (!sessionId || !STRIPE_SESSION_ID_REGEX.test(sessionId)) {
-    return NextResponse.json({ error: 'Valid Stripe session_id parameter is required.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Valid Stripe session_id parameter is required.' },
+      { status: 400, headers: corsHeaders }
+    );
   }
 
   try {
@@ -29,28 +43,61 @@ export async function GET(req) {
       expand: ['subscription', 'customer'],
     });
 
+    const isPaid =
+      session.payment_status === 'paid' || session.payment_status === 'no_payment_required';
+    const currency = String(session.currency || 'usd').toUpperCase();
+
     // Security Guard (P0-2): Strictly block one-time AI credit recharge or non-subscription sessions
-    // from ever being used to self-upgrade a user's subscription plan.
+    // from EVER writing to `user_settings` or returning `isPro: true`.
     if (session.mode !== 'subscription' || session.metadata?.type === 'ai_recharge') {
+      if (
+        purpose === 'conversion' &&
+        session.mode === 'payment' &&
+        session.metadata?.type === 'ai_recharge'
+      ) {
+        const verifiedAiAmount =
+          isPaid && typeof session.amount_total === 'number'
+            ? Number((session.amount_total / 100).toFixed(2))
+            : isPaid
+            ? Number(session.metadata?.amountDollars) || 10
+            : 0;
+
+        return NextResponse.json(
+          {
+            isPro: false,
+            isAiRecharge: true,
+            paid: isPaid && verifiedAiAmount > 0,
+            status: session.payment_status,
+            amountUsd: verifiedAiAmount,
+            currency,
+            credits: Number(session.metadata?.credits) || 100,
+            packageId: session.metadata?.packageId || 'pack_100',
+            transactionId: String(session.payment_intent || session.id),
+          },
+          { status: 200, headers: corsHeaders }
+        );
+      }
+
       return NextResponse.json(
         {
           isPro: false,
           mode: session.mode,
           error: 'Checkout session is not a subscription purchase.',
         },
-        { status: 400 }
+        { status: 400, headers: corsHeaders }
       );
     }
 
-    const isPaid =
-      session.payment_status === 'paid' || session.payment_status === 'no_payment_required';
-
     if (!isPaid) {
-      return NextResponse.json({
-        isPro: false,
-        status: session.payment_status,
-        message: 'Payment not yet confirmed by Stripe.',
-      });
+      return NextResponse.json(
+        {
+          isPro: false,
+          paid: false,
+          status: session.payment_status,
+          message: 'Payment not yet confirmed by Stripe.',
+        },
+        { headers: corsHeaders }
+      );
     }
 
     // Retrieve live Stripe subscription object to prevent replaying canceled/expired historical sessions
@@ -69,10 +116,11 @@ export async function GET(req) {
       return NextResponse.json(
         {
           isPro: false,
+          paid: false,
           status: 'missing_subscription',
           message: 'Subscription record is still initializing.',
         },
-        { status: 202 }
+        { status: 202, headers: corsHeaders }
       );
     }
 
@@ -83,11 +131,15 @@ export async function GET(req) {
       : 0;
 
     if (!isEntitledNow || (periodEndUnixMs > 0 && periodEndUnixMs <= Date.now())) {
-      return NextResponse.json({
-        isPro: false,
-        status: liveSubStatus,
-        message: `Subscription is currently ${liveSubStatus}.`,
-      });
+      return NextResponse.json(
+        {
+          isPro: false,
+          paid: false,
+          status: liveSubStatus,
+          message: `Subscription is currently ${liveSubStatus}.`,
+        },
+        { headers: corsHeaders }
+      );
     }
 
     const priceObj = subscriptionObj.items?.data?.[0]?.price || null;
@@ -106,6 +158,22 @@ export async function GET(req) {
         : session.metadata?.cycle === 'annual'
         ? 'annual'
         : 'monthly';
+
+    const canonicalUsd =
+      cycle === 'annual'
+        ? resolvedPlan === 'starter'
+          ? 79
+          : 149
+        : resolvedPlan === 'starter'
+        ? 9
+        : 19;
+
+    const verifiedAmountUsd =
+      typeof session.amount_total === 'number'
+        ? Number((session.amount_total / 100).toFixed(2))
+        : liveSubStatus === 'trialing'
+        ? 0
+        : canonicalUsd;
 
     const currentPeriodEnd = periodEndUnixMs
       ? new Date(periodEndUnixMs).toISOString()
@@ -147,7 +215,7 @@ export async function GET(req) {
         console.error('[VERIFY SESSION DB ERROR]:', upsertErr);
         return NextResponse.json(
           { error: 'Failed to synchronize subscription state.' },
-          { status: 500 }
+          { status: 500, headers: corsHeaders }
         );
       }
     }
@@ -159,31 +227,35 @@ export async function GET(req) {
         userEmail: customerEmail,
         planName: resolvedPlan === 'starter' ? '0machine Starter' : '0machine Pro Workshop',
         billingCycle: cycle,
-        amountPaid:
-          cycle === 'annual'
-            ? resolvedPlan === 'starter'
-              ? '$79.00'
-              : '$149.00'
-            : resolvedPlan === 'starter'
-            ? '$9.00'
-            : '$19.00',
+        amountPaid: `$${verifiedAmountUsd.toFixed(2)}`,
         nextBillingDate: currentPeriodEnd,
         invoiceId: session.invoice || session.id,
       }).catch((err) => console.warn('[VERIFY SESSION EMAIL WARNING]:', err.message));
     }
 
-    return NextResponse.json({
-      isPro: true,
-      status: liveSubStatus,
-      plan: resolvedPlan,
-      userId: userId || null,
-      message: 'Subscription activated successfully!',
-    });
+    const transactionId = String(session.invoice || session.id);
+
+    return NextResponse.json(
+      {
+        isPro: true,
+        paid: verifiedAmountUsd > 0,
+        isTrial: liveSubStatus === 'trialing' && verifiedAmountUsd === 0,
+        status: liveSubStatus,
+        plan: resolvedPlan,
+        cycle,
+        amountUsd: verifiedAmountUsd,
+        currency,
+        transactionId,
+        userId: userId || null,
+        message: 'Subscription activated successfully!',
+      },
+      { headers: corsHeaders }
+    );
   } catch (err) {
     console.error('[VERIFY SESSION ERROR]:', err);
     return NextResponse.json(
       { error: err.message || 'Failed to verify checkout session' },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }

@@ -195,7 +195,11 @@ export default function LaserAiSection({ embedded = false }) {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData?.session?.access_token;
-      const headers = { "Content-Type": "application/json" };
+      const idempotencyKey = `idem_web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      const headers = {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      };
       if (accessToken) {
         headers.Authorization = `Bearer ${accessToken}`;
       }
@@ -203,7 +207,7 @@ export default function LaserAiSection({ embedded = false }) {
       const res = await fetch("/api/generate-svg", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt: p, mode: m }),
+        body: JSON.stringify({ prompt: p, mode: m, idempotencyKey }),
       });
 
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);

@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { CheckCircle2, RefreshCw, Sparkles, ShieldCheck, AlertCircle, ArrowRight } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { CheckCircle2, RefreshCw, ShieldCheck, AlertCircle, ArrowRight } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import ParticleField from "../components/ParticleField";
+import { buildAppAttributionUrl, trackEvent } from "../lib/analytics";
 
 function SuccessContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const sessionId = searchParams.get("session_id");
 
   const [status, setStatus] = useState("verifying"); // 'verifying' | 'activated' | 'timeout' | 'error'
@@ -37,12 +37,45 @@ function SuccessContent() {
         const data = await res.json();
 
         if (data.isPro) {
+          const txId = data.transactionId || sessionId;
+          const amountUsd =
+            typeof data.amountUsd === "number" ? data.amountUsd : 19;
+          const currency = data.currency || "USD";
+
+          if (data.isTrial || amountUsd === 0) {
+            await trackEvent(
+              "trial_started",
+              {
+                plan: data.plan || "pro",
+                billing_cycle: data.cycle || "monthly",
+                transaction_id: txId,
+                currency,
+                value: 0,
+              },
+              `trial_${txId}`
+            );
+          } else {
+            await trackEvent(
+              "subscription_paid",
+              {
+                plan: data.plan || "pro",
+                billing_cycle: data.cycle || "monthly",
+                amount: amountUsd,
+                value: amountUsd,
+                currency,
+                transaction_id: txId,
+              },
+              `purchase_${txId}`
+            );
+          }
+
           if (isMounted) {
             setStatus("activated");
             setMessage("🎉 Pro Account Activated! Redirecting to your dashboard...");
+            const targetUrl = buildAppAttributionUrl(appDashboardUrl);
             setTimeout(() => {
-              if (typeof window !== "undefined") window.location.href = appDashboardUrl;
-            }, 1500);
+              if (typeof window !== "undefined") window.location.href = targetUrl;
+            }, 2400);
           }
           return true;
         }
