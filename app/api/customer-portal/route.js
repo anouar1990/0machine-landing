@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
+import {
+  getSupabaseAdminClient,
+  resolveStripeClientAndCredentials,
+} from '../../lib/payment-vault';
 
 export const runtime = 'nodejs';
 
@@ -9,21 +11,6 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
-
-const getStripe = () => {
-  const apiKey = process.env.STRIPE_SECRET_KEY;
-  if (!apiKey) {
-    throw new Error('STRIPE_SECRET_KEY is not defined.');
-  }
-  return new Stripe(apiKey, {
-    apiVersion: '2023-10-16',
-  });
-};
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kfydsuuelaxaffntdjxh.supabase.co';
-const defaultKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmeWRzdXVlbGF4YWZmbnRkanhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NDM1NDQsImV4cCI6MjA4ODExOTU0NH0._hb_RTEmoUevs3fjlv3IaZksZo7Ho3AdIdprYA1OaGQ';
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || defaultKey;
-const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
 
 export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
@@ -50,6 +37,9 @@ export async function POST(req) {
       );
     }
 
+    const supabaseAdmin = getSupabaseAdminClient();
+    const { stripe } = await resolveStripeClientAndCredentials(supabaseAdmin);
+
     let customerId = null;
 
     // 1. Look up stripe_customer_id in Supabase user_settings
@@ -67,7 +57,7 @@ export async function POST(req) {
 
     // 2. If not found in DB, search Stripe by userEmail
     if (!customerId && userEmail) {
-      const customers = await getStripe().customers.list({
+      const customers = await stripe.customers.list({
         email: userEmail.toLowerCase().trim(),
         limit: 1,
       });
@@ -75,7 +65,6 @@ export async function POST(req) {
       if (customers.data.length > 0) {
         customerId = customers.data[0].id;
 
-        // Cache customerId in user_settings if userId is known
         if (userId) {
           await supabaseAdmin
             .from('user_settings')
@@ -87,14 +76,17 @@ export async function POST(req) {
 
     if (!customerId) {
       return NextResponse.json(
-        { error: 'No active Stripe billing customer was found for your account. Please subscribe to access the billing portal.' },
+        {
+          error:
+            'No active Stripe billing customer was found for your account. Please subscribe to access the billing portal.',
+        },
         { status: 404, headers: corsHeaders }
       );
     }
 
     // 3. Create Stripe Billing Portal session
     const appOrigin = returnUrl || process.env.NEXT_PUBLIC_APP_URL || 'https://app.0machine.com';
-    const portalSession = await getStripe().billingPortal.sessions.create({
+    const portalSession = await stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: `${appOrigin}/settings`,
     });
@@ -109,4 +101,3 @@ export async function POST(req) {
     );
   }
 }
-

@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
 import {
   CANONICAL_AI_PACKS,
   CANONICAL_SUBSCRIPTION_ITEMS,
-  DEFAULT_SUPABASE_URL,
   encodeSignedOrderToken,
   getPayPalAccessToken,
+  getSupabaseAdminClient,
   resolveGatewayCredentials,
 } from '../../lib/payment-vault';
 
@@ -17,13 +16,6 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
-const defaultKey =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmeWRzdXVlbGF4YWZmbnRkanhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NDM1NDQsImV4cCI6MjA4ODExOTU0NH0._hb_RTEmoUevs3fjlv3IaZksZo7Ho3AdIdprYA1OaGQ';
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || defaultKey;
-const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
 
 // Verified Stripe Subscription Price IDs
 const STRIPE_PRICES = {
@@ -77,16 +69,13 @@ export async function POST(req) {
     const appOrigin = redirectOrigin || process.env.NEXT_PUBLIC_APP_URL || 'https://app.0machine.com';
     const apiOrigin = new URL(req.url).origin;
 
-    // Fetch gateway configuration from public.payment_gateways if service_role is available
-    let gatewayRow = null;
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const { data } = await supabaseAdmin
-        .from('payment_gateways')
-        .select('*')
-        .eq('id', provider)
-        .maybeSingle();
-      gatewayRow = data || null;
-    }
+    const supabaseAdmin = getSupabaseAdminClient();
+    const { data: fetchedGatewayRow } = await supabaseAdmin
+      .from('payment_gateways')
+      .select('*')
+      .eq('id', provider)
+      .maybeSingle();
+    const gatewayRow = fetchedGatewayRow || null;
 
     if (gatewayRow && !gatewayRow.enabled) {
       return NextResponse.json(

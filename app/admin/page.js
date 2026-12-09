@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -142,6 +142,9 @@ export default function AdminDashboard() {
   // Core Console Data
   const [stats, setStats] = useState({ dbSize: 0, tableSizes: {} });
   const [usersList, setUsersList] = useState([]);
+  const [usersGlobalSummary, setUsersGlobalSummary] = useState(null);
+  const [serverDesignCategories, setServerDesignCategories] = useState([]);
+  const [serverUnreadMessagesCount, setServerUnreadMessagesCount] = useState(null);
   const [messages, setMessages] = useState([]);
   const [designs, setDesigns] = useState([]);
   const [blogs, setBlogs] = useState([]);
@@ -151,8 +154,20 @@ export default function AdminDashboard() {
     totalPurchased: 0,
     totalUsed: 0,
     activeWallets: 0,
+    manualReviewCount: 0,
+    inflightDebitedCount: 0,
   });
   const [aiTransactions, setAiTransactions] = useState([]);
+  const [pendingGenerations, setPendingGenerations] = useState([]);
+  const [paginations, setPaginations] = useState({
+    users: { page: 1, pageSize: 50, totalCount: 0, totalPages: 1 },
+    designs: { page: 1, pageSize: 50, totalCount: 0, totalPages: 1 },
+    messages: { page: 1, pageSize: 25, totalCount: 0, totalPages: 1 },
+    transactions: { page: 1, pageSize: 30, totalCount: 0, totalPages: 1 },
+    blogs: { page: 1, pageSize: 25, totalCount: 0, totalPages: 1 },
+  });
+  const [pageLoadingSection, setPageLoadingSection] = useState(null);
+  const bootstrapLoadedRef = useRef(false);
   const [stripePromos, setStripePromos] = useState([]);
   const [stripeError, setStripeError] = useState(null);
   const [paymentGateways, setPaymentGateways] = useState(DEFAULT_GATEWAYS_PREVIEW);
@@ -391,6 +406,88 @@ export default function AdminDashboard() {
     return json;
   };
 
+  const fetchAdminSectionPage = async (section, paramsObj = {}) => {
+    if (!session?.access_token) return null;
+    setPageLoadingSection(section);
+    try {
+      const qs = new URLSearchParams({ section, ...paramsObj });
+      const res = await fetch(`/api/admin/console?${qs.toString()}`, {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || `Failed to load ${section} page`);
+      }
+
+      if (section === "users") {
+        setUsersList(json.users || []);
+        if (json.usersSummary) setUsersGlobalSummary(json.usersSummary);
+        if (json.pagination) {
+          setPaginations((prev) => ({ ...prev, users: json.pagination }));
+        }
+      } else if (section === "designs") {
+        setDesigns(json.designs || []);
+        if (json.pagination) {
+          setPaginations((prev) => ({ ...prev, designs: json.pagination }));
+        }
+      } else if (section === "messages") {
+        setMessages(json.messages || []);
+        if (typeof json.unreadMessagesCount === "number") {
+          setServerUnreadMessagesCount(json.unreadMessagesCount);
+        }
+        if (json.pagination) {
+          setPaginations((prev) => ({ ...prev, messages: json.pagination }));
+        }
+      } else if (section === "transactions") {
+        setAiTransactions(json.aiTransactions || []);
+        if (json.pagination) {
+          setPaginations((prev) => ({ ...prev, transactions: json.pagination }));
+        }
+      } else if (section === "blogs") {
+        setBlogs(json.blogs || []);
+        if (json.pagination) {
+          setPaginations((prev) => ({ ...prev, blogs: json.pagination }));
+        }
+      }
+      return json;
+    } catch (err) {
+      showNotification(err.message, "error");
+      return null;
+    } finally {
+      setPageLoadingSection(null);
+    }
+  };
+
+  // Debounced server-side search & plan filtering across all users pages
+  useEffect(() => {
+    if (!bootstrapLoadedRef.current || !session?.access_token) return;
+    const timer = setTimeout(() => {
+      fetchAdminSectionPage("users", {
+        page: "1",
+        pageSize: String(paginations.users.pageSize || 50),
+        plan: planFilter,
+        search: userSearchQuery.trim(),
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [userSearchQuery, planFilter]);
+
+  // Debounced server-side search & category filtering across all designs pages
+  useEffect(() => {
+    if (!bootstrapLoadedRef.current || !session?.access_token) return;
+    const timer = setTimeout(() => {
+      fetchAdminSectionPage("designs", {
+        page: "1",
+        pageSize: String(paginations.designs.pageSize || 50),
+        category: designCategoryFilter,
+        search: designSearch.trim(),
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [designSearch, designCategoryFilter]);
+
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
@@ -407,15 +504,23 @@ export default function AdminDashboard() {
         }
 
         setUsersList(json.users || []);
+        if (json.usersSummary) setUsersGlobalSummary(json.usersSummary);
+        if (Array.isArray(json.designCategories)) setServerDesignCategories(json.designCategories);
+        if (typeof json.unreadMessagesCount === "number") {
+          setServerUnreadMessagesCount(json.unreadMessagesCount);
+        }
         setAiSummary(
           json.aiSummary || {
             totalBalance: 0,
             totalPurchased: 0,
             totalUsed: 0,
             activeWallets: 0,
+            manualReviewCount: 0,
+            inflightDebitedCount: 0,
           }
         );
         setAiTransactions(json.aiTransactions || []);
+        setPendingGenerations(json.pendingGenerations || []);
         setStripePromos(json.stripePromos || []);
         setStripeError(json.stripeError || null);
         if (Array.isArray(json.paymentGateways) && json.paymentGateways.length > 0) {
@@ -426,9 +531,13 @@ export default function AdminDashboard() {
         setMessages(json.messages || []);
         setBlogs(json.blogs || []);
         setAnalyticsEvents(json.analyticsEvents || []);
+        if (json.paginations) {
+          setPaginations((prev) => ({ ...prev, ...json.paginations }));
+        }
         if (json.dbStats) {
           setStats(json.dbStats);
         }
+        bootstrapLoadedRef.current = true;
         return;
       }
 
@@ -470,9 +579,16 @@ export default function AdminDashboard() {
   // ==========================================
   const handleMarkMessageRead = async (id, status) => {
     try {
-      const { error } = await supabase.from("contact_messages").update({ status }).eq("id", id);
-      if (error) throw error;
-      fetchDashboardData();
+      if (session?.access_token) {
+        await callAdminApi({ action: "mark_message_read", id, status });
+      } else {
+        const { error } = await supabase.from("contact_messages").update({ status }).eq("id", id);
+        if (error) throw error;
+      }
+      await fetchAdminSectionPage("messages", {
+        page: String(paginations.messages.page || 1),
+        pageSize: String(paginations.messages.pageSize || 25),
+      });
       showNotification(`Message marked as ${status}`);
     } catch (err) {
       showNotification(err.message, "error");
@@ -482,9 +598,16 @@ export default function AdminDashboard() {
   const handleDeleteMessage = async (id) => {
     if (!confirm("Are you sure you want to delete this message?")) return;
     try {
-      const { error } = await supabase.from("contact_messages").delete().eq("id", id);
-      if (error) throw error;
-      fetchDashboardData();
+      if (session?.access_token) {
+        await callAdminApi({ action: "delete_message", id });
+      } else {
+        const { error } = await supabase.from("contact_messages").delete().eq("id", id);
+        if (error) throw error;
+      }
+      await fetchAdminSectionPage("messages", {
+        page: String(paginations.messages.page || 1),
+        pageSize: String(paginations.messages.pageSize || 25),
+      });
       showNotification("Message deleted successfully");
     } catch (err) {
       showNotification(err.message, "error");
@@ -498,15 +621,34 @@ export default function AdminDashboard() {
     }
     setActionBusy(true);
     try {
+      const idempotencyKey = `gift_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
       await callAdminApi({
         action: "gift_credits",
         userId: targetUserId,
         credits: Number(creditsAmount),
         note: noteText,
+        idempotencyKey,
       });
       showNotification(`+${creditsAmount} AI Credits added to user wallet!`);
       setGiftNote("");
       setModalCreditNote("");
+      await fetchDashboardData();
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRunAiCreditRecovery = async () => {
+    setActionBusy(true);
+    try {
+      const res = await callAdminApi({ action: "run_ai_credit_recovery" });
+      showNotification(
+        `Recovery sweep complete: ${res.refundedCount || 0} refunded, ${
+          res.escalatedManualReviewCount || 0
+        } escalated to manual review.`
+      );
       await fetchDashboardData();
     } catch (err) {
       showNotification(err.message, "error");
@@ -539,7 +681,28 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleExportUsersCsv = (rowsToExport) => {
+  const handleExportUsersCsv = async (fallbackRows) => {
+    let rowsToExport = fallbackRows || [];
+    if (session?.access_token && riskFilter === "all") {
+      try {
+        const qs = new URLSearchParams({
+          section: "users_export",
+          plan: planFilter,
+          search: userSearchQuery.trim(),
+        });
+        const res = await fetch(`/api/admin/console?${qs.toString()}`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json.users)) {
+            rowsToExport = json.users;
+          }
+        }
+      } catch {
+        // fallback to loaded rows
+      }
+    }
     if (!rowsToExport || rowsToExport.length === 0) {
       showNotification("No users in the current filter to export.", "error");
       return;
@@ -939,17 +1102,28 @@ export default function AdminDashboard() {
       return;
     }
     try {
-      const payload = {
-        title: blogForm.title,
-        slug: blogForm.slug.toLowerCase().trim().replace(/\s+/g, "-"),
-        excerpt: blogForm.excerpt || null,
-        content: blogForm.content,
-        cover_image: blogForm.cover_image || null,
-        author: "0Machine Team",
-      };
-
-      const { error } = await supabase.from("blogs").insert([payload]);
-      if (error) throw error;
+      const cleanSlug = blogForm.slug.toLowerCase().trim().replace(/\s+/g, "-");
+      if (session?.access_token) {
+        await callAdminApi({
+          action: "create_blog",
+          title: blogForm.title,
+          slug: cleanSlug,
+          excerpt: blogForm.excerpt || null,
+          content: blogForm.content,
+          cover_image: blogForm.cover_image || null,
+        });
+      } else {
+        const payload = {
+          title: blogForm.title,
+          slug: cleanSlug,
+          excerpt: blogForm.excerpt || null,
+          content: blogForm.content,
+          cover_image: blogForm.cover_image || null,
+          author: "0Machine Team",
+        };
+        const { error } = await supabase.from("blogs").insert([payload]);
+        if (error) throw error;
+      }
 
       showNotification("Blog post published successfully!");
       setBlogForm({ title: "", slug: "", excerpt: "", content: "", cover_image: "" });
@@ -962,8 +1136,12 @@ export default function AdminDashboard() {
   const handleDeleteBlog = async (id) => {
     if (!confirm("Are you sure you want to delete this blog post?")) return;
     try {
-      const { error } = await supabase.from("blogs").delete().eq("id", id);
-      if (error) throw error;
+      if (session?.access_token) {
+        await callAdminApi({ action: "delete_blog", id });
+      } else {
+        const { error } = await supabase.from("blogs").delete().eq("id", id);
+        if (error) throw error;
+      }
       fetchDashboardData();
       showNotification("Blog post deleted successfully");
     } catch (err) {
@@ -1141,20 +1319,53 @@ export default function AdminDashboard() {
     );
   }
 
+  // Pre-index analyticsEvents in O(E) once per fetch instead of O(U * E) nested scans per keystroke
+  const analyticsEventsIndex = useMemo(() => {
+    const byUserId = new Map();
+    const byEmail = new Map();
+    for (const ev of analyticsEvents) {
+      const uid = ev.user_id || ev.metadata?.user_id || ev.metadata?.userId || null;
+      if (uid) {
+        const bucket = byUserId.get(uid);
+        if (bucket) bucket.push(ev);
+        else byUserId.set(uid, [ev]);
+      }
+      const em = ev.metadata?.email ? String(ev.metadata.email).toLowerCase().trim() : null;
+      if (em) {
+        const bucket = byEmail.get(em);
+        if (bucket) bucket.push(ev);
+        else byEmail.set(em, [ev]);
+      }
+    }
+    return { byUserId, byEmail };
+  }, [analyticsEvents]);
+
   // ==========================================
   // DERIVED METRICS & FILTERS
   // ==========================================
-  const unreadMessagesCount = messages.filter((m) => m.status === "unread").length;
-  const activeSubsCount = usersList.filter(
-    (u) => u.subscription_status === "active" || u.subscription_status === "trialing"
-  ).length;
+  const unreadMessagesCount =
+    serverUnreadMessagesCount !== null
+      ? serverUnreadMessagesCount
+      : messages.filter((m) => m.status === "unread").length;
+  const totalUsersCount = usersGlobalSummary?.totalUsers ?? paginations.users.totalCount ?? usersList.length;
+  const totalMessagesCount = paginations.messages.totalCount || messages.length;
+  const totalDesignsCount = paginations.designs.totalCount || designs.length;
+  const activeSubsCount =
+    usersGlobalSummary?.activeSubsCount ??
+    usersList.filter(
+      (u) => u.subscription_status === "active" || u.subscription_status === "trialing"
+    ).length;
   const activeStripePromosCount = stripePromos.filter((p) => p.active).length;
 
   const getUserMRR = (user) => {
     if (!user) return 0;
     const isPaidActive =
       user.subscription_status === "active" ||
-      (user.plan === "pro" && user.subscription_status !== "trialing" && user.subscription_status !== "free" && user.subscription_status !== "cancelled") ||
+      (user.plan === "pro" &&
+        user.subscription_status !== "trialing" &&
+        user.subscription_status !== "free" &&
+        user.subscription_status !== "cancelled" &&
+        user.subscription_status !== "canceled") ||
       (user.plan === "starter" && user.subscription_status === "active");
     if (!isPaidActive) return 0;
     if (
@@ -1164,6 +1375,7 @@ export default function AdminDashboard() {
       return 69;
     if (
       user.subscription_price_id === "price_1TAtn4GNkz6GTxuMwTn9DjU3" ||
+      user.subscription_price_id === "price_1U0sHpGNkz6GTxuMMsaB6NUp" ||
       user.plan === "starter" ||
       user.plan === "hobbyist"
     )
@@ -1173,16 +1385,16 @@ export default function AdminDashboard() {
 
   const getUserActivityInfo = (user) => {
     const userId = user.user_id;
-    const uEmail = user.email ? user.email.toLowerCase() : "";
+    const uEmail = user.email ? user.email.toLowerCase().trim() : "";
 
-    const userEvents = analyticsEvents.filter(
-      (e) =>
-        (userId &&
-          (e.user_id === userId ||
-            e.metadata?.user_id === userId ||
-            e.metadata?.userId === userId)) ||
-        (uEmail && e.metadata?.email && String(e.metadata.email).toLowerCase() === uEmail)
-    );
+    const byIdEvents = (userId && analyticsEventsIndex.byUserId.get(userId)) || [];
+    const byEmailEvents = (uEmail && analyticsEventsIndex.byEmail.get(uEmail)) || [];
+    const userEvents =
+      byIdEvents.length > 0 && byEmailEvents.length > 0
+        ? Array.from(new Set([...byIdEvents, ...byEmailEvents]))
+        : byIdEvents.length > 0
+        ? byIdEvents
+        : byEmailEvents;
 
     let lastActiveMs = Math.max(
       user.last_sign_in_at ? new Date(user.last_sign_in_at).getTime() : 0,
@@ -1250,23 +1462,30 @@ export default function AdminDashboard() {
 
   const inactiveProMRR = inactiveProUsers.reduce((sum, item) => sum + item.stats.mrr, 0);
 
-  const freeUsersCount = usersList.filter(
-    (u) =>
-      u.subscription_status !== "active" &&
-      u.subscription_status !== "trialing" &&
-      u.plan !== "pro" &&
-      u.plan !== "starter"
-  ).length;
-  const proUsersCount = usersList.filter(
-    (u) =>
-      u.subscription_status === "active" ||
-      u.subscription_status === "trialing" ||
-      u.plan === "pro"
-  ).length;
-  const activeSubsCountFull = usersList.filter(
-    (u) => u.subscription_status === "active" || u.subscription_status === "trialing"
-  ).length;
-  const currentMRR = usersList.reduce((sum, u) => sum + getUserMRR(u), 0);
+  const freeUsersCount =
+    usersGlobalSummary?.freeUsersCount ??
+    usersList.filter(
+      (u) =>
+        u.subscription_status !== "active" &&
+        u.subscription_status !== "trialing" &&
+        u.plan !== "pro" &&
+        u.plan !== "starter"
+    ).length;
+  const proUsersCount =
+    usersGlobalSummary?.proUsersCount ??
+    usersList.filter(
+      (u) =>
+        u.subscription_status === "active" ||
+        u.subscription_status === "trialing" ||
+        u.plan === "pro"
+    ).length;
+  const activeSubsCountFull =
+    usersGlobalSummary?.activeSubsCount ??
+    usersList.filter(
+      (u) => u.subscription_status === "active" || u.subscription_status === "trialing"
+    ).length;
+  const currentMRR =
+    usersGlobalSummary?.currentMRR ?? usersList.reduce((sum, u) => sum + getUserMRR(u), 0);
 
   const getPeriodCutoffMs = (filter) => {
     if (filter === "7d") return 7 * 24 * 60 * 60 * 1000;
@@ -1346,10 +1565,11 @@ export default function AdminDashboard() {
 
   const filteredUsersList = getFilteredUsers();
 
-  // Filtered Designs List
-  const designCategories = Array.from(
-    new Set(designs.map((d) => d.category).filter(Boolean))
-  ).sort();
+  // Filtered Designs List (Uses server categories when available)
+  const designCategories =
+    serverDesignCategories.length > 0
+      ? serverDesignCategories
+      : Array.from(new Set(designs.map((d) => d.category).filter(Boolean))).sort();
 
   const filteredDesigns = designs.filter((d) => {
     const tags = Array.isArray(d.tags) ? d.tags : [];
@@ -1467,7 +1687,7 @@ export default function AdminDashboard() {
           id: "subscriptions",
           label: "Subscriptions",
           icon: Users,
-          badge: usersList.length,
+          badge: totalUsersCount,
         },
         {
           id: "messages",
@@ -1511,7 +1731,7 @@ export default function AdminDashboard() {
     {
       group: "Content & Assets",
       items: [
-        { id: "designs", label: "Design Library", icon: FolderOpen, badge: designs.length },
+        { id: "designs", label: "Design Library", icon: FolderOpen, badge: totalDesignsCount },
         { id: "blogs", label: "SEO Blogs", icon: FileText },
       ],
     },
@@ -1520,6 +1740,38 @@ export default function AdminDashboard() {
   const activeNavItem =
     navGroups.flatMap((g) => g.items).find((item) => item.id === activeTab) ||
     navGroups[0].items[0];
+
+  const renderPaginationControls = (sectionKey, paginationObj, onSelectPage) => {
+    if (!paginationObj || paginationObj.totalPages <= 1) return null;
+    const busy = pageLoadingSection === sectionKey;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-4 border-t border-white/10 text-xs">
+        <span className="text-gray-400 font-mono">
+          Page <strong className="text-white">{paginationObj.page}</strong> of{" "}
+          <strong className="text-white">{paginationObj.totalPages}</strong> ·{" "}
+          <strong className="text-[#B1FA63]">{paginationObj.totalCount}</strong> total records
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={busy || paginationObj.page <= 1}
+            onClick={() => onSelectPage(paginationObj.page - 1)}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/10 disabled:opacity-40 border border-white/10 text-white font-semibold cursor-pointer"
+          >
+            ← Previous
+          </button>
+          <button
+            type="button"
+            disabled={busy || paginationObj.page >= paginationObj.totalPages}
+            onClick={() => onSelectPage(paginationObj.page + 1)}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/10 disabled:opacity-40 border border-white/10 text-white font-semibold cursor-pointer"
+          >
+            Next →
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const renderSidebarContent = () => (
     <div className="flex flex-col justify-between h-full">
@@ -1765,7 +2017,7 @@ export default function AdminDashboard() {
                     </span>
                   </div>
                   <h3 className="text-3xl font-bold text-white font-[Outfit]">
-                    {usersList.length}
+                    {totalUsersCount}
                   </h3>
                   <p className="text-[11px] text-gray-400 mt-1.5">
                     {activeSubsCount} active Pro / Trial · ${currentMRR} MRR
@@ -1798,7 +2050,7 @@ export default function AdminDashboard() {
                       <Mail size={16} />
                     </span>
                   </div>
-                  <h3 className="text-3xl font-bold text-white font-[Outfit]">{messages.length}</h3>
+                  <h3 className="text-3xl font-bold text-white font-[Outfit]">{totalMessagesCount}</h3>
                   <p className="text-[11px] text-amber-400 mt-1.5">
                     {unreadMessagesCount} unread inquiries pending
                   </p>
@@ -2080,7 +2332,13 @@ export default function AdminDashboard() {
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 border border-[#B1FA63]/35 text-[#B1FA63] text-xs font-bold transition-colors cursor-pointer"
                     >
                       <Download size={14} />
-                      <span>Export CSV ({filteredUsersList.length})</span>
+                      <span>
+                        Export CSV (
+                        {riskFilter === "all"
+                          ? paginations.users.totalCount || filteredUsersList.length
+                          : filteredUsersList.length}
+                        )
+                      </span>
                     </button>
 
                     <div className="flex items-center gap-1 bg-dark-900 border border-white/10 p-1 rounded-xl text-xs">
@@ -2110,7 +2368,7 @@ export default function AdminDashboard() {
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
                   <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Total Users</span>
-                    <div className="text-2xl font-bold text-white mt-1">{usersList.length}</div>
+                    <div className="text-2xl font-bold text-white mt-1">{totalUsersCount}</div>
                   </div>
                   <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Free Tier</span>
@@ -2337,6 +2595,15 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+
+                {renderPaginationControls("users", paginations.users, (nextPage) =>
+                  fetchAdminSectionPage("users", {
+                    page: String(nextPage),
+                    pageSize: String(paginations.users.pageSize || 50),
+                    plan: planFilter,
+                    search: userSearchQuery.trim(),
+                  })
+                )}
               </div>
             </div>
           )}
@@ -2417,6 +2684,13 @@ export default function AdminDashboard() {
                     </div>
                   )}
                 </div>
+
+                {renderPaginationControls("messages", paginations.messages, (nextPage) =>
+                  fetchAdminSectionPage("messages", {
+                    page: String(nextPage),
+                    pageSize: String(paginations.messages.pageSize || 25),
+                  })
+                )}
               </div>
             </div>
           )}
@@ -2563,9 +2837,27 @@ export default function AdminDashboard() {
 
                 {/* Recent AI Credit Ledger Table */}
                 <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden">
-                  <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">
-                    Recent AI Credit Transactions Ledger
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                      <h3 className="text-lg font-bold text-white font-[Outfit]">
+                        Recent AI Credit Transactions Ledger
+                      </h3>
+                      {(aiSummary.manualReviewCount > 0 || aiSummary.inflightDebitedCount > 0) && (
+                        <p className="text-[11px] text-amber-400 font-mono mt-0.5">
+                          Gate 1 Monitor: {aiSummary.inflightDebitedCount || 0} in-flight ·{" "}
+                          {aiSummary.manualReviewCount || 0} manual review
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={handleRunAiCreditRecovery}
+                      className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      {actionBusy ? "Running Sweep..." : "↺ Sweep Stale AI Leases"}
+                    </button>
+                  </div>
                   <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
@@ -2622,6 +2914,13 @@ export default function AdminDashboard() {
                       </tbody>
                     </table>
                   </div>
+
+                  {renderPaginationControls("transactions", paginations.transactions, (nextPage) =>
+                    fetchAdminSectionPage("transactions", {
+                      page: String(nextPage),
+                      pageSize: String(paginations.transactions.pageSize || 30),
+                    })
+                  )}
                 </div>
               </div>
             </div>
@@ -3494,7 +3793,7 @@ export default function AdminDashboard() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
                   <div>
                     <h3 className="text-lg font-bold text-white font-[Outfit]">
-                      Designs Vault ({filteredDesigns.length} / {designs.length})
+                      Designs Vault ({filteredDesigns.length} shown / {totalDesignsCount} total)
                     </h3>
                     <p className="text-xs text-gray-400">
                       Click tier badge to toggle Free Sample vs Pro Vault
@@ -3638,6 +3937,15 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+
+                {renderPaginationControls("designs", paginations.designs, (nextPage) =>
+                  fetchAdminSectionPage("designs", {
+                    page: String(nextPage),
+                    pageSize: String(paginations.designs.pageSize || 50),
+                    category: designCategoryFilter,
+                    search: designSearch.trim(),
+                  })
+                )}
               </div>
             </div>
           )}
@@ -3777,6 +4085,13 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+
+                {renderPaginationControls("blogs", paginations.blogs, (nextPage) =>
+                  fetchAdminSectionPage("blogs", {
+                    page: String(nextPage),
+                    pageSize: String(paginations.blogs.pageSize || 25),
+                  })
+                )}
               </div>
             </div>
           )}

@@ -1,46 +1,96 @@
 import { NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
-import { sendSubscriptionReceiptEmail } from '../../../lib/email';
+import {
+  PRO_STRIPE_PRICE_IDS,
+  STARTER_STRIPE_PRICE_IDS,
+  getSupabaseAdminClient,
+  resolveAuthUserIdByEmail,
+  resolveStripeClientAndCredentials,
+  sendSubscriptionReceiptOnce,
+} from '../../../lib/payment-vault';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-const getStripe = () => {
-  const apiKey = process.env.STRIPE_SECRET_KEY;
-  if (!apiKey) {
-    throw new Error('STRIPE_SECRET_KEY is not defined in environment variables.');
-  }
-  return new Stripe(apiKey, {
-    apiVersion: '2023-10-16',
+const STRIPE_STALE_PROCESSING_MS = 2 * 60 * 1000;
+
+async function claimStripeWebhookEvent(supabaseAdmin, eventId, eventType) {
+  const nowIso = new Date().toISOString();
+  const { error: insertErr } = await supabaseAdmin.from('stripe_webhook_events').insert({
+    event_id: eventId,
+    event_type: eventType,
+    status: 'processing',
+    processed_at: nowIso,
   });
-};
 
-const getSupabaseAdmin = () => {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error('Server configuration error: missing Supabase service role credentials.');
+  if (!insertErr) {
+    return { claimed: true, duplicate: false };
   }
-  return createClient(supabaseUrl, serviceRoleKey);
-};
 
-// Verified Pro & Legacy Price IDs to guarantee existing subscribers retain full access
-const PRO_PRICE_IDS = new Set([
-  'price_1TuaQPGNkz6GTxuMEEjO6kny', // 0Machine Pro Workshop ($19/mo canonical)
-  'price_1U0sHtGNkz6GTxuMtY8nj81a', // 0machine Pro Monthly ($19/mo)
-  'price_1U0sHkGNkz6GTxuMW2LnYzpW', // 0machine Pro Annual ($149/yr)
-  'price_1TuaQVGNkz6GTxuMi59lGKB5', // 0Machine Industrial
-]);
+  if (insertErr.code !== '23505') {
+    throw insertErr;
+  }
 
-const STARTER_PRICE_IDS = new Set([
-  'price_1TAtn4GNkz6GTxuMwTn9DjU3', // 0machine Starter ($9/mo legacy)
-  'price_1U0sHpGNkz6GTxuMMsaB6NUp', // 0machine Starter Annual ($79/yr legacy)
-]);
+  const { data: existing, error: selErr } = await supabaseAdmin
+    .from('stripe_webhook_events')
+    .select('status, processed_at')
+    .eq('event_id', eventId)
+    .maybeSingle();
+
+  if (selErr) throw selErr;
+  if (!existing) {
+    return { claimed: false, duplicate: true };
+  }
+
+  if (existing.status === 'processed') {
+    return { claimed: false, duplicate: true };
+  }
+
+  const ageMs = Date.now() - new Date(existing.processed_at || 0).getTime();
+  if (existing.status === 'processing' && ageMs >= STRIPE_STALE_PROCESSING_MS) {
+    const { data: reclaimed, error: reclaimErr } = await supabaseAdmin
+      .from('stripe_webhook_events')
+      .update({ processed_at: nowIso, event_type: eventType })
+      .eq('event_id', eventId)
+      .eq('status', 'processing')
+      .eq('processed_at', existing.processed_at)
+      .select('event_id');
+
+    if (!reclaimErr && Array.isArray(reclaimed) && reclaimed.length > 0) {
+      return { claimed: true, duplicate: false, reclaimed: true };
+    }
+  }
+
+  return { claimed: false, duplicate: true };
+}
+
+async function completeStripeWebhookEvent(supabaseAdmin, eventId) {
+  await supabaseAdmin
+    .from('stripe_webhook_events')
+    .update({
+      status: 'processed',
+      processed_at: new Date().toISOString(),
+    })
+    .eq('event_id', eventId);
+}
+
+async function releaseStripeWebhookEvent(supabaseAdmin, eventId) {
+  await supabaseAdmin
+    .from('stripe_webhook_events')
+    .delete()
+    .eq('event_id', eventId)
+    .eq('status', 'processing');
+}
 
 export async function POST(req) {
   let supabaseAdmin;
+  let stripe;
+  let webhookSecret;
+
   try {
-    supabaseAdmin = getSupabaseAdmin();
+    supabaseAdmin = getSupabaseAdminClient();
+    const resolved = await resolveStripeClientAndCredentials(supabaseAdmin);
+    stripe = resolved.stripe;
+    webhookSecret = resolved.creds.webhookSecret;
   } catch (configErr) {
     console.error('[STRIPE WEBHOOK CONFIG ERROR]', configErr.message);
     return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
@@ -48,7 +98,6 @@ export async function POST(req) {
 
   const bodyText = await req.text();
   const sig = req.headers.get('stripe-signature');
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
   // 1. Strict Signature & Secret Validation (Zero Unsigned Fallback)
   if (!webhookSecret) {
@@ -63,7 +112,7 @@ export async function POST(req) {
 
   let event;
   try {
-    event = getStripe().webhooks.constructEvent(bodyText, sig, webhookSecret);
+    event = stripe.webhooks.constructEvent(bodyText, sig, webhookSecret);
   } catch (err) {
     console.error(`[STRIPE WEBHOOK SECURITY ALERT] Signature verification failed: ${err.message}`);
     return NextResponse.json({ error: `Webhook Signature Verification Failed: ${err.message}` }, { status: 400 });
@@ -71,49 +120,60 @@ export async function POST(req) {
 
   console.log(`[STRIPE WEBHOOK] Verified signature for event: ${event.type} [ID: ${event.id}]`);
 
-  // 2. Idempotency Check: Prevent duplicate processing of the same Stripe event
+  // 2. Atomic Claim-First Idempotency Check
   try {
-    const { data: existingEvent } = await supabaseAdmin
-      .from('stripe_webhook_events')
-      .select('event_id')
-      .eq('event_id', event.id)
-      .maybeSingle();
-
-    if (existingEvent) {
-      console.log(`[STRIPE WEBHOOK IDEMPOTENCY] Event ${event.id} already processed. Returning HTTP 200.`);
+    const claim = await claimStripeWebhookEvent(supabaseAdmin, event.id, event.type);
+    if (!claim.claimed) {
+      console.log(`[STRIPE WEBHOOK IDEMPOTENCY] Event ${event.id} already processed or in-flight. Returning HTTP 200.`);
       return NextResponse.json({ received: true, duplicate: true });
     }
   } catch (idempotencyErr) {
-    // Graceful fallback if table is pending migration
-    console.warn('[STRIPE WEBHOOK IDEMPOTENCY] Check warning (table may be pending migration):', idempotencyErr.message);
+    console.error('[STRIPE WEBHOOK IDEMPOTENCY ERROR]:', idempotencyErr.message);
+    return NextResponse.json({ error: 'Webhook idempotency lock failed' }, { status: 500 });
   }
 
-  // 3. Subscription Lifecycle Event Routing
+  // 3. Subscription & AI Credit Lifecycle Event Routing
   try {
     switch (event.type) {
-      // Event: User completed checkout
-      case 'checkout.session.completed': {
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
         const session = event.data.object;
-        console.log(`[STRIPE WEBHOOK] Handling checkout.session.completed [Session: ${session.id}]`);
+        console.log(`[STRIPE WEBHOOK] Handling ${event.type} [Session: ${session.id}, payment_status: ${session.payment_status}]`);
+
+        const isPaymentCleared =
+          session.payment_status === 'paid' || session.payment_status === 'no_payment_required';
+
+        if (!isPaymentCleared) {
+          console.log(
+            `[STRIPE WEBHOOK] Session ${session.id} payment_status is "${session.payment_status}" (awaiting async settlement).`
+          );
+          break;
+        }
 
         // 1. Handle Subscription Checkout Sessions
         if (session.mode === 'subscription') {
           const userId = session.metadata?.userId || session.client_reference_id || '';
-          const customerId = session.customer;
-          const subscriptionId = session.subscription;
+          const customerId = typeof session.customer === 'object' ? session.customer?.id : session.customer;
+          const subscriptionId =
+            typeof session.subscription === 'object' ? session.subscription?.id : session.subscription;
           const customerEmail = session.customer_details?.email || session.customer_email || '';
-          const requestedPlan = session.metadata?.plan || 'pro';
-          const cycle = session.metadata?.cycle || 'monthly';
+          const requestedPlan = session.metadata?.plan === 'starter' ? 'starter' : 'pro';
+          let cycle = session.metadata?.cycle === 'annual' ? 'annual' : 'monthly';
 
           let subscriptionStatus = 'active';
-          let currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          let currentPeriodEnd = new Date(
+            Date.now() + (cycle === 'annual' ? 365 : 30) * 24 * 60 * 60 * 1000
+          ).toISOString();
           let priceId = null;
 
           if (subscriptionId && typeof subscriptionId === 'string') {
             try {
-              const sub = await getStripe().subscriptions.retrieve(subscriptionId);
+              const sub = await stripe.subscriptions.retrieve(subscriptionId);
               subscriptionStatus = sub.status;
               priceId = sub.items?.data[0]?.price?.id || null;
+              const interval = sub.items?.data[0]?.price?.recurring?.interval;
+              if (interval === 'year') cycle = 'annual';
+              else if (interval === 'month') cycle = 'monthly';
               if (sub.current_period_end) {
                 currentPeriodEnd = new Date(sub.current_period_end * 1000).toISOString();
               }
@@ -122,14 +182,16 @@ export async function POST(req) {
             }
           }
 
-          // Determine verified plan based on Stripe Price ID or metadata
           let resolvedPlan = requestedPlan;
           if (priceId) {
-            if (PRO_PRICE_IDS.has(priceId)) resolvedPlan = 'pro';
-            else if (STARTER_PRICE_IDS.has(priceId)) resolvedPlan = 'starter';
+            if (PRO_STRIPE_PRICE_IDS.has(priceId)) resolvedPlan = 'pro';
+            else if (STARTER_STRIPE_PRICE_IDS.has(priceId)) resolvedPlan = 'starter';
           }
 
           await updateUserSubscriptionInSupabase({
+            supabaseAdmin,
+            stripe,
+            requireTargetUser: true,
             userId,
             customerEmail,
             customerId,
@@ -142,107 +204,111 @@ export async function POST(req) {
             cancelAtPeriodEnd: false,
           });
 
-          // Send confirmation receipt email if configured
+          // Send confirmation receipt email atomically (at most once across webhook + verify-session)
           if (customerEmail) {
-            try {
-              await sendSubscriptionReceiptEmail({
-                userEmail: customerEmail,
-                planName: resolvedPlan === 'starter' ? '0machine Starter' : '0machine Pro Workshop',
-                billingCycle: cycle,
-                amountPaid: cycle === 'annual' ? (resolvedPlan === 'starter' ? '$79.00' : '$149.00') : (resolvedPlan === 'starter' ? '$9.00' : '$19.00'),
-                nextBillingDate: currentPeriodEnd,
-                invoiceId: session.invoice || session.id,
-              });
-            } catch (emailErr) {
+            const receiptKey = `stripe_sub_${session.invoice || subscriptionId || session.id}`;
+            await sendSubscriptionReceiptOnce(supabaseAdmin, receiptKey, {
+              userEmail: customerEmail,
+              planName: resolvedPlan === 'starter' ? '0machine Starter' : '0machine Pro Workshop',
+              billingCycle: cycle,
+              amountPaid:
+                cycle === 'annual'
+                  ? resolvedPlan === 'starter'
+                    ? '$79.00'
+                    : '$149.00'
+                  : resolvedPlan === 'starter'
+                  ? '$9.00'
+                  : '$19.00',
+              nextBillingDate: currentPeriodEnd,
+              invoiceId: session.invoice || session.id,
+            }).catch((emailErr) => {
               console.warn('[STRIPE WEBHOOK] Email delivery warning:', emailErr.message);
-            }
+            });
           }
-        } 
+        }
         // 2. Handle AI Credit Recharge Packages (One-Time Payment)
         else if (session.metadata?.type === 'ai_recharge' || session.mode === 'payment') {
           let userId = session.metadata?.userId || session.client_reference_id || null;
-          const customerEmail = session.customer_details?.email || session.customer_email || session.metadata?.userEmail || '';
+          const customerEmail =
+            session.customer_details?.email ||
+            session.customer_email ||
+            session.metadata?.userEmail ||
+            '';
           const credits = parseInt(session.metadata?.credits, 10);
           const packageId = session.metadata?.packageId || 'pack_100';
-          const paymentRef = session.payment_intent || session.id;
+          const paymentRef =
+            typeof session.payment_intent === 'string' && session.payment_intent
+              ? session.payment_intent
+              : session.id;
 
-          // If userId missing from metadata, lookup user by email in auth.users
           if (!userId && customerEmail) {
-            try {
-              const { data: userData } = await supabaseAdmin.auth.admin.listUsers();
-              const foundUser = userData?.users?.find(
-                (u) => u.email?.toLowerCase() === customerEmail.toLowerCase()
-              );
-              if (foundUser) userId = foundUser.id;
-            } catch (userLookupErr) {
-              console.warn('[STRIPE WEBHOOK] AI recharge user lookup error:', userLookupErr.message);
-            }
+            userId = await resolveAuthUserIdByEmail(supabaseAdmin, customerEmail);
           }
 
-          if (userId && credits && credits > 0) {
-            console.log(`[STRIPE WEBHOOK] Crediting ${credits} AI credits to user ${userId} (Stripe Ref: ${paymentRef})`);
-            const { data: rpcResult, error: rpcErr } = await supabaseAdmin.rpc('add_ai_credits', {
-              p_user_id: userId,
-              p_credits: credits,
-              p_reference_id: typeof paymentRef === 'string' ? paymentRef : session.id,
-              p_description: `Purchased AI Recharge: ${credits} credits (${packageId})`,
-            });
+          if (!userId || !Number.isInteger(credits) || credits <= 0) {
+            throw new Error(
+              `AI Recharge session ${session.id} could not resolve target userId (${userId || 'null'}) or valid credits (${credits}).`
+            );
+          }
 
-            if (rpcErr) {
-              console.error('[STRIPE WEBHOOK] Failed to add AI credits in Supabase:', rpcErr);
-              throw new Error(`Failed to credit AI wallet: ${rpcErr.message}`);
+          console.log(`[STRIPE WEBHOOK] Crediting ${credits} AI credits to user ${userId} (Stripe Ref: ${paymentRef})`);
+          const { data: rpcResult, error: rpcErr } = await supabaseAdmin.rpc('add_ai_credits', {
+            p_user_id: userId,
+            p_credits: credits,
+            p_reference_id: paymentRef,
+            p_description: `Purchased AI Recharge: ${credits} credits (${packageId})`,
+          });
+
+          if (rpcErr) {
+            console.error('[STRIPE WEBHOOK] Failed to add AI credits in Supabase:', rpcErr);
+            throw new Error(`Failed to credit AI wallet: ${rpcErr.message}`);
+          }
+
+          console.log('[STRIPE WEBHOOK] AI Credits added successfully. New balance:', rpcResult?.balance);
+
+          const customerId = typeof session.customer === 'object' ? session.customer?.id : session.customer;
+          if (customerId) {
+            try {
+              await supabaseAdmin
+                .from('user_settings')
+                .update({ stripe_customer_id: customerId, updated_at: new Date().toISOString() })
+                .eq('user_id', userId);
+            } catch {
+              // Non-fatal optional customer ID linkage on credit top-up
             }
-
-            console.log(`[STRIPE WEBHOOK] AI Credits added successfully. New balance:`, rpcResult?.balance);
-
-            if (session.customer) {
-              try {
-                await supabaseAdmin
-                  .from('user_settings')
-                  .update({ stripe_customer_id: session.customer, updated_at: new Date().toISOString() })
-                  .eq('user_id', userId);
-              } catch (custErr) {
-                console.warn('[STRIPE WEBHOOK] Customer id update note:', custErr.message);
-              }
-            }
-          } else {
-            console.warn('[STRIPE WEBHOOK] AI Recharge session could not resolve userId or valid credits:', {
-              metadata: session.metadata,
-              customerEmail,
-            });
           }
         }
         break;
       }
 
-      // Event: Subscription updated (Renewal, plan change, or cancel_at_period_end set)
       case 'customer.subscription.updated': {
         const subscription = event.data.object;
         console.log(`[STRIPE WEBHOOK] Handling customer.subscription.updated [Sub: ${subscription.id}]`);
 
-        const customerId = subscription.customer;
+        const customerId = typeof subscription.customer === 'object' ? subscription.customer?.id : subscription.customer;
         const subscriptionId = subscription.id;
         const userId = subscription.metadata?.userId || '';
         const priceId = subscription.items?.data[0]?.price?.id || null;
-        const status = subscription.status; // active, past_due, canceled, trialing, incomplete
+        const status = subscription.status;
         const cycle = subscription.items?.data[0]?.price?.recurring?.interval === 'year' ? 'annual' : 'monthly';
         const cancelAtPeriodEnd = subscription.cancel_at_period_end || false;
-        const currentPeriodEnd = subscription.current_period_end 
-          ? new Date(subscription.current_period_end * 1000).toISOString() 
+        const currentPeriodEnd = subscription.current_period_end
+          ? new Date(subscription.current_period_end * 1000).toISOString()
           : new Date().toISOString();
 
-        // Determine resolved plan based on Price ID and verified status
         let resolvedPlan = 'pro';
         if (priceId) {
-          if (STARTER_PRICE_IDS.has(priceId)) resolvedPlan = 'starter';
-          else if (PRO_PRICE_IDS.has(priceId)) resolvedPlan = 'pro';
+          if (STARTER_STRIPE_PRICE_IDS.has(priceId)) resolvedPlan = 'starter';
+          else if (PRO_STRIPE_PRICE_IDS.has(priceId)) resolvedPlan = 'pro';
         }
 
-        // Access entitlement logic based on Stripe lifecycle status
         const isEntitled = status === 'active' || status === 'trialing' || status === 'past_due';
         const finalPlan = isEntitled ? resolvedPlan : 'free';
 
         await updateUserSubscriptionInSupabase({
+          supabaseAdmin,
+          stripe,
+          requireTargetUser: false,
           userId,
           customerId,
           subscriptionId,
@@ -257,16 +323,18 @@ export async function POST(req) {
         break;
       }
 
-      // Event: Subscription permanently canceled or period ended
       case 'customer.subscription.deleted': {
         const subscription = event.data.object;
         console.log(`[STRIPE WEBHOOK] Handling customer.subscription.deleted [Sub: ${subscription.id}]`);
 
-        const customerId = subscription.customer;
+        const customerId = typeof subscription.customer === 'object' ? subscription.customer?.id : subscription.customer;
         const subscriptionId = subscription.id;
         const userId = subscription.metadata?.userId || '';
 
         await updateUserSubscriptionInSupabase({
+          supabaseAdmin,
+          stripe,
+          requireTargetUser: false,
           userId,
           customerId,
           subscriptionId,
@@ -280,45 +348,53 @@ export async function POST(req) {
         break;
       }
 
-      // Event: Recurring invoice payment failed
       case 'invoice.payment_failed': {
         const invoice = event.data.object;
         console.warn(`[STRIPE WEBHOOK] Handling invoice.payment_failed for Customer: ${invoice.customer}, Invoice: ${invoice.id}`);
 
         if (invoice.subscription) {
           await updateUserSubscriptionInSupabase({
-            customerId: invoice.customer,
-            subscriptionId: invoice.subscription,
+            supabaseAdmin,
+            stripe,
+            requireTargetUser: false,
+            customerId: typeof invoice.customer === 'object' ? invoice.customer?.id : invoice.customer,
+            subscriptionId:
+              typeof invoice.subscription === 'object' ? invoice.subscription?.id : invoice.subscription,
+            customerEmail: invoice.customer_email || '',
             status: 'past_due',
           });
         }
         break;
       }
 
-      // Event: Recurring invoice payment succeeded (Renewal cycle)
       case 'invoice.payment_succeeded': {
         const invoice = event.data.object;
         console.log(`[STRIPE WEBHOOK] Handling invoice.payment_succeeded for Customer: ${invoice.customer}, Invoice: ${invoice.id}`);
 
-        if (invoice.subscription) {
-          try {
-            const sub = await getStripe().subscriptions.retrieve(invoice.subscription);
-            const priceId = sub.items?.data[0]?.price?.id || null;
-            let resolvedPlan = 'pro';
-            if (priceId && STARTER_PRICE_IDS.has(priceId)) resolvedPlan = 'starter';
+        const subscriptionId =
+          typeof invoice.subscription === 'object' ? invoice.subscription?.id : invoice.subscription;
+        if (subscriptionId) {
+          const sub = await stripe.subscriptions.retrieve(subscriptionId);
+          const priceId = sub.items?.data[0]?.price?.id || null;
+          let resolvedPlan = 'pro';
+          if (priceId && STARTER_STRIPE_PRICE_IDS.has(priceId)) resolvedPlan = 'starter';
 
-            await updateUserSubscriptionInSupabase({
-              customerId: invoice.customer,
-              subscriptionId: invoice.subscription,
-              plan: sub.status === 'active' ? resolvedPlan : 'free',
-              status: sub.status,
-              priceId,
-              currentPeriodEnd: sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null,
-              cancelAtPeriodEnd: sub.cancel_at_period_end || false,
-            });
-          } catch (invErr) {
-            console.warn('[STRIPE WEBHOOK] Invoice sub sync warning:', invErr.message);
-          }
+          await updateUserSubscriptionInSupabase({
+            supabaseAdmin,
+            stripe,
+            requireTargetUser: false,
+            userId: sub.metadata?.userId || '',
+            customerId: typeof invoice.customer === 'object' ? invoice.customer?.id : invoice.customer,
+            subscriptionId,
+            customerEmail: invoice.customer_email || '',
+            plan: sub.status === 'active' || sub.status === 'trialing' ? resolvedPlan : 'free',
+            status: sub.status,
+            priceId,
+            currentPeriodEnd: sub.current_period_end
+              ? new Date(sub.current_period_end * 1000).toISOString()
+              : null,
+            cancelAtPeriodEnd: sub.cancel_at_period_end || false,
+          });
         }
         break;
       }
@@ -327,22 +403,11 @@ export async function POST(req) {
         console.log(`[STRIPE WEBHOOK] Unhandled event type: ${event.type}`);
     }
 
-    // 4. Record Event in Idempotency Table
-    try {
-      await supabaseAdmin
-        .from('stripe_webhook_events')
-        .insert({
-          event_id: event.id,
-          event_type: event.type,
-          status: 'processed',
-          processed_at: new Date().toISOString(),
-        });
-    } catch (recordErr) {
-      console.warn('[STRIPE WEBHOOK IDEMPOTENCY] Insert warning (table may be pending migration):', recordErr.message);
-    }
-
+    // 4. Mark Claimed Event Processed
+    await completeStripeWebhookEvent(supabaseAdmin, event.id);
     return NextResponse.json({ received: true });
   } catch (err) {
+    await releaseStripeWebhookEvent(supabaseAdmin, event.id).catch(() => {});
     console.error('[STRIPE WEBHOOK PROCESSING ERROR]:', err);
     return NextResponse.json({ error: err.message || 'Webhook processing failed' }, { status: 500 });
   }
@@ -350,9 +415,12 @@ export async function POST(req) {
 
 /**
  * Updates user subscription state in Supabase safely using the service-role client.
- * Matches user by userId, customerId, or auth email.
+ * Matches user by userId, stripe_customer_id, stripe_subscription_id, or O(1) auth email lookup.
  */
 async function updateUserSubscriptionInSupabase({
+  supabaseAdmin,
+  stripe,
+  requireTargetUser = false,
   userId,
   customerEmail,
   customerId,
@@ -364,57 +432,60 @@ async function updateUserSubscriptionInSupabase({
   currentPeriodEnd,
   cancelAtPeriodEnd = false,
 }) {
-  console.log(`[STRIPE WEBHOOK DB UPDATE] Synchronizing Supabase user_settings...`);
-  const supabaseAdmin = getSupabaseAdmin();
+  let targetUserId = userId || '';
 
-  let targetUserId = userId;
-
-  // 1. If userId is not provided, look up by stripe_customer_id in user_settings
+  // 1. Look up by stripe_customer_id in user_settings
   if (!targetUserId && customerId) {
-    const { data: userByCust } = await supabaseAdmin
+    const { data: userByCust, error: custLookupErr } = await supabaseAdmin
       .from('user_settings')
       .select('user_id')
       .eq('stripe_customer_id', customerId)
       .maybeSingle();
 
+    if (custLookupErr) throw custLookupErr;
     if (userByCust?.user_id) {
       targetUserId = userByCust.user_id;
-      console.log(`[STRIPE WEBHOOK DB UPDATE] Matched User ID via Stripe Customer ID: ${targetUserId}`);
     }
   }
 
-  // 2. If still not matched, look up by stripe_subscription_id
+  // 2. Look up by stripe_subscription_id in user_settings
   if (!targetUserId && subscriptionId) {
-    const { data: userBySub } = await supabaseAdmin
+    const { data: userBySub, error: subLookupErr } = await supabaseAdmin
       .from('user_settings')
       .select('user_id')
       .eq('stripe_subscription_id', subscriptionId)
       .maybeSingle();
 
+    if (subLookupErr) throw subLookupErr;
     if (userBySub?.user_id) {
       targetUserId = userBySub.user_id;
-      console.log(`[STRIPE WEBHOOK DB UPDATE] Matched User ID via Subscription ID: ${targetUserId}`);
     }
   }
 
-  // 3. Fallback: Search auth.users by email if provided
-  if (!targetUserId && customerEmail) {
+  // 3. Resolve email from Stripe Customer if out-of-order lifecycle event arrived without email
+  let resolvedEmail = customerEmail || '';
+  if (!targetUserId && !resolvedEmail && customerId && stripe) {
     try {
-      const { data: userList } = await supabaseAdmin.auth.admin.listUsers();
-      const matched = userList?.users?.find(
-        (u) => u.email?.toLowerCase() === customerEmail.toLowerCase()
-      );
-      if (matched?.id) {
-        targetUserId = matched.id;
-        console.log(`[STRIPE WEBHOOK DB UPDATE] Matched User ID via Auth email: ${targetUserId}`);
+      const stripeCustomer = await stripe.customers.retrieve(customerId);
+      if (stripeCustomer && !stripeCustomer.deleted && stripeCustomer.email) {
+        resolvedEmail = stripeCustomer.email;
       }
-    } catch (authLookupErr) {
-      console.warn('[STRIPE WEBHOOK DB UPDATE] Auth user lookup warning:', authLookupErr.message);
+    } catch {
+      // ignore Stripe customer lookup warning
     }
+  }
+
+  // 4. Fallback: Direct O(1) lookup in auth.users by email (with full multi-page fallback)
+  if (!targetUserId && resolvedEmail) {
+    targetUserId = (await resolveAuthUserIdByEmail(supabaseAdmin, resolvedEmail)) || '';
   }
 
   if (!targetUserId) {
-    console.warn(`[STRIPE WEBHOOK DB UPDATE WARNING] Could not match target user ID. Customer: ${customerId}, Sub: ${subscriptionId}, Email: ${customerEmail}`);
+    const msg = `Could not match target user ID (Customer: ${customerId || 'none'}, Sub: ${subscriptionId || 'none'}, Email: ${resolvedEmail || 'none'}).`;
+    if (requireTargetUser) {
+      throw new Error(msg);
+    }
+    console.warn(`[STRIPE WEBHOOK DB UPDATE WARNING] ${msg}`);
     return;
   }
 
@@ -442,8 +513,6 @@ async function updateUserSubscriptionInSupabase({
     );
 
   if (updateError) {
-    console.error(`[STRIPE WEBHOOK DB UPDATE ERROR] Upsert failed for user ${targetUserId}:`, updateError);
-  } else {
-    console.log(`[STRIPE WEBHOOK DB UPDATE SUCCESS] User ${targetUserId} updated -> Plan: ${updateData.plan || 'unchanged'}, Status: ${updateData.subscription_status || 'unchanged'}`);
+    throw new Error(`Supabase user_settings upsert failed for ${targetUserId}: ${updateError.message}`);
   }
 }

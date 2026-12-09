@@ -499,6 +499,230 @@ export async function getPayPalAccessToken(creds, mode, options = {}) {
   return fetchTokenPromise;
 }
 
+export const PRO_STRIPE_PRICE_IDS = new Set([
+  'price_1TuaQPGNkz6GTxuMEEjO6kny', // 0Machine Pro Workshop ($19/mo canonical)
+  'price_1U0sHtGNkz6GTxuMtY8nj81a', // 0machine Pro Monthly ($19/mo)
+  'price_1U0sHkGNkz6GTxuMW2LnYzpW', // 0machine Pro Annual ($149/yr)
+  'price_1TuaQVGNkz6GTxuMi59lGKB5', // 0Machine Industrial
+]);
+
+export const STARTER_STRIPE_PRICE_IDS = new Set([
+  'price_1TAtn4GNkz6GTxuMwTn9DjU3', // 0machine Starter ($9/mo legacy)
+  'price_1U0sHpGNkz6GTxuMMsaB6NUp', // 0machine Starter Annual ($79/yr legacy)
+]);
+
+const WEBHOOK_STALE_PROCESSING_MS = 2 * 60 * 1000;
+
+/**
+ * Resolves Stripe SDK instance and merged Vault/Env credentials consistently across all billing routes.
+ */
+export async function resolveStripeClientAndCredentials(supabaseAdmin) {
+  let gatewayRow = null;
+  if (supabaseAdmin) {
+    const { data } = await supabaseAdmin
+      .from('payment_gateways')
+      .select('*')
+      .eq('id', 'stripe')
+      .maybeSingle();
+    gatewayRow = data || null;
+  }
+
+  const creds = resolveGatewayCredentials(
+    gatewayRow || { id: 'stripe', mode: 'live', public_config: {} }
+  );
+
+  if (!creds.secretKey) {
+    throw new Error('STRIPE_SECRET_KEY is not configured in Vault or environment variables.');
+  }
+
+  const stripe = new Stripe(creds.secretKey, {
+    apiVersion: '2023-10-16',
+  });
+
+  return { stripe, creds, gatewayRow };
+}
+
+/**
+ * Resolves a Supabase auth.users UUID by email in O(1) via `resolve_auth_user_id_by_email` RPC,
+ * with an automatic multi-page `auth.admin.listUsers` fallback (up to 50,000 users) if the
+ * Phase 2A helper RPC has not yet been applied to the database.
+ */
+export async function resolveAuthUserIdByEmail(supabaseAdmin, rawEmail) {
+  const cleanEmail = String(rawEmail || '')
+    .trim()
+    .toLowerCase();
+  if (!cleanEmail || !supabaseAdmin) return null;
+
+  // 1. Primary O(1) indexed lookup via service_role RPC
+  try {
+    const { data: rpcUserId, error: rpcErr } = await supabaseAdmin.rpc(
+      'resolve_auth_user_id_by_email',
+      { p_email: cleanEmail }
+    );
+    if (!rpcErr) {
+      return rpcUserId || null;
+    }
+  } catch {
+    // Fall through to multi-page Auth Admin enumeration if RPC is not yet deployed
+  }
+
+  // 2. Resilient multi-page pagination fallback (eliminates 50 and 1,000 user cliffs)
+  const perPage = 1000;
+  const maxPages = 50;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { data: listData, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (listErr) {
+      throw new Error(`Auth user lookup failed on page ${page}: ${listErr.message}`);
+    }
+    const users = listData?.users || [];
+    const matched = users.find((u) => u.email?.trim().toLowerCase() === cleanEmail);
+    if (matched?.id) {
+      return matched.id;
+    }
+    if (users.length < perPage) {
+      break;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Atomic claim-first idempotency guard on `public.payment_webhook_events`.
+ * Prevents concurrent duplicate webhook/capture executions from double-fulfilling or double-emailing.
+ */
+export async function claimPaymentWebhookEvent(
+  supabaseAdmin,
+  { provider, eventId, eventType = 'payment_completed', staleAfterMs = WEBHOOK_STALE_PROCESSING_MS }
+) {
+  const cleanProvider = String(provider || '').trim();
+  const cleanEventId = String(eventId || '').trim();
+  if (!cleanProvider || !cleanEventId) {
+    throw new Error('claimPaymentWebhookEvent requires provider and eventId.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const { error: insertErr } = await supabaseAdmin.from('payment_webhook_events').insert({
+    provider: cleanProvider,
+    event_id: cleanEventId,
+    event_type: eventType,
+    status: 'processing',
+    processed_at: nowIso,
+  });
+
+  if (!insertErr) {
+    return { claimed: true, duplicate: false };
+  }
+
+  if (insertErr.code !== '23505') {
+    throw insertErr;
+  }
+
+  const { data: existing, error: selErr } = await supabaseAdmin
+    .from('payment_webhook_events')
+    .select('status, processed_at')
+    .eq('provider', cleanProvider)
+    .eq('event_id', cleanEventId)
+    .maybeSingle();
+
+  if (selErr) throw selErr;
+  if (!existing) {
+    return { claimed: false, duplicate: true };
+  }
+
+  if (existing.status === 'processed') {
+    return { claimed: false, duplicate: true };
+  }
+
+  const ageMs = Date.now() - new Date(existing.processed_at || 0).getTime();
+  if (existing.status === 'processing' && ageMs >= staleAfterMs) {
+    const { data: reclaimed, error: reclaimErr } = await supabaseAdmin
+      .from('payment_webhook_events')
+      .update({
+        processed_at: nowIso,
+        event_type: eventType,
+      })
+      .eq('provider', cleanProvider)
+      .eq('event_id', cleanEventId)
+      .eq('status', 'processing')
+      .eq('processed_at', existing.processed_at)
+      .select('event_id');
+
+    if (!reclaimErr && Array.isArray(reclaimed) && reclaimed.length > 0) {
+      return { claimed: true, duplicate: false, reclaimed: true };
+    }
+  }
+
+  return { claimed: false, duplicate: true, inProgress: existing.status === 'processing' };
+}
+
+export async function completePaymentWebhookEvent(supabaseAdmin, { provider, eventId }) {
+  await supabaseAdmin
+    .from('payment_webhook_events')
+    .update({
+      status: 'processed',
+      processed_at: new Date().toISOString(),
+    })
+    .eq('provider', String(provider))
+    .eq('event_id', String(eventId));
+}
+
+export async function releasePaymentWebhookEvent(supabaseAdmin, { provider, eventId }) {
+  await supabaseAdmin
+    .from('payment_webhook_events')
+    .delete()
+    .eq('provider', String(provider))
+    .eq('event_id', String(eventId))
+    .eq('status', 'processing');
+}
+
+/**
+ * Atomically claims the right to send a subscription receipt email for a given invoice/session key.
+ * Guarantees at most 1 email across concurrent Stripe webhooks and `/api/verify-session` polls.
+ */
+export async function sendSubscriptionReceiptOnce(supabaseAdmin, receiptKey, emailPayload) {
+  if (!emailPayload?.userEmail || !receiptKey) {
+    return { sent: false, skipped: true };
+  }
+
+  const claim = await claimPaymentWebhookEvent(supabaseAdmin, {
+    provider: 'receipt_email',
+    eventId: String(receiptKey),
+    eventType: 'subscription_receipt',
+    staleAfterMs: 60 * 1000,
+  });
+
+  if (!claim.claimed) {
+    return { sent: false, duplicate: true };
+  }
+
+  try {
+    const res = await sendSubscriptionReceiptEmail(emailPayload);
+    if (res && res.success === false && !res.skipped) {
+      await releasePaymentWebhookEvent(supabaseAdmin, {
+        provider: 'receipt_email',
+        eventId: String(receiptKey),
+      });
+      return { sent: false, error: res.error || 'Email delivery failed' };
+    }
+
+    await completePaymentWebhookEvent(supabaseAdmin, {
+      provider: 'receipt_email',
+      eventId: String(receiptKey),
+    });
+    return { sent: Boolean(res?.success), skipped: Boolean(res?.skipped), duplicate: false };
+  } catch (err) {
+    await releasePaymentWebhookEvent(supabaseAdmin, {
+      provider: 'receipt_email',
+      eventId: String(receiptKey),
+    }).catch(() => {});
+    throw err;
+  }
+}
+
 /**
  * Idempotent multi-gateway fulfillment for both Subscriptions and AI Credit Packs.
  */
@@ -515,19 +739,7 @@ export async function fulfillVerifiedGatewayOrder({
     throw new Error('Invalid or unsigned order token.');
   }
 
-  // 1. Idempotency Guard
-  const { data: existing } = await supabaseAdmin
-    .from('payment_webhook_events')
-    .select('event_id')
-    .eq('provider', provider)
-    .eq('event_id', String(eventId))
-    .maybeSingle();
-
-  if (existing) {
-    return { ok: true, duplicate: true };
-  }
-
-  // 2. Price Integrity Check (allow up to $0.50 network/FX rounding tolerance)
+  // 1. Price Integrity Check before claiming idempotency slot
   if (
     paidAmountUsd !== null &&
     paidAmountUsd !== undefined &&
@@ -538,102 +750,120 @@ export async function fulfillVerifiedGatewayOrder({
     );
   }
 
-  // 3. Resolve Target User UUID
-  let targetUserId = parsedOrder.userId;
-  if (!targetUserId && customerEmail) {
-    const { data: listData } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    const found = listData?.users?.find(
-      (u) => u.email?.toLowerCase() === customerEmail.toLowerCase()
-    );
-    if (found?.id) targetUserId = found.id;
-  }
-
-  if (!targetUserId) {
-    throw new Error('Could not resolve user account for payment fulfillment.');
-  }
-
-  // 4A. AI Credit Pack Fulfillment
-  if (parsedOrder.kind === 'ai') {
-    const { error: rpcErr } = await supabaseAdmin.rpc('add_ai_credits', {
-      p_user_id: targetUserId,
-      p_credits: parsedOrder.credits,
-      p_reference_id: `${provider}_${eventId}`,
-      p_description: `Purchased AI Recharge (${provider.toUpperCase()}): ${parsedOrder.credits} credits (${parsedOrder.packageId})`,
-    });
-    if (rpcErr) throw rpcErr;
-
-    await supabaseAdmin
-      .from('analytics_events')
-      .insert({
-        event_name: 'purchase',
-        page_path: `/webhooks/${provider}`,
-        metadata: {
-          provider,
-          type: 'ai_recharge',
-          user_id: targetUserId,
-          email: customerEmail || undefined,
-          credits: parsedOrder.credits,
-          amount_usd: parsedOrder.expectedUsd,
-        },
-      })
-      .catch(() => {});
-  } else {
-    // 4B. Pro / Starter Subscription Pass Fulfillment
-    const periodEnd = new Date(
-      Date.now() + parsedOrder.durationDays * 24 * 60 * 60 * 1000
-    ).toISOString();
-
-    const { error: upsertErr } = await supabaseAdmin.from('user_settings').upsert(
-      {
-        user_id: targetUserId,
-        plan: parsedOrder.plan,
-        billing_cycle: parsedOrder.cycle,
-        subscription_status: 'active',
-        current_period_end: periodEnd,
-        cancel_at_period_end: false,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' }
-    );
-    if (upsertErr) throw upsertErr;
-
-    await supabaseAdmin
-      .from('analytics_events')
-      .insert({
-        event_name: 'subscription_paid',
-        page_path: `/webhooks/${provider}`,
-        metadata: {
-          provider,
-          plan: parsedOrder.plan,
-          cycle: parsedOrder.cycle,
-          user_id: targetUserId,
-          email: customerEmail || undefined,
-          amount_usd: parsedOrder.expectedUsd,
-        },
-      })
-      .catch(() => {});
-
-    if (customerEmail) {
-      await sendSubscriptionReceiptEmail({
-        userEmail: customerEmail,
-        planName:
-          parsedOrder.plan === 'starter' ? '0machine Starter' : '0machine Pro Workshop',
-        billingCycle: parsedOrder.cycle,
-        amountPaid: `$${parsedOrder.expectedUsd}.00`,
-        nextBillingDate: periodEnd,
-        invoiceId: `${provider.toUpperCase()}-${eventId}`,
-      }).catch(() => {});
-    }
-  }
-
-  // 5. Record Idempotency Row
-  await supabaseAdmin.from('payment_webhook_events').insert({
+  // 2. Atomic Claim-First Idempotency Guard
+  const claim = await claimPaymentWebhookEvent(supabaseAdmin, {
     provider,
-    event_id: String(eventId),
-    event_type: eventType || 'payment_completed',
-    status: 'processed',
-    processed_at: new Date().toISOString(),
+    eventId: String(eventId),
+    eventType: eventType || 'payment_completed',
   });
 
-  return { ok: true, duplicate: false, userId: targetUserId };
+  if (!claim.claimed) {
+    return { ok: true, duplicate: true };
+  }
+
+  try {
+    // 3. Resolve Target User UUID (O(1) RPC + full-pagination fallback)
+    let targetUserId = parsedOrder.userId;
+    if (!targetUserId && customerEmail) {
+      targetUserId = await resolveAuthUserIdByEmail(supabaseAdmin, customerEmail);
+    }
+
+    if (!targetUserId) {
+      throw new Error('Could not resolve user account for payment fulfillment.');
+    }
+
+    // 4A. AI Credit Pack Fulfillment
+    if (parsedOrder.kind === 'ai') {
+      const { error: rpcErr } = await supabaseAdmin.rpc('add_ai_credits', {
+        p_user_id: targetUserId,
+        p_credits: parsedOrder.credits,
+        p_reference_id: `${provider}_${eventId}`,
+        p_description: `Purchased AI Recharge (${provider.toUpperCase()}): ${parsedOrder.credits} credits (${parsedOrder.packageId})`,
+      });
+      if (rpcErr) {
+        throw new Error(rpcErr.message || 'Failed to add AI credits.');
+      }
+
+      try {
+        await supabaseAdmin.from('analytics_events').insert({
+          event_name: 'purchase',
+          page_path: `/webhooks/${provider}`,
+          metadata: {
+            provider,
+            type: 'ai_recharge',
+            user_id: targetUserId,
+            email: customerEmail || undefined,
+            credits: parsedOrder.credits,
+            amount_usd: parsedOrder.expectedUsd,
+          },
+        });
+      } catch {
+        // Non-blocking analytics telemetry
+      }
+    } else {
+      // 4B. Pro / Starter Subscription Pass Fulfillment
+      const periodEnd = new Date(
+        Date.now() + parsedOrder.durationDays * 24 * 60 * 60 * 1000
+      ).toISOString();
+
+      const { error: upsertErr } = await supabaseAdmin.from('user_settings').upsert(
+        {
+          user_id: targetUserId,
+          plan: parsedOrder.plan,
+          billing_cycle: parsedOrder.cycle,
+          subscription_status: 'active',
+          current_period_end: periodEnd,
+          cancel_at_period_end: false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+      if (upsertErr) {
+        throw new Error(upsertErr.message || 'Failed to update user subscription settings.');
+      }
+
+      try {
+        await supabaseAdmin.from('analytics_events').insert({
+          event_name: 'subscription_paid',
+          page_path: `/webhooks/${provider}`,
+          metadata: {
+            provider,
+            plan: parsedOrder.plan,
+            cycle: parsedOrder.cycle,
+            user_id: targetUserId,
+            email: customerEmail || undefined,
+            amount_usd: parsedOrder.expectedUsd,
+          },
+        });
+      } catch {
+        // Non-blocking analytics telemetry
+      }
+
+      if (customerEmail) {
+        await sendSubscriptionReceiptOnce(supabaseAdmin, `${provider}_${eventId}`, {
+          userEmail: customerEmail,
+          planName:
+            parsedOrder.plan === 'starter' ? '0machine Starter' : '0machine Pro Workshop',
+          billingCycle: parsedOrder.cycle,
+          amountPaid: `$${parsedOrder.expectedUsd}.00`,
+          nextBillingDate: periodEnd,
+          invoiceId: `${provider.toUpperCase()}-${eventId}`,
+        }).catch(() => {});
+      }
+    }
+
+    // 5. Finalize Idempotency Row
+    await completePaymentWebhookEvent(supabaseAdmin, {
+      provider,
+      eventId: String(eventId),
+    });
+
+    return { ok: true, duplicate: false, userId: targetUserId };
+  } catch (err) {
+    await releasePaymentWebhookEvent(supabaseAdmin, {
+      provider,
+      eventId: String(eventId),
+    }).catch(() => {});
+    throw err;
+  }
 }

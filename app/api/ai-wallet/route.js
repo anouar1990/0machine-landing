@@ -1,22 +1,14 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdminClient } from '../../lib/payment-vault';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
-
-function getSupabaseAdmin() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error('Server configuration error: missing Supabase service role credentials.');
-  }
-  return createClient(supabaseUrl, serviceRoleKey);
-}
 
 function extractBearerToken(req) {
   const authHeader = req.headers.get('authorization');
@@ -34,7 +26,7 @@ export async function OPTIONS() {
 export async function GET(req) {
   let supabaseAdmin;
   try {
-    supabaseAdmin = getSupabaseAdmin();
+    supabaseAdmin = getSupabaseAdminClient();
   } catch (configErr) {
     console.error('[AI WALLET CONFIG ERROR]:', configErr.message);
     return NextResponse.json(
@@ -44,7 +36,6 @@ export async function GET(req) {
   }
 
   try {
-    // 1. Require and verify Supabase Bearer token server-side
     const token = extractBearerToken(req);
     if (!token) {
       return NextResponse.json(
@@ -61,13 +52,22 @@ export async function GET(req) {
       );
     }
 
-    // Derive userId exclusively from verified Supabase user (ignore any ?userId= param)
     const userId = authData.user.id;
+    const { searchParams } = new URL(req.url);
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const pageSize = Math.min(
+      100,
+      Math.max(1, parseInt(searchParams.get('pageSize') || '20', 10) || 20)
+    );
+    const referenceId = (searchParams.get('referenceId') || '').trim();
 
-    // 2. Fetch or initialize wallet atomically for verified user
-    const { data: walletData, error: walletErr } = await supabaseAdmin.rpc('get_or_create_ai_wallet', {
-      p_user_id: userId,
-    });
+    // 1. Fetch or initialize wallet atomically for verified user
+    const { data: walletData, error: walletErr } = await supabaseAdmin.rpc(
+      'get_or_create_ai_wallet',
+      {
+        p_user_id: userId,
+      }
+    );
 
     if (walletErr) {
       console.error('[AI WALLET API] Error fetching wallet:', walletErr.message);
@@ -77,17 +77,46 @@ export async function GET(req) {
       );
     }
 
-    // 3. Fetch recent credit ledger transactions scoped to verified user
-    const { data: transactions, error: txErr } = await supabaseAdmin
+    // 2. Optional single-generation status lookup for client 409/reload recovery
+    let generation = null;
+    if (referenceId && referenceId.length <= 248) {
+      const { data: genRow } = await supabaseAdmin
+        .from('ai_generation_logs')
+        .select(
+          'reference_id, status, failure_mode, credits_debited, lease_until, result_svg, result_image_url, result_hash, completed_at, updated_at'
+        )
+        .eq('user_id', userId)
+        .eq('reference_id', referenceId)
+        .maybeSingle();
+
+      if (genRow) {
+        generation = genRow;
+      }
+    }
+
+    // 3. Fetch paginated credit ledger transactions with deterministic tie-breaker ordering
+    const fromIdx = (page - 1) * pageSize;
+    const toIdx = fromIdx + pageSize - 1;
+
+    const {
+      data: transactions,
+      count: totalTransactions,
+      error: txErr,
+    } = await supabaseAdmin
       .from('ai_credit_transactions')
-      .select('id, amount, balance_after, type, description, reference_id, created_at')
+      .select('id, amount, balance_after, type, description, reference_id, created_at', {
+        count: 'exact',
+      })
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
-      .limit(20);
+      .order('id', { ascending: false })
+      .range(fromIdx, toIdx);
 
     if (txErr) {
       console.warn('[AI WALLET API] Error fetching transactions:', txErr.message);
     }
+
+    const total = totalTransactions ?? (transactions ? transactions.length : 0);
 
     return NextResponse.json(
       {
@@ -99,7 +128,14 @@ export async function GET(req) {
           lifetimeUsed: walletData.lifetime_used ?? 0,
           updatedAt: walletData.updated_at,
         },
+        generation,
         transactions: transactions || [],
+        pagination: {
+          page,
+          pageSize,
+          totalCount: total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
       },
       { headers: corsHeaders }
     );

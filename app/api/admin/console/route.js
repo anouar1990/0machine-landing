@@ -1,17 +1,19 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
 import {
-  DEFAULT_SUPABASE_URL,
   decryptGatewaySecrets,
   encryptGatewaySecrets,
   formatGatewayForAdmin,
+  getSupabaseAdminClient,
   resolveGatewayCredentials,
+  resolveStripeClientAndCredentials,
   testGatewayConnection,
 } from '../../../lib/payment-vault';
+import { runStaleAiGenerationSweep } from '../../internal/ai-credit-recovery/route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const ADMIN_EMAILS = new Set([
   'admin@0machine.com',
@@ -26,29 +28,65 @@ const ADMIN_EMAILS = new Set([
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROMO_CODE_REGEX = /^[A-Z0-9_-]{3,24}$/;
+const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{8,128}$/;
 
-function getSupabaseAdmin() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Short 15-second in-memory cache for multi-page merged auth directory so rapid page/filter clicks do not re-loop GoTrue
+let _mergedUsersCache = {
+  expiresAt: 0,
+  users: null,
+  emailByUser: null,
+};
 
-  if (!serviceRoleKey) {
-    throw new Error('Server misconfiguration: SUPABASE_SERVICE_ROLE_KEY is missing.');
-  }
-
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
+export function invalidateAdminMergedUsersCache() {
+  _mergedUsersCache = { expiresAt: 0, users: null, emailByUser: null };
 }
 
-function getStripeClient() {
-  const apiKey = process.env.STRIPE_SECRET_KEY;
-  if (!apiKey) return null;
-  return new Stripe(apiKey, {
-    apiVersion: '2023-10-16',
-  });
+function clampPage(raw) {
+  const n = parseInt(String(raw || '1'), 10);
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
+function clampPageSize(raw, fallback = 50, max = 100) {
+  const n = parseInt(String(raw || String(fallback)), 10);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(max, n);
+}
+
+function sanitizeSearchTerm(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/[%_(),'"\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function computeUserMRR(user) {
+  if (!user) return 0;
+  const isPaidActive =
+    user.subscription_status === 'active' ||
+    (user.plan === 'pro' &&
+      user.subscription_status !== 'trialing' &&
+      user.subscription_status !== 'free' &&
+      user.subscription_status !== 'cancelled' &&
+      user.subscription_status !== 'canceled') ||
+    (user.plan === 'starter' && user.subscription_status === 'active');
+  if (!isPaidActive) return 0;
+  if (
+    user.subscription_price_id === 'price_1TuaQVGNkz6GTxuMi59lGKB5' ||
+    user.plan === 'industrial'
+  ) {
+    return 69;
+  }
+  if (
+    user.subscription_price_id === 'price_1TAtn4GNkz6GTxuMwTn9DjU3' ||
+    user.subscription_price_id === 'price_1U0sHpGNkz6GTxuMMsaB6NUp' ||
+    user.plan === 'starter' ||
+    user.plan === 'hobbyist'
+  ) {
+    return 9;
+  }
+  return 19;
 }
 
 async function requireAdmin(req) {
@@ -66,7 +104,7 @@ async function requireAdmin(req) {
 
   let supabaseAdmin;
   try {
-    supabaseAdmin = getSupabaseAdmin();
+    supabaseAdmin = getSupabaseAdminClient();
   } catch (err) {
     return {
       errorResponse: NextResponse.json({ error: err.message }, { status: 500 }),
@@ -100,55 +138,532 @@ async function requireAdmin(req) {
   return { supabaseAdmin, adminUser: user };
 }
 
+async function fetchAllRowsPaged(supabaseAdmin, table, selectCols, orderCol = 'user_id') {
+  const chunkSize = 1000;
+  const maxPages = 50;
+  const all = [];
+
+  for (let p = 0; p < maxPages; p += 1) {
+    const from = p * chunkSize;
+    const to = from + chunkSize - 1;
+    const { data, error } = await supabaseAdmin
+      .from(table)
+      .select(selectCols)
+      .order(orderCol, { ascending: true })
+      .range(from, to);
+
+    if (error) throw error;
+    const rows = data || [];
+    all.push(...rows);
+    if (rows.length < chunkSize) break;
+  }
+
+  return all;
+}
+
+async function fetchAllAuthUsersPaged(supabaseAdmin) {
+  const perPage = 1000;
+  const maxPages = 50;
+  const all = [];
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const batch = data?.users || [];
+    all.push(...batch);
+    if (batch.length < perPage) break;
+  }
+
+  return all;
+}
+
+async function getMergedUsersDirectory(supabaseAdmin, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && _mergedUsersCache.users && _mergedUsersCache.expiresAt > now) {
+    return {
+      users: _mergedUsersCache.users,
+      emailByUser: _mergedUsersCache.emailByUser,
+    };
+  }
+
+  const [authUsers, settingsList, walletsList] = await Promise.all([
+    fetchAllAuthUsersPaged(supabaseAdmin),
+    fetchAllRowsPaged(
+      supabaseAdmin,
+      'user_settings',
+      'user_id, plan, subscription_status, subscription_price_id, billing_cycle, stripe_customer_id, stripe_subscription_id, current_period_end, cancel_at_period_end, updated_at',
+      'user_id'
+    ),
+    fetchAllRowsPaged(
+      supabaseAdmin,
+      'ai_wallets',
+      'user_id, balance, lifetime_purchased, lifetime_used, updated_at',
+      'user_id'
+    ),
+  ]);
+
+  const settingsByUser = new Map(settingsList.map((s) => [s.user_id, s]));
+  const walletsByUser = new Map(walletsList.map((w) => [w.user_id, w]));
+  const emailByUser = new Map(authUsers.map((u) => [u.id, u.email || '']));
+
+  const mergedUsers = authUsers.map((u) => {
+    const s = settingsByUser.get(u.id);
+    const w = walletsByUser.get(u.id);
+    const plan = s?.plan || 'free';
+    const status =
+      s?.subscription_status || (plan === 'pro' || plan === 'starter' ? 'active' : 'free');
+
+    return {
+      user_id: u.id,
+      email: u.email || '',
+      created_at: u.created_at,
+      last_sign_in_at: u.last_sign_in_at || null,
+      email_confirmed_at: u.email_confirmed_at || null,
+      updated_at: s?.updated_at || u.last_sign_in_at || u.created_at,
+      plan,
+      subscription_status: status,
+      subscription_price_id: s?.subscription_price_id || null,
+      billing_cycle: s?.billing_cycle || null,
+      stripe_customer_id: s?.stripe_customer_id || null,
+      stripe_subscription_id: s?.stripe_subscription_id || null,
+      current_period_end: s?.current_period_end || null,
+      cancel_at_period_end: Boolean(s?.cancel_at_period_end),
+      ai_balance: w?.balance ?? 0,
+      ai_lifetime_purchased: w?.lifetime_purchased ?? 0,
+      ai_lifetime_used: w?.lifetime_used ?? 0,
+      ai_updated_at: w?.updated_at || null,
+    };
+  });
+
+  const seenIds = new Set(mergedUsers.map((u) => u.user_id));
+  for (const s of settingsList) {
+    if (!seenIds.has(s.user_id)) {
+      const w = walletsByUser.get(s.user_id);
+      mergedUsers.push({
+        user_id: s.user_id,
+        email: emailByUser.get(s.user_id) || s.user_id,
+        created_at: s.updated_at,
+        last_sign_in_at: null,
+        email_confirmed_at: null,
+        updated_at: s.updated_at,
+        plan: s.plan || 'free',
+        subscription_status: s.subscription_status || 'free',
+        subscription_price_id: s.subscription_price_id || null,
+        billing_cycle: s.billing_cycle || null,
+        stripe_customer_id: s.stripe_customer_id || null,
+        stripe_subscription_id: s.stripe_subscription_id || null,
+        current_period_end: s.current_period_end || null,
+        cancel_at_period_end: Boolean(s.cancel_at_period_end),
+        ai_balance: w?.balance ?? 0,
+        ai_lifetime_purchased: w?.lifetime_purchased ?? 0,
+        ai_lifetime_used: w?.lifetime_used ?? 0,
+        ai_updated_at: w?.updated_at || null,
+      });
+    }
+  }
+
+  // Deterministic ordering: (created_at DESC, user_id DESC) prevents duplicate/skipped rows across pages
+  mergedUsers.sort((a, b) => {
+    const tDiff =
+      new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    if (tDiff !== 0) return tDiff;
+    return String(b.user_id || '').localeCompare(String(a.user_id || ''));
+  });
+
+  _mergedUsersCache = {
+    expiresAt: Date.now() + 15000,
+    users: mergedUsers,
+    emailByUser,
+  };
+
+  return { users: mergedUsers, emailByUser };
+}
+
+function filterMergedUsers(allUsers, { plan = 'all', search = '' } = {}) {
+  let filtered = allUsers;
+
+  if (plan === 'free') {
+    filtered = filtered.filter(
+      (u) =>
+        (u.plan || 'free') === 'free' &&
+        u.subscription_status !== 'active' &&
+        u.subscription_status !== 'trialing'
+    );
+  } else if (plan === 'starter') {
+    filtered = filtered.filter((u) => u.plan === 'starter');
+  } else if (plan === 'pro') {
+    filtered = filtered.filter((u) => u.plan === 'pro' || u.subscription_status === 'active');
+  } else if (plan === 'trialing') {
+    filtered = filtered.filter((u) => u.subscription_status === 'trialing');
+  }
+
+  const q = String(search || '')
+    .trim()
+    .toLowerCase();
+  if (q) {
+    filtered = filtered.filter(
+      (u) =>
+        (u.email && u.email.toLowerCase().includes(q)) ||
+        (u.user_id && u.user_id.toLowerCase().includes(q)) ||
+        (u.stripe_customer_id && u.stripe_customer_id.toLowerCase().includes(q)) ||
+        (u.plan && u.plan.toLowerCase().includes(q))
+    );
+  }
+
+  return filtered;
+}
+
+function computeUsersGlobalSummary(allUsers) {
+  let freeUsersCount = 0;
+  let proUsersCount = 0;
+  let activeSubsCount = 0;
+  let currentMRR = 0;
+
+  for (const u of allUsers) {
+    const isActiveSub =
+      u.subscription_status === 'active' || u.subscription_status === 'trialing';
+    if (isActiveSub) activeSubsCount += 1;
+    if (isActiveSub || u.plan === 'pro') proUsersCount += 1;
+    if (!isActiveSub && u.plan !== 'pro' && u.plan !== 'starter') freeUsersCount += 1;
+    currentMRR += computeUserMRR(u);
+  }
+
+  return {
+    totalUsers: allUsers.length,
+    freeUsersCount,
+    proUsersCount,
+    activeSubsCount,
+    currentMRR,
+  };
+}
+
+async function fetchPaginatedDesigns(supabaseAdmin, { page = 1, pageSize = 50, category = 'all', search = '' } = {}) {
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabaseAdmin
+    .from('designs')
+    .select('*', { count: 'exact' });
+
+  if (category === '__free__') {
+    query = query.contains('tags', ['free']);
+  } else if (category && category !== 'all') {
+    query = query.eq('category', category);
+  }
+
+  const cleanQ = sanitizeSearchTerm(search);
+  if (cleanQ) {
+    query = query.or(`title.ilike.%${cleanQ}%,category.ilike.%${cleanQ}%`);
+  }
+
+  const { data, count, error } = await query
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, to);
+
+  if (error) throw error;
+  const totalCount = count ?? (data ? data.length : 0);
+
+  return {
+    items: data || [],
+    pagination: {
+      page,
+      pageSize,
+      totalCount,
+      totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    },
+  };
+}
+
+async function fetchPaginatedMessages(supabaseAdmin, { page = 1, pageSize = 25, status = 'all' } = {}) {
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabaseAdmin.from('contact_messages').select('*', { count: 'exact' });
+  if (status === 'unread' || status === 'read') {
+    query = query.eq('status', status);
+  }
+
+  const [{ data, count, error }, unreadRes] = await Promise.all([
+    query
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to),
+    supabaseAdmin
+      .from('contact_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'unread'),
+  ]);
+
+  if (error) throw error;
+  const totalCount = count ?? (data ? data.length : 0);
+
+  return {
+    items: data || [],
+    unreadCount: unreadRes?.count ?? 0,
+    pagination: {
+      page,
+      pageSize,
+      totalCount,
+      totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    },
+  };
+}
+
+async function fetchPaginatedTransactions(supabaseAdmin, emailByUser, { page = 1, pageSize = 30 } = {}) {
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  const { data, count, error } = await supabaseAdmin
+    .from('ai_credit_transactions')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, to);
+
+  if (error) throw error;
+  const totalCount = count ?? (data ? data.length : 0);
+
+  const items = (data || []).map((tx) => ({
+    ...tx,
+    user_email: emailByUser?.get(tx.user_id) || tx.user_id,
+  }));
+
+  return {
+    items,
+    pagination: {
+      page,
+      pageSize,
+      totalCount,
+      totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    },
+  };
+}
+
+async function fetchPaginatedBlogs(supabaseAdmin, { page = 1, pageSize = 25 } = {}) {
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  // Omit heavy article `content` column on directory listing
+  const { data, count, error } = await supabaseAdmin
+    .from('blogs')
+    .select('id, title, slug, excerpt, cover_image, author, published_at', { count: 'exact' })
+    .order('published_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, to);
+
+  if (error) throw error;
+  const totalCount = count ?? (data ? data.length : 0);
+
+  return {
+    items: data || [],
+    pagination: {
+      page,
+      pageSize,
+      totalCount,
+      totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    },
+  };
+}
+
+async function computeExactAiSummary(supabaseAdmin, allUsersFallback = null) {
+  try {
+    const { data: rpcSummary, error: rpcErr } = await supabaseAdmin.rpc(
+      'get_admin_ai_wallet_summary'
+    );
+    if (!rpcErr && rpcSummary && typeof rpcSummary === 'object') {
+      return {
+        totalBalance: Number(rpcSummary.totalBalance) || 0,
+        totalPurchased: Number(rpcSummary.totalPurchased) || 0,
+        totalUsed: Number(rpcSummary.totalUsed) || 0,
+        activeWallets: Number(rpcSummary.activeWallets) || 0,
+        manualReviewCount: Number(rpcSummary.manualReviewCount) || 0,
+        inflightDebitedCount: Number(rpcSummary.inflightDebitedCount) || 0,
+      };
+    }
+  } catch {
+    // Fallback if Phase 2A RPC has not yet been applied
+  }
+
+  const [walletsList, manualReviewRes, inflightRes] = await Promise.all([
+    allUsersFallback
+      ? Promise.resolve(null)
+      : fetchAllRowsPaged(
+          supabaseAdmin,
+          'ai_wallets',
+          'user_id, balance, lifetime_purchased, lifetime_used',
+          'user_id'
+        ),
+    supabaseAdmin
+      .from('ai_generation_logs')
+      .select('reference_id', { count: 'exact', head: true })
+      .eq('status', 'manual_review'),
+    supabaseAdmin
+      .from('ai_generation_logs')
+      .select('reference_id', { count: 'exact', head: true })
+      .eq('status', 'debited'),
+  ]);
+
+  if (walletsList) {
+    return {
+      totalBalance: walletsList.reduce((sum, w) => sum + (Number(w.balance) || 0), 0),
+      totalPurchased: walletsList.reduce((sum, w) => sum + (Number(w.lifetime_purchased) || 0), 0),
+      totalUsed: walletsList.reduce((sum, w) => sum + (Number(w.lifetime_used) || 0), 0),
+      activeWallets: walletsList.length,
+      manualReviewCount: manualReviewRes?.count ?? 0,
+      inflightDebitedCount: inflightRes?.count ?? 0,
+    };
+  }
+
+  const usersWithWallet = (allUsersFallback || []).filter((u) => u.ai_updated_at !== null);
+  return {
+    totalBalance: (allUsersFallback || []).reduce((s, u) => s + (Number(u.ai_balance) || 0), 0),
+    totalPurchased: (allUsersFallback || []).reduce(
+      (s, u) => s + (Number(u.ai_lifetime_purchased) || 0),
+      0
+    ),
+    totalUsed: (allUsersFallback || []).reduce((s, u) => s + (Number(u.ai_lifetime_used) || 0), 0),
+    activeWallets: usersWithWallet.length,
+    manualReviewCount: manualReviewRes?.count ?? 0,
+    inflightDebitedCount: inflightRes?.count ?? 0,
+  };
+}
+
 export async function GET(req) {
   const auth = await requireAdmin(req);
   if (auth.errorResponse) return auth.errorResponse;
   const { supabaseAdmin } = auth;
 
+  const { searchParams } = new URL(req.url);
+  const section = (searchParams.get('section') || 'bootstrap').trim();
+  const page = clampPage(searchParams.get('page'));
+
   try {
+    // Targeted Server-Paginated Resource Endpoints (Fast Tab/Page Navigation)
+    if (section === 'users') {
+      const pageSize = clampPageSize(searchParams.get('pageSize'), 50, 100);
+      const plan = searchParams.get('plan') || 'all';
+      const search = searchParams.get('search') || '';
+      const { users: allUsers } = await getMergedUsersDirectory(supabaseAdmin);
+      const filtered = filterMergedUsers(allUsers, { plan, search });
+      const from = (page - 1) * pageSize;
+      const pagedUsers = filtered.slice(from, from + pageSize);
+
+      return NextResponse.json({
+        ok: true,
+        users: pagedUsers,
+        usersSummary: computeUsersGlobalSummary(allUsers),
+        pagination: {
+          page,
+          pageSize,
+          totalCount: filtered.length,
+          totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
+        },
+      });
+    }
+
+    if (section === 'users_export') {
+      const plan = searchParams.get('plan') || 'all';
+      const search = searchParams.get('search') || '';
+      const { users: allUsers } = await getMergedUsersDirectory(supabaseAdmin);
+      const filtered = filterMergedUsers(allUsers, { plan, search });
+      return NextResponse.json({
+        ok: true,
+        users: filtered,
+        totalCount: filtered.length,
+      });
+    }
+
+    if (section === 'designs') {
+      const pageSize = clampPageSize(searchParams.get('pageSize'), 50, 100);
+      const category = searchParams.get('category') || 'all';
+      const search = searchParams.get('search') || '';
+      const result = await fetchPaginatedDesigns(supabaseAdmin, {
+        page,
+        pageSize,
+        category,
+        search,
+      });
+      return NextResponse.json({
+        ok: true,
+        designs: result.items,
+        pagination: result.pagination,
+      });
+    }
+
+    if (section === 'messages') {
+      const pageSize = clampPageSize(searchParams.get('pageSize'), 25, 100);
+      const status = searchParams.get('status') || 'all';
+      const result = await fetchPaginatedMessages(supabaseAdmin, { page, pageSize, status });
+      return NextResponse.json({
+        ok: true,
+        messages: result.items,
+        unreadMessagesCount: result.unreadCount,
+        pagination: result.pagination,
+      });
+    }
+
+    if (section === 'transactions') {
+      const pageSize = clampPageSize(searchParams.get('pageSize'), 30, 100);
+      const { emailByUser } = await getMergedUsersDirectory(supabaseAdmin);
+      const result = await fetchPaginatedTransactions(supabaseAdmin, emailByUser, {
+        page,
+        pageSize,
+      });
+      return NextResponse.json({
+        ok: true,
+        aiTransactions: result.items,
+        pagination: result.pagination,
+      });
+    }
+
+    if (section === 'blogs') {
+      const pageSize = clampPageSize(searchParams.get('pageSize'), 25, 100);
+      const result = await fetchPaginatedBlogs(supabaseAdmin, { page, pageSize });
+      return NextResponse.json({
+        ok: true,
+        blogs: result.items,
+        pagination: result.pagination,
+      });
+    }
+
+    // Default Bootstrap Payload (Paginated Page 1 Slices + Exact Global Summaries)
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-    const stripe = getStripeClient();
+    let stripe = null;
+    try {
+      const resolved = await resolveStripeClientAndCredentials(supabaseAdmin);
+      stripe = resolved.stripe;
+    } catch {
+      stripe = null;
+    }
+
+    const usersPageSize = clampPageSize(searchParams.get('usersPageSize'), 50, 100);
+    const designsPageSize = clampPageSize(searchParams.get('designsPageSize'), 50, 100);
 
     const [
-      authUsersRes,
-      settingsRes,
-      walletsRes,
-      transactionsRes,
-      designsRes,
-      messagesRes,
-      blogsRes,
+      mergedDir,
+      designsPageRes,
+      designCatsRes,
+      messagesPageRes,
+      blogsPageRes,
       eventsRes,
       dbSizeRes,
       stripePromosRes,
       gatewaysRes,
       webhookEventsRes,
+      manualReviewLogsRes,
     ] = await Promise.all([
-      supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-      supabaseAdmin.from('user_settings').select('*'),
-      supabaseAdmin.from('ai_wallets').select('*'),
-      supabaseAdmin
-        .from('ai_credit_transactions')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(120),
-      supabaseAdmin
-        .from('designs')
-        .select('*')
-        .order('created_at', { ascending: false }),
-      supabaseAdmin
-        .from('contact_messages')
-        .select('*')
-        .order('created_at', { ascending: false }),
-      supabaseAdmin
-        .from('blogs')
-        .select('*')
-        .order('published_at', { ascending: false }),
+      getMergedUsersDirectory(supabaseAdmin, true),
+      fetchPaginatedDesigns(supabaseAdmin, { page: 1, pageSize: designsPageSize }),
+      supabaseAdmin.from('designs').select('category').limit(1000),
+      fetchPaginatedMessages(supabaseAdmin, { page: 1, pageSize: 25 }),
+      fetchPaginatedBlogs(supabaseAdmin, { page: 1, pageSize: 25 }),
       supabaseAdmin
         .from('analytics_events')
-        .select('*')
+        .select('id, event_name, page_path, referrer, session_id, user_id, metadata, created_at')
         .gte('created_at', ninetyDaysAgo)
         .order('created_at', { ascending: false })
-        .limit(2500),
+        .limit(1000),
       supabaseAdmin.rpc('get_db_size'),
       stripe
         ? stripe.promotionCodes
@@ -161,88 +676,30 @@ export async function GET(req) {
         .select('*')
         .order('processed_at', { ascending: false })
         .limit(25),
+      supabaseAdmin
+        .from('ai_generation_logs')
+        .select(
+          'reference_id, user_id, status, failure_mode, failure_evidence_code, provider_name, provider_http_status, credits_debited, escalated_at, created_at'
+        )
+        .in('status', ['manual_review', 'debited'])
+        .order('created_at', { ascending: false })
+        .limit(25),
     ]);
 
-    const authUsers = authUsersRes?.data?.users || [];
-    const settingsList = settingsRes?.data || [];
-    const walletsList = walletsRes?.data || [];
-    const rawTransactions = transactionsRes?.data || [];
+    const allUsers = mergedDir.users;
+    const emailByUser = mergedDir.emailByUser;
 
-    const settingsByUser = new Map(settingsList.map((s) => [s.user_id, s]));
-    const walletsByUser = new Map(walletsList.map((w) => [w.user_id, w]));
-    const emailByUser = new Map(authUsers.map((u) => [u.id, u.email || '']));
+    const [txPageRes, aiSummary] = await Promise.all([
+      fetchPaginatedTransactions(supabaseAdmin, emailByUser, { page: 1, pageSize: 30 }),
+      computeExactAiSummary(supabaseAdmin, allUsers),
+    ]);
 
-    const mergedUsers = authUsers.map((u) => {
-      const s = settingsByUser.get(u.id);
-      const w = walletsByUser.get(u.id);
-      const plan = s?.plan || 'free';
-      const status = s?.subscription_status || (plan === 'pro' || plan === 'starter' ? 'active' : 'free');
+    const usersSummary = computeUsersGlobalSummary(allUsers);
+    const pagedUsers = allUsers.slice(0, usersPageSize);
 
-      return {
-        user_id: u.id,
-        email: u.email || '',
-        created_at: u.created_at,
-        last_sign_in_at: u.last_sign_in_at || null,
-        email_confirmed_at: u.email_confirmed_at || null,
-        updated_at: s?.updated_at || u.last_sign_in_at || u.created_at,
-        plan,
-        subscription_status: status,
-        subscription_price_id: s?.subscription_price_id || null,
-        billing_cycle: s?.billing_cycle || null,
-        stripe_customer_id: s?.stripe_customer_id || null,
-        stripe_subscription_id: s?.stripe_subscription_id || null,
-        current_period_end: s?.current_period_end || null,
-        cancel_at_period_end: Boolean(s?.cancel_at_period_end),
-        ai_balance: w?.balance ?? 0,
-        ai_lifetime_purchased: w?.lifetime_purchased ?? 0,
-        ai_lifetime_used: w?.lifetime_used ?? 0,
-        ai_updated_at: w?.updated_at || null,
-      };
-    });
-
-    // Include any user_settings row that might not have been in page 1 of authUsers
-    const seenIds = new Set(mergedUsers.map((u) => u.user_id));
-    for (const s of settingsList) {
-      if (!seenIds.has(s.user_id)) {
-        const w = walletsByUser.get(s.user_id);
-        mergedUsers.push({
-          user_id: s.user_id,
-          email: emailByUser.get(s.user_id) || s.user_id,
-          created_at: s.updated_at,
-          last_sign_in_at: null,
-          email_confirmed_at: null,
-          updated_at: s.updated_at,
-          plan: s.plan || 'free',
-          subscription_status: s.subscription_status || 'free',
-          subscription_price_id: s.subscription_price_id || null,
-          billing_cycle: s.billing_cycle || null,
-          stripe_customer_id: s.stripe_customer_id || null,
-          stripe_subscription_id: s.stripe_subscription_id || null,
-          current_period_end: s.current_period_end || null,
-          cancel_at_period_end: Boolean(s.cancel_at_period_end),
-          ai_balance: w?.balance ?? 0,
-          ai_lifetime_purchased: w?.lifetime_purchased ?? 0,
-          ai_lifetime_used: w?.lifetime_used ?? 0,
-          ai_updated_at: w?.updated_at || null,
-        });
-      }
-    }
-
-    mergedUsers.sort(
-      (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
-    );
-
-    const aiTransactions = rawTransactions.map((tx) => ({
-      ...tx,
-      user_email: emailByUser.get(tx.user_id) || tx.user_id,
-    }));
-
-    const aiSummary = {
-      totalBalance: walletsList.reduce((sum, w) => sum + (Number(w.balance) || 0), 0),
-      totalPurchased: walletsList.reduce((sum, w) => sum + (Number(w.lifetime_purchased) || 0), 0),
-      totalUsed: walletsList.reduce((sum, w) => sum + (Number(w.lifetime_used) || 0), 0),
-      activeWallets: walletsList.length,
-    };
+    const designCategories = Array.from(
+      new Set((designCatsRes?.data || []).map((r) => r.category).filter(Boolean))
+    ).sort();
 
     const stripePromos = (stripePromosRes?.data || []).map((p) => ({
       id: p.id,
@@ -261,23 +718,43 @@ export async function GET(req) {
       duration_in_months: p.coupon?.duration_in_months || null,
     }));
 
-    const dbRow = Array.isArray(dbSizeRes?.data) && dbSizeRes.data.length > 0 ? dbSizeRes.data[0] : null;
-
+    const dbRow =
+      Array.isArray(dbSizeRes?.data) && dbSizeRes.data.length > 0 ? dbSizeRes.data[0] : null;
     const paymentGateways = (gatewaysRes?.data || []).map(formatGatewayForAdmin);
+    const pendingGenerations = (manualReviewLogsRes?.data || []).map((g) => ({
+      ...g,
+      user_email: emailByUser.get(g.user_id) || g.user_id,
+    }));
 
     return NextResponse.json({
       ok: true,
-      users: mergedUsers,
+      users: pagedUsers,
+      usersSummary,
+      designCategories,
       aiSummary,
-      aiTransactions,
+      aiTransactions: txPageRes.items,
+      pendingGenerations,
       stripePromos,
       stripeError: stripePromosRes?.stripeError || null,
       paymentGateways,
       webhookEvents: webhookEventsRes?.data || [],
-      designs: designsRes?.data || [],
-      messages: messagesRes?.data || [],
-      blogs: blogsRes?.data || [],
+      designs: designsPageRes.items,
+      messages: messagesPageRes.items,
+      unreadMessagesCount: messagesPageRes.unreadCount,
+      blogs: blogsPageRes.items,
       analyticsEvents: eventsRes?.data || [],
+      paginations: {
+        users: {
+          page: 1,
+          pageSize: usersPageSize,
+          totalCount: allUsers.length,
+          totalPages: Math.max(1, Math.ceil(allUsers.length / usersPageSize)),
+        },
+        designs: designsPageRes.pagination,
+        messages: messagesPageRes.pagination,
+        transactions: txPageRes.pagination,
+        blogs: blogsPageRes.pagination,
+      },
       dbStats: {
         dbSize: dbRow?.db_size_bytes || 0,
         tableSizes: dbRow?.table_sizes || {},
@@ -307,9 +784,9 @@ export async function POST(req) {
   const { action } = body || {};
 
   try {
-    // 1. GIFT AI CREDITS
+    // 1. GIFT AI CREDITS (Idempotent via optional client nonce)
     if (action === 'gift_credits') {
-      const { userId, credits, note } = body;
+      const { userId, credits, note, idempotencyKey } = body;
       const parsedCredits = Number(credits);
 
       if (!userId || !UUID_REGEX.test(userId)) {
@@ -326,14 +803,20 @@ export async function POST(req) {
       const description =
         cleanNote || `Admin Gift (+${parsedCredits} credits by ${adminUser.email})`;
 
+      const safeNonce =
+        typeof idempotencyKey === 'string' && IDEMPOTENCY_KEY_REGEX.test(idempotencyKey.trim())
+          ? idempotencyKey.trim()
+          : `${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+
       const { data, error } = await supabaseAdmin.rpc('add_ai_credits', {
         p_user_id: userId,
         p_credits: parsedCredits,
-        p_reference_id: `admin_gift_${Date.now()}`,
+        p_reference_id: `admin_gift_${safeNonce}`,
         p_description: description,
       });
 
       if (error) throw error;
+      invalidateAdminMergedUsersCache();
       return NextResponse.json({ ok: true, result: data });
     }
 
@@ -341,7 +824,7 @@ export async function POST(req) {
     if (action === 'override_plan') {
       const { userId, plan, status, durationDays } = body;
       const validPlans = new Set(['free', 'starter', 'pro']);
-      const validStatuses = new Set(['free', 'active', 'trialing', 'cancelled']);
+      const validStatuses = new Set(['free', 'active', 'trialing', 'cancelled', 'canceled']);
 
       if (!userId || !UUID_REGEX.test(userId)) {
         return NextResponse.json({ error: 'Valid user UUID is required.' }, { status: 400 });
@@ -372,17 +855,18 @@ export async function POST(req) {
       );
 
       if (error) throw error;
+      invalidateAdminMergedUsersCache();
       return NextResponse.json({ ok: true });
     }
 
     // 3. CREATE STRIPE PROMO CODE
     if (action === 'create_promo') {
-      const stripe = getStripeClient();
-      if (!stripe) {
-        return NextResponse.json(
-          { error: 'STRIPE_SECRET_KEY is not configured on the server.' },
-          { status: 500 }
-        );
+      let stripe;
+      try {
+        const resolved = await resolveStripeClientAndCredentials(supabaseAdmin);
+        stripe = resolved.stripe;
+      } catch (err) {
+        return NextResponse.json({ error: err.message }, { status: 500 });
       }
 
       const cleanCode = String(body.code || '')
@@ -448,12 +932,12 @@ export async function POST(req) {
 
     // 4. TOGGLE STRIPE PROMO CODE ACTIVE/INACTIVE
     if (action === 'toggle_promo') {
-      const stripe = getStripeClient();
-      if (!stripe) {
-        return NextResponse.json(
-          { error: 'STRIPE_SECRET_KEY is not configured on the server.' },
-          { status: 500 }
-        );
+      let stripe;
+      try {
+        const resolved = await resolveStripeClientAndCredentials(supabaseAdmin);
+        stripe = resolved.stripe;
+      } catch (err) {
+        return NextResponse.json({ error: err.message }, { status: 500 });
       }
 
       const { promoId, active } = body;
@@ -494,7 +978,7 @@ export async function POST(req) {
       return NextResponse.json({ ok: true });
     }
 
-    // 6. UPDATE DESIGN ASSET (EDIT + FREE/PRO TAG TOGGLE)
+    // 6. UPDATE DESIGN ASSET
     if (action === 'update_design') {
       const { id, title, category, file_type, file_url, thumbnail_url, tags } = body;
       if (!id || !title || !file_url) {
@@ -542,7 +1026,7 @@ export async function POST(req) {
       return NextResponse.json({ ok: true });
     }
 
-    // 8. BULK IMPORT DESIGNS (JSON / CSV PARSED ROWS)
+    // 8. BULK IMPORT DESIGNS
     if (action === 'bulk_import_designs') {
       const { items } = body;
       if (!Array.isArray(items) || items.length === 0 || items.length > 200) {
@@ -581,7 +1065,7 @@ export async function POST(req) {
       return NextResponse.json({ ok: true, importedCount: rows.length });
     }
 
-    // 9. SAVE PAYMENT GATEWAY CONFIGURATION (AES-256-GCM ENCRYPTED SECRETS)
+    // 9. SAVE PAYMENT GATEWAY CONFIGURATION
     if (action === 'save_gateway') {
       const { gatewayId, mode, enabled, publicConfig = {}, secrets = {} } = body;
       const allowedGateways = new Set(['stripe', 'paypal', 'nowpayments', 'razorpay']);
@@ -707,6 +1191,78 @@ export async function POST(req) {
 
       const testRes = await testGatewayConnection(existing);
       return NextResponse.json(testRes);
+    }
+
+    // 12. MARK INQUIRY MESSAGE READ / UNREAD (Server-enforced for all 8 admins)
+    if (action === 'mark_message_read') {
+      const { id, status } = body;
+      if (!id || !['read', 'unread'].includes(status)) {
+        return NextResponse.json({ error: 'Valid message id and status are required.' }, { status: 400 });
+      }
+      const { error } = await supabaseAdmin
+        .from('contact_messages')
+        .update({ status })
+        .eq('id', id);
+      if (error) throw error;
+      return NextResponse.json({ ok: true });
+    }
+
+    // 13. DELETE INQUIRY MESSAGE (Server-enforced for all 8 admins)
+    if (action === 'delete_message') {
+      const { id } = body;
+      if (!id) {
+        return NextResponse.json({ error: 'Valid message id is required.' }, { status: 400 });
+      }
+      const { error } = await supabaseAdmin.from('contact_messages').delete().eq('id', id);
+      if (error) throw error;
+      return NextResponse.json({ ok: true });
+    }
+
+    // 14. PUBLISH BLOG POST (Server-enforced for all 8 admins)
+    if (action === 'create_blog') {
+      const { title, slug, excerpt, content, cover_image } = body;
+      if (!title || !slug || !content) {
+        return NextResponse.json(
+          { error: 'Blog title, slug, and content are required.' },
+          { status: 400 }
+        );
+      }
+      const cleanSlug = String(slug)
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, '-');
+      const { error } = await supabaseAdmin.from('blogs').insert([
+        {
+          title: String(title).trim(),
+          slug: cleanSlug,
+          excerpt: excerpt ? String(excerpt).trim() : null,
+          content: String(content),
+          cover_image: cover_image ? String(cover_image).trim() : null,
+          author: '0Machine Team',
+        },
+      ]);
+      if (error) throw error;
+      return NextResponse.json({ ok: true });
+    }
+
+    // 15. DELETE BLOG POST (Server-enforced for all 8 admins)
+    if (action === 'delete_blog') {
+      const { id } = body;
+      if (!id) {
+        return NextResponse.json({ error: 'Valid blog id is required.' }, { status: 400 });
+      }
+      const { error } = await supabaseAdmin.from('blogs').delete().eq('id', id);
+      if (error) throw error;
+      return NextResponse.json({ ok: true });
+    }
+
+    // 16. RUN STALE AI CREDIT LEASE RECOVERY SWEEP
+    if (action === 'run_ai_credit_recovery') {
+      const summary = await runStaleAiGenerationSweep(supabaseAdmin, {
+        workerId: `admin_${adminUser.email.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 64)}`,
+      });
+      invalidateAdminMergedUsersCache();
+      return NextResponse.json(summary);
     }
 
     return NextResponse.json({ error: `Unknown admin action: ${action}` }, { status: 400 });

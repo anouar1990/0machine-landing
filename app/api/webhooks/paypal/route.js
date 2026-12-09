@@ -9,8 +9,50 @@ import {
 
 export const runtime = 'nodejs';
 
+// Bounded sliding-window guard against unauthenticated PayPal Order GET amplification
+const paypalWebhookRateMap = new Map();
+const PAYPAL_RATE_WINDOW_MS = 60 * 1000;
+const PAYPAL_MAX_REQ_PER_IP = 40;
+
+function checkPayPalWebhookRate(ip) {
+  const now = Date.now();
+  if (paypalWebhookRateMap.size > 1000) {
+    for (const [k, v] of paypalWebhookRateMap.entries()) {
+      if (now > v.resetAt) paypalWebhookRateMap.delete(k);
+    }
+  }
+  const existing = paypalWebhookRateMap.get(ip);
+  if (!existing || now > existing.resetAt) {
+    paypalWebhookRateMap.set(ip, { count: 1, resetAt: now + PAYPAL_RATE_WINDOW_MS });
+    return true;
+  }
+  if (existing.count >= PAYPAL_MAX_REQ_PER_IP) return false;
+  existing.count += 1;
+  return true;
+}
+
 export async function POST(req) {
   try {
+    const clientIp =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      req.headers.get('x-real-ip') ||
+      'unknown';
+
+    if (!checkPayPalWebhookRate(clientIp)) {
+      return NextResponse.json({ error: 'Too many webhook requests' }, { status: 429 });
+    }
+
+    // Require standard PayPal transmission headers before making outbound PayPal REST calls
+    const transmissionId = req.headers.get('paypal-transmission-id') || '';
+    const transmissionSig = req.headers.get('paypal-transmission-sig') || '';
+    const transmissionTime = req.headers.get('paypal-transmission-time') || '';
+    if (!transmissionId || !transmissionSig || !transmissionTime) {
+      return NextResponse.json(
+        { error: 'Missing required PayPal transmission signature headers' },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const eventType = body?.event_type || '';
 
@@ -38,8 +80,34 @@ export async function POST(req) {
       return NextResponse.json({ error: 'PayPal credentials not configured' }, { status: 500 });
     }
 
-    // Verify truth directly against PayPal Orders v2 API using server OAuth2 credentials
     const { accessToken, baseUrl } = await getPayPalAccessToken(creds, mode);
+
+    // If PayPal Webhook ID is configured in Admin Vault/Env, cryptographically verify transmission signature via PayPal API
+    if (creds.webhookId) {
+      const verifyRes = await fetch(`${baseUrl}/v1/notifications/verify-webhook-signature`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          auth_algo: req.headers.get('paypal-auth-algo') || '',
+          cert_url: req.headers.get('paypal-cert-url') || '',
+          transmission_id: transmissionId,
+          transmission_sig: transmissionSig,
+          transmission_time: transmissionTime,
+          webhook_id: creds.webhookId,
+          webhook_event: body,
+        }),
+      });
+      const verifyData = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok || verifyData?.verification_status !== 'SUCCESS') {
+        console.warn('[PAYPAL WEBHOOK] Signature verification rejected:', verifyData);
+        return NextResponse.json({ error: 'Invalid PayPal webhook signature' }, { status: 401 });
+      }
+    }
+
+    // Verify order truth directly against PayPal Orders v2 API using server OAuth2 credentials
     const orderRes = await fetch(`${baseUrl}/v2/checkout/orders/${orderId}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
