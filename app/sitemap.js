@@ -1,37 +1,72 @@
+import { createClient } from "@supabase/supabase-js";
 import localBlogs from "./content/blogs.json";
 
-export default function sitemap() {
-  const baseUrl = "https://www.0machine.com";
-  const now = new Date();
+const BASE_URL = "https://www.0machine.com";
+const STATIC_LAST_MOD = "2026-12-08T00:00:00.000Z";
 
-  // Core static & free tool routes
+export default async function sitemap() {
   const staticRoutes = [
-    { url: baseUrl, lastModified: now, changeFrequency: "daily", priority: 1.0 },
-    { url: `${baseUrl}/calculator`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools/box-generator`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools/test-matrix`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools/living-hinge`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools/nesting`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools/photo-to-svg`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/tools/image-to-dxf`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/compare/sendcutsend-alternative`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/designs`, lastModified: now, changeFrequency: "daily", priority: 0.95 },
-    { url: `${baseUrl}/designs/dxf-files-laser-cutting`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/designs/svg-files-laser-cutting`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/designs/free-laser-cut-files`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/designs/layered-svg-files`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${baseUrl}/blog`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: BASE_URL, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 1.0 },
+    { url: `${BASE_URL}/calculator`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/birdhouse-generator`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/box-generator`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/test-matrix`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/living-hinge`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/nesting`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/photo-to-svg`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/image-to-dxf`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/compare/sendcutsend-alternative`, lastModified: STATIC_LAST_MOD, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${BASE_URL}/designs`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/designs/dxf-files-laser-cutting`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${BASE_URL}/designs/svg-files-laser-cutting`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${BASE_URL}/designs/free-laser-cut-files`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${BASE_URL}/designs/layered-svg-files`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${BASE_URL}/blog`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${BASE_URL}/about`, lastModified: STATIC_LAST_MOD, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${BASE_URL}/contact`, lastModified: STATIC_LAST_MOD, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${BASE_URL}/privacy`, lastModified: STATIC_LAST_MOD, changeFrequency: "yearly", priority: 0.4 },
+    { url: `${BASE_URL}/terms`, lastModified: STATIC_LAST_MOD, changeFrequency: "yearly", priority: 0.4 },
   ];
 
-  // Blog dynamic articles
-  const blogRoutes = localBlogs.map((post) => ({
-    url: `${baseUrl}/blog/${post.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.85,
-  }));
+  const blogMap = new Map();
+  for (const post of localBlogs) {
+    if (!post?.slug) continue;
+    blogMap.set(post.slug, {
+      url: `${BASE_URL}/blog/${post.slug}`,
+      lastModified: post.updated_at || post.published_at || "2026-11-08T00:00:00.000Z",
+      changeFrequency: "monthly",
+      priority: 0.85,
+    });
+  }
 
-  return [...staticRoutes, ...blogRoutes];
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (supabaseUrl && supabaseAnonKey) {
+    try {
+      const supabase = createClient(supabaseUrl, supabaseAnonKey);
+      const { data } = await supabase
+        .from("blogs")
+        .select("slug, published_at, updated_at");
+      if (Array.isArray(data)) {
+        for (const row of data) {
+          if (!row?.slug) continue;
+          blogMap.set(row.slug, {
+            url: `${BASE_URL}/blog/${row.slug}`,
+            lastModified:
+              row.updated_at ||
+              row.published_at ||
+              blogMap.get(row.slug)?.lastModified ||
+              STATIC_LAST_MOD,
+            changeFrequency: "monthly",
+            priority: 0.85,
+          });
+        }
+      }
+    } catch {
+      // Fallback cleanly to localBlogs if offline during build
+    }
+  }
+
+  return [...staticRoutes, ...blogMap.values()];
 }
-

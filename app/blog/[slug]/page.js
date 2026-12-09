@@ -109,8 +109,8 @@ export default async function BlogPostPage({ params }) {
     headline: post.title,
     description: post.excerpt,
     image: [ogImage],
-    datePublished: post.published_at || new Date().toISOString(),
-    dateModified: post.updated_at || post.published_at || new Date().toISOString(),
+    datePublished: post.published_at || "2026-11-08T00:00:00.000Z",
+    dateModified: post.updated_at || post.published_at || "2026-11-08T00:00:00.000Z",
     author: {
       "@type": "Organization",
       name: post.author || "0Machine Engineering Team",
@@ -122,7 +122,9 @@ export default async function BlogPostPage({ params }) {
       url: "https://www.0machine.com",
       logo: {
         "@type": "ImageObject",
-        url: "https://www.0machine.com/logo.png",
+        url: "https://www.0machine.com/logo.webp",
+        width: 304,
+        height: 76,
       },
     },
     mainEntityOfPage: {

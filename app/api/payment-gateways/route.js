@@ -10,8 +10,19 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
+const PUBLIC_GATEWAYS_CACHE_CONTROL =
+  'public, max-age=30, s-maxage=60, stale-while-revalidate=300';
+
 export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
+  return NextResponse.json(
+    {},
+    {
+      headers: {
+        ...corsHeaders,
+        'Cache-Control': 'public, max-age=86400',
+      },
+    }
+  );
 }
 
 export async function GET() {
@@ -52,7 +63,15 @@ export async function GET() {
       });
     }
 
-    return NextResponse.json({ ok: true, gateways: activeGateways }, { headers: corsHeaders });
+    return NextResponse.json(
+      { ok: true, gateways: activeGateways },
+      {
+        headers: {
+          ...corsHeaders,
+          'Cache-Control': PUBLIC_GATEWAYS_CACHE_CONTROL,
+        },
+      }
+    );
   } catch (err) {
     console.warn('[PAYMENT GATEWAYS PUBLIC LIST FALLBACK]', err.message);
     return NextResponse.json(
@@ -70,7 +89,12 @@ export async function GET() {
           },
         ],
       },
-      { headers: corsHeaders }
+      {
+        headers: {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 }

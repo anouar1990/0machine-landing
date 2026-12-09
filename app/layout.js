@@ -16,6 +16,8 @@ const outfit = Outfit({
   variable: "--font-outfit",
 });
 
+const gscVerification = process.env.NEXT_PUBLIC_GSC_VERIFICATION;
+
 export const metadata = {
   metadataBase: new URL("https://www.0machine.com"),
   title: "0Machine — Your Entire Laser Workshop. One Operating System.",
@@ -54,6 +56,7 @@ export const metadata = {
     images: ["https://www.0machine.com/assets/nanobanana/hero-laser-os.webp"],
   },
   verification: {
+    ...(gscVerification ? { google: gscVerification } : {}),
     other: {
       "facebook-domain-verification": "nq9iuye9c4rxjv3s1ev6awc05wom58",
     },
@@ -68,72 +71,43 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  const softwareSchema = {
+  const globalSchema = {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "0Machine",
-    operatingSystem: "Web, iOS, Android, macOS, Windows",
-    applicationCategory: "DesignApplication, BusinessApplication",
-    description:
-      "Connected operating system for laser and CNC workshops combining project, inventory, preset, costing, quote, and production management with AI vector generation, parametric 3D CAD, sheet nesting, and a commercial design library.",
-    url: "https://www.0machine.com",
-    offers: [
+    "@graph": [
       {
-        "@type": "Offer",
-        name: "Free Forever",
-        price: "0",
-        priceCurrency: "USD",
-      },
-      {
-        "@type": "Offer",
-        name: "Starter",
-        price: "7.90",
-        priceCurrency: "USD",
-        priceSpecification: {
-          "@type": "UnitPriceSpecification",
-          price: "7.90",
-          priceCurrency: "USD",
-          unitText: "MONTH",
+        "@type": "Organization",
+        "@id": "https://www.0machine.com/#organization",
+        name: "0Machine",
+        legalName: "COOLDELO LABS LLC",
+        url: "https://www.0machine.com",
+        logo: {
+          "@type": "ImageObject",
+          url: "https://www.0machine.com/logo.webp",
+          width: 304,
+          height: 76,
         },
+        sameAs: ["https://app.0machine.com"],
       },
       {
-        "@type": "Offer",
-        name: "Workshop Pro",
-        price: "14.90",
-        priceCurrency: "USD",
-        priceSpecification: {
-          "@type": "UnitPriceSpecification",
-          price: "14.90",
-          priceCurrency: "USD",
-          unitText: "MONTH",
+        "@type": "WebSite",
+        "@id": "https://www.0machine.com/#website",
+        url: "https://www.0machine.com",
+        name: "0Machine",
+        description:
+          "Your Entire Laser Workshop. One Operating System. Design, generate, nest, produce, and manage your laser business in one connected workspace.",
+        publisher: {
+          "@id": "https://www.0machine.com/#organization",
         },
       },
     ],
   };
 
-  const organizationSchema = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: "0Machine",
-    url: "https://www.0machine.com",
-    logo: "https://www.0machine.com/logo.webp",
-    sameAs: ["https://app.0machine.com"],
-  };
-
   return (
     <html lang="en" className={`${inter.variable} ${outfit.variable}`}>
       <head>
-        <meta name="facebook-domain-verification" content="nq9iuye9c4rxjv3s1ev6awc05wom58" />
-        <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="apple-touch-icon" href="/apple-icon.png" />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
         />
       </head>
       <body className="antialiased">

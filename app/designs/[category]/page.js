@@ -74,21 +74,17 @@ export default async function DesignCategoryPage({ params }) {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Product",
+        "@type": "CollectionPage",
+        "@id": `${canonicalUrl}#webpage`,
         name: categoryData.title,
+        url: canonicalUrl,
         description: categoryData.description,
-        image: "https://www.0machine.com/assets/hero-laser-workshop.jpg",
-        offers: {
-          "@type": "AggregateOffer",
-          priceCurrency: "USD",
-          lowPrice: "0.00",
-          highPrice: "19.00",
-          offerCount: "300000",
-          availability: "https://schema.org/InStock",
+        image: "https://www.0machine.com/assets/nanobanana/commercial-vault-flatlay.webp",
+        isPartOf: {
+          "@id": "https://www.0machine.com/#website",
         },
-        brand: {
-          "@type": "Brand",
-          name: "0Machine",
+        publisher: {
+          "@id": "https://www.0machine.com/#organization",
         },
       },
       {

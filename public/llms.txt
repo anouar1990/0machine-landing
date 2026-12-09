@@ -1,0 +1,41 @@
+# 0Machine — Operating System for Laser & CNC Workshops
+
+> Your Entire Laser Workshop. One Operating System. Design, generate, nest, produce, and manage your laser business in one connected workspace.
+
+0Machine (built by COOLDELO LABS LLC) is a browser-based fabrication and business workspace for CO2, Diode, and Fiber laser workshops, plasma tables, and CNC routers. It connects CAD creation (AI text-to-vector generation, parametric 3D press-fit generators, true-shape SVG/DXF sheet nesting, and commercial cut-file bundles) with workshop operations (sheet inventory, machine speed/power presets, job cost & margin math, client CRM, quotes, and invoices).
+
+## Core Capabilities
+- **Workshop Management OS**: Projects, jobs, sheet inventory, machine speed/power presets, cost & profit calculators, client CRM, and PDF quotes/invoices (`https://app.0machine.com`).
+- **LaserAI Vector Studio**: Text-to-vector SVG and AutoCAD R12 DXF generation formatted for LightBurn, xTool Creative Space, Glowforge, RDWorks (Ruida), and LaserGRBL.
+- **Parametric 3D CAD Generators**: Live 3D press-fit finger-joint box generator, 3D wooden birdhouse ornament generator, and kerf-bending living hinge generator.
+- **True-Shape Sheet Nesting**: NFP-based SVG/DXF part packing to reduce plywood, MDF, acrylic, and sheet-metal scrap waste.
+- **Commercial Design Vault**: Curated laser-ready SVG/DXF design bundles with physical-product commercial fabrication rights.
+
+## Free Browser CAD & Workshop Tools
+- [All Free Laser & CNC Tools](https://www.0machine.com/tools)
+- [Laser Job Cost & Quote Calculator](https://www.0machine.com/calculator)
+- [3D Laser Cut Birdhouse Ornament Generator](https://www.0machine.com/tools/birdhouse-generator)
+- [Parametric Finger-Joint Laser Cut Box Generator](https://www.0machine.com/tools/box-generator)
+- [Kerf-Bending Living Hinge Pattern Generator](https://www.0machine.com/tools/living-hinge)
+- [True-Shape SVG & DXF Sheet Nesting Tool](https://www.0machine.com/tools/nesting)
+- [LightBurn Laser Speed & Power Test Grid Generator](https://www.0machine.com/tools/test-matrix)
+- [Photo to Closed-Path Laser SVG Converter](https://www.0machine.com/tools/photo-to-svg)
+- [Image to AutoCAD R12 DXF Converter](https://www.0machine.com/tools/image-to-dxf)
+
+## Design Vault & Engineering Guides
+- [Commercial Laser & CNC Design Vault](https://www.0machine.com/designs)
+- [DXF Files for Laser Cutting](https://www.0machine.com/designs/dxf-files-laser-cutting)
+- [SVG Files for Laser Cutting](https://www.0machine.com/designs/svg-files-laser-cutting)
+- [Free Laser Cut Sample Files](https://www.0machine.com/designs/free-laser-cut-files)
+- [3D Layered SVG Files](https://www.0machine.com/designs/layered-svg-files)
+- [In-House Laser Cutting vs SendCutSend Comparison](https://www.0machine.com/compare/sendcutsend-alternative)
+- [Laser & CNC Workshop Knowledge Hub](https://www.0machine.com/blog)
+
+## Plans & Company
+- **Plans**: Free Forever ($0), Starter ($9/month or $79/year), Workshop Pro ($19/month or $149/year).
+- [Homepage](https://www.0machine.com)
+- [Workspace Web App](https://app.0machine.com)
+- [About 0Machine](https://www.0machine.com/about)
+- [Contact Support](https://www.0machine.com/contact)
+- [Privacy Policy](https://www.0machine.com/privacy)
+- [Terms of Service](https://www.0machine.com/terms)

@@ -61,22 +61,18 @@ export default function DesignsHubPage() {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Product",
-        name: "0Machine 300,000+ Commercial Laser Designs Vault",
+        "@type": "CollectionPage",
+        "@id": "https://www.0machine.com/designs#webpage",
+        name: "0Machine Commercial Laser Cutting & CNC Designs Vault",
+        url: "https://www.0machine.com/designs",
         description:
-          "Universal vector CAD library for laser cutters, plasma tables, and CNC routers with commercial resale license.",
-        image: "https://www.0machine.com/assets/hero-laser-workshop.jpg",
-        offers: {
-          "@type": "AggregateOffer",
-          priceCurrency: "USD",
-          lowPrice: "0.00",
-          highPrice: "19.00",
-          offerCount: "300000",
-          availability: "https://schema.org/InStock",
+          "Commercial vector CAD library for laser cutters, plasma tables, and CNC routers with physical-product resale license.",
+        image: "https://www.0machine.com/assets/nanobanana/commercial-vault-flatlay.webp",
+        isPartOf: {
+          "@id": "https://www.0machine.com/#website",
         },
-        brand: {
-          "@type": "Brand",
-          name: "0Machine",
+        publisher: {
+          "@id": "https://www.0machine.com/#organization",
         },
       },
       {

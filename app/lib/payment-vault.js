@@ -71,6 +71,10 @@ export const CANONICAL_AI_PACKS = {
   },
 };
 
+let _cachedSupabaseUrl = null;
+let _cachedServiceRoleKey = null;
+let _cachedSupabaseAdmin = null;
+
 export function getSupabaseAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -79,20 +83,43 @@ export function getSupabaseAdminClient() {
     throw new Error('Server misconfiguration: SUPABASE_SERVICE_ROLE_KEY is missing.');
   }
 
-  return createClient(supabaseUrl, serviceRoleKey, {
+  if (
+    _cachedSupabaseAdmin &&
+    _cachedSupabaseUrl === supabaseUrl &&
+    _cachedServiceRoleKey === serviceRoleKey
+  ) {
+    return _cachedSupabaseAdmin;
+  }
+
+  _cachedSupabaseUrl = supabaseUrl;
+  _cachedServiceRoleKey = serviceRoleKey;
+  _cachedSupabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
   });
+
+  return _cachedSupabaseAdmin;
 }
+
+let _cachedVaultMasterSecret = null;
+let _cachedVaultKey = null;
 
 function getVaultEncryptionKey() {
   const masterSecret = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!masterSecret) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY is required for vault key derivation.');
   }
-  return crypto.scryptSync(masterSecret, '0machine-payment-gateway-vault-v1', 32);
+
+  if (_cachedVaultKey && _cachedVaultMasterSecret === masterSecret) {
+    return Buffer.from(_cachedVaultKey);
+  }
+
+  const derived = crypto.scryptSync(masterSecret, '0machine-payment-gateway-vault-v1', 32);
+  _cachedVaultMasterSecret = masterSecret;
+  _cachedVaultKey = Buffer.from(derived);
+  return Buffer.from(_cachedVaultKey);
 }
 
 export function encryptGatewaySecrets(secretsObj) {
@@ -371,23 +398,105 @@ export function decodeSignedOrderToken(token) {
   };
 }
 
-export async function getPayPalAccessToken(creds, mode) {
+const PAYPAL_SAFETY_BUFFER_SEC = 120;
+const PAYPAL_MAX_TTL_SEC = 1800; // Cap in-memory token reuse at 30 minutes
+const PAYPAL_MIN_CACHEABLE_SEC = 30;
+const PAYPAL_OAUTH_TIMEOUT_MS = 8000;
+const MAX_PAYPAL_CACHE_ENTRIES = 16;
+
+const _paypalTokenCache = new Map();
+const _paypalInflightRequests = new Map();
+
+export function clearPayPalTokenCache() {
+  _paypalTokenCache.clear();
+  _paypalInflightRequests.clear();
+}
+
+export async function getPayPalAccessToken(creds, mode, options = {}) {
+  const normalizedMode = mode === 'sandbox' ? 'sandbox' : 'live';
   const baseUrl =
-    mode === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com';
-  const basic = Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString('base64');
-  const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${basic}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-  const data = await res.json();
-  if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || 'Failed to authenticate with PayPal API.');
+    normalizedMode === 'sandbox'
+      ? 'https://api-m.sandbox.paypal.com'
+      : 'https://api-m.paypal.com';
+
+  if (!creds?.clientId || !creds?.clientSecret) {
+    throw new Error('Missing PayPal clientId or clientSecret credentials.');
   }
-  return { accessToken: data.access_token, baseUrl };
+
+  const bypassCache = Boolean(options?.bypassCache);
+  const cacheKey = crypto
+    .createHash('sha256')
+    .update(`${normalizedMode}|${creds.clientId}|${creds.clientSecret}`)
+    .digest('hex');
+
+  const now = Date.now();
+  if (!bypassCache) {
+    const cached = _paypalTokenCache.get(cacheKey);
+    if (cached && cached.expiresAtMs > now) {
+      return { accessToken: cached.accessToken, baseUrl: cached.baseUrl, cached: true };
+    }
+    if (cached) {
+      _paypalTokenCache.delete(cacheKey);
+    }
+
+    const inflight = _paypalInflightRequests.get(cacheKey);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const fetchTokenPromise = (async () => {
+    const basic = Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString('base64');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), PAYPAL_OAUTH_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token) {
+        throw new Error(data.error_description || 'Failed to authenticate with PayPal API.');
+      }
+
+      const rawExpiresInSec = Number(data.expires_in) || 3600;
+      const effectiveTtlSec = Math.min(
+        PAYPAL_MAX_TTL_SEC,
+        rawExpiresInSec - PAYPAL_SAFETY_BUFFER_SEC
+      );
+
+      if (!bypassCache && effectiveTtlSec >= PAYPAL_MIN_CACHEABLE_SEC) {
+        if (_paypalTokenCache.size >= MAX_PAYPAL_CACHE_ENTRIES) {
+          const oldestKey = _paypalTokenCache.keys().next().value;
+          if (oldestKey) _paypalTokenCache.delete(oldestKey);
+        }
+        _paypalTokenCache.set(cacheKey, {
+          accessToken: data.access_token,
+          baseUrl,
+          expiresAtMs: Date.now() + effectiveTtlSec * 1000,
+        });
+      }
+
+      return { accessToken: data.access_token, baseUrl, cached: false };
+    } finally {
+      clearTimeout(timeoutId);
+      if (!bypassCache) {
+        _paypalInflightRequests.delete(cacheKey);
+      }
+    }
+  })();
+
+  if (!bypassCache) {
+    _paypalInflightRequests.set(cacheKey, fetchTokenPromise);
+  }
+
+  return fetchTokenPromise;
 }
 
 /**
