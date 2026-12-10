@@ -6,7 +6,7 @@ import { trackEvent } from "../lib/analytics";
 
 export default function FinalCTA() {
   return (
-    <section id="get-started" className="relative py-16 sm:py-24 bg-[#090B0A]">
+    <section id="get-started" className="relative py-16 sm:py-24 bg-[#090B0A] scroll-mt-20">
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
         <div className="relative rounded-3xl overflow-hidden border border-white/15 bg-[#121513] p-8 sm:p-14 text-center shadow-2xl">
           {/* Subtle Nano Banana Laser Craft Backdrop */}

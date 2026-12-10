@@ -20,7 +20,7 @@ export default function FaqSection() {
   return (
     <section
       id="faq"
-      className="relative py-14 sm:py-20 bg-[#0B0D0C] border-b border-white/[0.08]"
+      className="relative py-14 sm:py-20 bg-[#0B0D0C] border-b border-white/[0.08] scroll-mt-20"
     >
       <div className="max-w-3xl mx-auto px-4 sm:px-6">
         <h2 className="text-2xl sm:text-3xl font-black font-[Outfit] text-[#FFFCE1] tracking-tight text-center mb-8">

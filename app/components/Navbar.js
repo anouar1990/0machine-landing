@@ -1,8 +1,7 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Menu, X, ChevronDown, ArrowRight } from "lucide-react";
-import { useLanguage } from "../context/LanguageContext";
+import { Menu, X, ArrowRight } from "lucide-react";
 import AppLink from "./AppLink";
 
 const NAV_LINKS = [
@@ -16,25 +15,12 @@ const NAV_LINKS = [
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [langOpen, setLangOpen] = useState(false);
-  const { language, setLanguage } = useLanguage();
-  const langRef = useRef(null);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  useEffect(() => {
-    const handleOutsideClick = (e) => {
-      if (langRef.current && !langRef.current.contains(e.target)) {
-        setLangOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
   useEffect(() => {
@@ -80,50 +66,9 @@ export default function Navbar() {
           </div>
 
           <div className="hidden md:flex items-center gap-3">
-            <div ref={langRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setLangOpen(!langOpen)}
-                aria-label={`${language ? language.toUpperCase() : "EN"} — Select language`}
-                aria-expanded={langOpen}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg text-xs font-mono font-semibold text-[#A3AEBF] hover:text-white border border-white/10 bg-white/[0.03] transition-colors cursor-pointer"
-              >
-                <span>{language ? language.toUpperCase() : "EN"}</span>
-                <ChevronDown
-                  size={13}
-                  className={`transition-transform ${langOpen ? "rotate-180" : ""}`}
-                />
-              </button>
-              {langOpen && (
-                <div className="absolute right-0 mt-2 w-32 rounded-xl border border-white/10 bg-[#141615] shadow-2xl p-1 z-50">
-                  {[
-                    { code: "en", label: "English" },
-                    { code: "fr", label: "Français" },
-                    { code: "es", label: "Español" },
-                  ].map((lang) => (
-                    <button
-                      key={lang.code}
-                      type="button"
-                      onClick={() => {
-                        setLanguage(lang.code);
-                        setLangOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                        language === lang.code
-                          ? "bg-[#FE7733] text-[#0E100F] font-bold"
-                          : "text-[#A3AEBF] hover:text-white hover:bg-white/5"
-                      }`}
-                    >
-                      {lang.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
+            {/* Language switcher temporarily hidden until baseline landing copy is localized (LanguageContext preserved) */}
             <AppLink
-              signupSource="navbar_signin"
-              eventName="signup_started"
+              eventName="signin_click"
               eventMeta={{ source: "navbar_signin" }}
               className="text-sm font-medium text-[#A3AEBF] hover:text-white transition-colors px-3 py-2 min-h-[40px] inline-flex items-center"
             >
@@ -179,34 +124,9 @@ export default function Navbar() {
           </div>
 
           <div className="pt-6 space-y-4 border-t border-white/10 mt-6">
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { code: "en", label: "EN" },
-                { code: "fr", label: "FR" },
-                { code: "es", label: "ES" },
-              ].map((lang) => (
-                <button
-                  key={lang.code}
-                  type="button"
-                  onClick={() => {
-                    setLanguage(lang.code);
-                    setMobileOpen(false);
-                  }}
-                  className={`min-h-[42px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                    language === lang.code
-                      ? "bg-[#FE7733] border-[#FE7733] text-[#0E100F]"
-                      : "bg-[#141615] border-white/10 text-[#A3AEBF]"
-                  }`}
-                >
-                  {lang.label}
-                </button>
-              ))}
-            </div>
-
             <div className="grid grid-cols-1 gap-2.5 pt-2">
               <AppLink
-                signupSource="navbar_mobile_signin"
-                eventName="signup_started"
+                eventName="signin_click"
                 eventMeta={{ source: "navbar_mobile_signin" }}
                 onClick={() => setMobileOpen(false)}
                 className="w-full min-h-[46px] inline-flex items-center justify-center rounded-full border border-white/15 bg-[#141615] text-white font-bold text-sm font-[Outfit]"

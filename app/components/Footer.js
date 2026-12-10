@@ -106,8 +106,7 @@ export default function Footer() {
             <ul className="space-y-2">
               <li>
                 <AppLink
-                  signupSource="footer_signin"
-                  eventName="signup_started"
+                  eventName="signin_click"
                   eventMeta={{ source: "footer_signin" }}
                   className="text-sm text-[#9AA5B6] hover:text-white transition-colors"
                 >

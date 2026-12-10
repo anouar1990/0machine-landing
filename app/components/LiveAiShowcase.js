@@ -14,9 +14,11 @@ const LaserAiSection = dynamic(() => import("./LaserAiSection"), {
 export default function LiveAiShowcase() {
   return (
     <section
-      id="create-generate"
-      className="relative py-16 sm:py-24 bg-[#090B0A] border-b border-white/[0.08] overflow-hidden"
+      id="laser-ai"
+      className="relative py-16 sm:py-24 bg-[#090B0A] border-b border-white/[0.08] overflow-hidden scroll-mt-20"
     >
+      {/* Backward-compatible anchor alias for legacy #create-generate links */}
+      <span id="create-generate" aria-hidden="true" className="sr-only scroll-mt-20" />
       {/* Warm ambient glow behind interactive AI studio */}
       <div
         aria-hidden="true"

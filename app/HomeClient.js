@@ -5,6 +5,7 @@ import Footer from "./components/Footer";
 import Hero from "./components/Hero";
 import EcosystemBento from "./components/EcosystemBento";
 import LiveAiShowcase from "./components/LiveAiShowcase";
+import BeforeAfterVectorSection from "./components/BeforeAfterVectorSection";
 import VaultShowcaseStrip from "./components/VaultShowcaseStrip";
 import Pricing from "./components/Pricing";
 import FaqSection from "./components/FaqSection";
@@ -31,6 +32,8 @@ export default function HomeClient() {
         <EcosystemBento />
         {/* 3. Live Interactive Text-to-Vector AI Generator */}
         <LiveAiShowcase />
+        {/* 3B. Interactive Before & After Photo-to-Laser CAD Demo */}
+        <BeforeAfterVectorSection />
         {/* 4. Physical Laser-Cut Product Strip */}
         <VaultShowcaseStrip />
         {/* 5. Simple 3-Tier Pricing */}

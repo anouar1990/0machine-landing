@@ -40,7 +40,7 @@ export default function VaultShowcaseStrip() {
   return (
     <section
       id="designs-vault"
-      className="relative py-14 sm:py-20 bg-[#0B0D0C] border-b border-white/[0.08]"
+      className="relative py-14 sm:py-20 bg-[#0B0D0C] border-b border-white/[0.08] scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8">

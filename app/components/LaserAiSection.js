@@ -43,7 +43,6 @@ const REFERENCE_PILLS = [
 export default function LaserAiSection({ embedded = false }) {
   const [customPrompt, setCustomPrompt] = useState("");
   const [activeMode, setActiveMode] = useState("cut-engrave");
-  const [fileTypeTab, setFileTypeTab] = useState("svg"); // "svg" | "preview"
   const [isGenerating, setIsGenerating] = useState(false);
   const [progressPercent, setProgressPercent] = useState(0);
   const [progressStage, setProgressStage] = useState("");
@@ -117,17 +116,22 @@ export default function LaserAiSection({ embedded = false }) {
         }
       }
 
-      // Check if user returned from Google OAuth redirect with a pending SVG
+      // Check if user returned from Google OAuth redirect with a pending SVG or prompt
       if (typeof window !== "undefined") {
         try {
           const pendingSvg = sessionStorage.getItem("0machine_pending_laser_svg");
           const pendingPrompt = sessionStorage.getItem("0machine_pending_laser_prompt");
-          if (pendingSvg) {
+          const pendingMode = sessionStorage.getItem("0machine_pending_laser_mode");
+          if (pendingSvg && pendingSvg.includes("<svg")) {
             setCurrentSvg(pendingSvg);
             if (pendingPrompt) setCurrentPromptTitle(pendingPrompt);
-            sessionStorage.removeItem("0machine_pending_laser_svg");
-            sessionStorage.removeItem("0machine_pending_laser_prompt");
+          } else if (pendingPrompt) {
+            setCustomPrompt(pendingPrompt);
+            if (pendingMode) setActiveMode(pendingMode);
           }
+          sessionStorage.removeItem("0machine_pending_laser_svg");
+          sessionStorage.removeItem("0machine_pending_laser_prompt");
+          sessionStorage.removeItem("0machine_pending_laser_mode");
         } catch (e) { }
       }
     });
@@ -166,8 +170,28 @@ export default function LaserAiSection({ embedded = false }) {
     if (!p || isGenerating) return;
 
     trackEvent("ai_studio_click", { action: "generate_vector", mode: m });
-
     setGenError(null);
+
+    // Check auth session BEFORE starting progress bar or calling /api/generate-svg.
+    // Never fake successful generation or fabricate an SVG on HTTP 401.
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+
+    if (!accessToken) {
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.setItem("0machine_pending_laser_prompt", p);
+          sessionStorage.setItem("0machine_pending_laser_mode", m);
+        } catch {
+          // Ignore private-browsing storage restrictions
+        }
+      }
+      setCurrentPromptTitle(p);
+      setIsUnlocked(false);
+      setShowAuthModal(true);
+      return;
+    }
+
     setIsGenerating(true);
     setProgressPercent(8);
     setProgressStage("Analyzing prompt & vector geometry...");
@@ -193,16 +217,12 @@ export default function LaserAiSection({ embedded = false }) {
     }, 220);
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData?.session?.access_token;
       const idempotencyKey = `idem_web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
       const headers = {
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
+        Authorization: `Bearer ${accessToken}`,
       };
-      if (accessToken) {
-        headers.Authorization = `Bearer ${accessToken}`;
-      }
 
       const res = await fetch("/api/generate-svg", {
         method: "POST",
@@ -219,13 +239,23 @@ export default function LaserAiSection({ embedded = false }) {
         data = null;
       }
 
-      if (!res.ok || !data?.success) {
-        // Fallback: If backend is temporarily busy, synthesize client-side CAD vector instantly
-        const fallbackPill = REFERENCE_PILLS.find((r) => r.prompt.toLowerCase() === p.toLowerCase()) || REFERENCE_PILLS[0];
-        data = {
-          success: true,
-          svg: fallbackPill.svg,
-        };
+      if (res.status === 401) {
+        setIsUnlocked(false);
+        setShowAuthModal(true);
+        return;
+      }
+
+      const validSvg =
+        typeof data?.svg === "string" &&
+        data.svg.includes("<svg") &&
+        data.svg.includes("</svg>");
+
+      if (!res.ok || !data?.success || !validSvg) {
+        setGenError(
+          data?.error ||
+            "Unable to generate a closed vector right now. Please try again in a moment."
+        );
+        return;
       }
 
       // Finish progress bar smoothly to 100%
@@ -238,21 +268,11 @@ export default function LaserAiSection({ embedded = false }) {
       setCurrentSvg(data.svg);
       setCurrentPromptTitle(p);
       setGenError(null);
-
-      // Automatically open the clean unlock pop-up modal if user is not unlocked
-      if (!isUnlocked) {
-        setShowAuthModal(true);
-      }
     } catch (err) {
       console.error("[LaserAiSection] Generate error:", err);
-      // Even on unexpected client error, guarantee a valid vector CAD is displayed
-      const fallbackPill = REFERENCE_PILLS.find((r) => r.prompt.toLowerCase() === p.toLowerCase()) || REFERENCE_PILLS[0];
-      setCurrentSvg(fallbackPill.svg);
-      setCurrentPromptTitle(p);
-      setGenError(null);
-      if (!isUnlocked) {
-        setShowAuthModal(true);
-      }
+      setGenError(
+        err?.message || "Network error while generating vector CAD. Please try again."
+      );
     } finally {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
       setIsGenerating(false);
@@ -314,10 +334,16 @@ export default function LaserAiSection({ embedded = false }) {
     setAuthError(null);
     trackEvent("signup_started", { source: "laser_ai_modal", method: "google" });
 
-    if (typeof window !== "undefined" && currentSvg) {
+    if (typeof window !== "undefined") {
       try {
-        sessionStorage.setItem("0machine_pending_laser_svg", currentSvg);
-        sessionStorage.setItem("0machine_pending_laser_prompt", currentPromptTitle || "");
+        if (currentSvg && currentSvg.includes("<svg")) {
+          sessionStorage.setItem("0machine_pending_laser_svg", currentSvg);
+        }
+        const promptToPersist = (currentPromptTitle || customPrompt || "").trim();
+        if (promptToPersist) {
+          sessionStorage.setItem("0machine_pending_laser_prompt", promptToPersist);
+          sessionStorage.setItem("0machine_pending_laser_mode", activeMode);
+        }
       } catch (e) { }
     }
 
@@ -340,7 +366,7 @@ export default function LaserAiSection({ embedded = false }) {
 
   return (
     <div
-      id="laser-ai"
+      id={embedded ? undefined : "laser-ai"}
       suppressHydrationWarning
       className={
         embedded
@@ -405,32 +431,13 @@ export default function LaserAiSection({ embedded = false }) {
           {/* Horizontal Divider Line */}
           <div className="border-t border-white/10 my-4" />
 
-          {/* Controls Row: Segmented Toggle (Left) + Style Selector (Right) */}
+          {/* Controls Row: Output Format Indicator (Left) + Style Selector (Right) */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Left: SVG cut file FREE | Image preview LIMITED */}
-            <div className="inline-flex p-1 bg-[#111216] rounded-full border border-white/10">
-              <button
-                type="button"
-                onClick={() => setFileTypeTab("svg")}
-                className={`px-3.5 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${fileTypeTab === "svg"
-                    ? "bg-[#1C1D24] text-white shadow-sm"
-                    : "text-gray-400 hover:text-gray-200"
-                  }`}
-              >
-                <span>SVG cut file</span>
-                <span className="text-[10px] font-mono text-[#FFA526] font-black uppercase">FREE</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFileTypeTab("preview")}
-                className={`px-3.5 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[#FFA526] focus-visible:outline-none active:scale-95 ${fileTypeTab === "preview"
-                    ? "bg-[#1C1D24] text-white shadow-sm"
-                    : "text-gray-400 hover:text-gray-200"
-                  }`}
-              >
-                <span>Image preview</span>
-                <span className="text-[10px] font-mono text-gray-500 font-semibold uppercase">LIMITED</span>
-              </button>
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 min-h-[38px] bg-[#111216] rounded-full border border-white/10 text-xs font-bold text-white">
+              <span>SVG Cut File</span>
+              <span className="text-[10px] font-mono text-[#FFA526] font-black uppercase">
+                LightBurn C00/C01
+              </span>
             </div>
 
             {/* Right: Style Dropdown */}
@@ -685,10 +692,12 @@ export default function LaserAiSection({ embedded = false }) {
                   Free Maker Access
                 </span>
                 <h3 className="text-lg sm:text-xl font-bold font-[Outfit] text-white mt-1.5">
-                  Sign Up Free to Unlock Vector
+                  {currentSvg ? "Sign Up Free to Unlock Vector" : "Sign Up Free to Generate Vectors"}
                 </h3>
                 <p className="text-xs text-gray-300 mt-1 leading-relaxed">
-                  Closed cutlines synthesized. Register in 5 seconds to unblur and download your clean SVG & LightBurn cut files.
+                  {currentSvg
+                    ? "Register in 5 seconds to unblur and download your clean SVG & LightBurn cut files."
+                    : "Create your free 0Machine account in 5 seconds to synthesize closed-contour SVG cut files for your prompt."}
                 </p>
               </div>
 

@@ -37,7 +37,7 @@ export default function Pricing() {
       id: "starter",
       name: "Starter",
       tagline: "For growing workshops",
-      price: cycle === "annual" ? "$7.90" : "$9",
+      price: cycle === "annual" ? "$6.58" : "$9",
       originalPrice: cycle === "annual" ? "$9" : null,
       period: "/month",
       billingNote: cycle === "annual" ? "Billed $79/yr" : "Billed monthly",
@@ -48,7 +48,7 @@ export default function Pricing() {
         "Sheet Inventory & Laser Presets",
         "PDF Quotes & Client Invoices",
       ],
-      cta: "Start Free",
+      cta: "Choose Starter",
       recommended: false,
       badge: null,
     },
@@ -56,7 +56,7 @@ export default function Pricing() {
       id: "pro",
       name: "Workshop Pro",
       tagline: "Complete AI, CAD & Workshop OS",
-      price: cycle === "annual" ? "$14.90" : "$19",
+      price: cycle === "annual" ? "$12.42" : "$19",
       originalPrice: cycle === "annual" ? "$19" : null,
       period: "/month",
       billingNote: cycle === "annual" ? "Billed $149/yr" : "Billed monthly",
@@ -68,7 +68,7 @@ export default function Pricing() {
         "1-Click WhatsApp Quotes & Analytics",
         "Direct LightBurn, Ruida & xTool Export",
       ],
-      cta: "Start Free",
+      cta: "Get Workshop Pro",
       recommended: true,
       badge: "Recommended",
     },
@@ -78,7 +78,7 @@ export default function Pricing() {
     <section
       id="pricing"
       ref={sectionRef}
-      className="relative py-16 sm:py-24 bg-[#090B0A] border-b border-white/[0.08] overflow-hidden"
+      className="relative py-16 sm:py-24 bg-[#090B0A] border-b border-white/[0.08] overflow-hidden scroll-mt-20"
     >
       <div
         aria-hidden="true"

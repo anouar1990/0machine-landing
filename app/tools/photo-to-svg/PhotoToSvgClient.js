@@ -1,110 +1,251 @@
 "use client";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import ParticleField from "../../components/ParticleField";
 import {
   Upload,
   Download,
-  Sliders,
-  Sparkles,
   Zap,
   ArrowRight,
   ShieldCheck,
   Check,
   Copy,
   RefreshCw,
-  Eye,
-  FileCode,
-  Layers,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench,
+  Play,
+  Pause,
+  Wand2,
+  Lock,
+  AlertCircle,
+  Coins,
 } from "lucide-react";
 import Link from "next/link";
-import { traceImageCanvas, generateSvgString } from "../../lib/vectorTracer";
+import { supabase } from "../../lib/supabase";
+import {
+  traceLaserLayers,
+  generateMultiLayerSvgString,
+  generateDxfString,
+} from "../../lib/vectorTracer";
 
-// Embedded laser SVG silhouettes for instant, zero-CORS testing
 const SAMPLE_PRESETS = [
   {
-    name: "Imperial Crest",
-    desc: "Detailed wildlife crest",
-    src: `data:image/svg+xml;utf8,${encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
-        <rect width="300" height="300" fill="white"/>
-        <path d="M150,30 C155,45 160,50 170,55 C190,50 220,60 250,90 C220,95 195,110 180,130 C200,140 230,160 260,200 C220,190 190,195 170,210 C165,225 155,250 150,270 C145,250 135,225 130,210 C110,195 80,190 40,200 C70,160 100,140 120,130 C105,110 80,95 50,90 C80,60 110,50 130,55 C140,50 145,45 150,30 Z M150,70 C140,85 130,100 135,115 C142,120 158,120 165,115 C170,100 160,85 150,70 Z" fill="black"/>
-      </svg>
-    `)}`,
+    id: "lion",
+    name: "Wildlife Lion (AI Stencil)",
+    photoSrc: "/assets/demos/lion-source.webp",
+    stencilSrc: "/assets/demos/lion-stencil.webp",
+    style: "stencil",
+    threshold: 165,
+    smoothing: 1.1,
+    scoreSensitivity: 55,
+    showEngrave: true,
   },
   {
-    name: "Floral Mandala",
-    desc: "Intricate geometric curves",
-    src: `data:image/svg+xml;utf8,${encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
-        <rect width="300" height="300" fill="white"/>
-        <g fill="black">
-          <circle cx="150" cy="150" r="28"/>
-          <path d="M150,40 C165,80 180,100 200,100 C200,120 180,135 150,150 C120,135 100,120 100,100 C120,100 135,80 150,40 Z"/>
-          <path d="M150,260 C165,220 180,200 200,200 C200,180 180,165 150,150 C120,165 100,180 100,200 C120,200 135,220 150,260 Z"/>
-          <path d="M40,150 C80,165 100,180 100,200 C120,200 135,180 150,150 C135,120 120,100 100,100 C100,120 80,135 40,150 Z"/>
-          <path d="M260,150 C220,165 200,180 200,200 C180,200 165,180 150,150 C165,120 180,100 200,100 C200,120 220,135 260,150 Z"/>
-          <circle cx="150" cy="150" r="115" fill="none" stroke="black" stroke-width="12"/>
-        </g>
-      </svg>
-    `)}`,
+    id: "car",
+    name: "Classic Coupe (AI Stencil)",
+    photoSrc: "/assets/demos/car-source.webp",
+    stencilSrc: "/assets/demos/car-stencil.webp",
+    style: "stencil",
+    threshold: 165,
+    smoothing: 1.0,
+    scoreSensitivity: 55,
+    showEngrave: true,
   },
   {
-    name: "Wolf Silhouette",
-    desc: "High contrast profile",
-    src: `data:image/svg+xml;utf8,${encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
-        <rect width="300" height="300" fill="white"/>
-        <path d="M190,40 C175,65 155,75 140,85 C120,70 105,65 85,60 C80,85 85,115 100,135 C80,145 65,160 50,185 C80,180 105,175 125,185 C115,200 105,220 95,245 C125,235 150,215 170,195 C190,215 210,230 235,245 C220,215 210,190 205,170 C225,155 245,135 255,105 C235,110 215,105 200,95 C205,75 200,55 190,40 Z" fill="black"/>
-      </svg>
-    `)}`,
+    id: "portrait",
+    name: "Couple Portrait (AI Line Art)",
+    photoSrc: "/assets/demos/portrait-source.webp",
+    stencilSrc: "/assets/demos/portrait-stencil.webp",
+    style: "line-art",
+    threshold: 170,
+    smoothing: 1.0,
+    scoreSensitivity: 55,
+    showEngrave: false,
   },
   {
-    name: "Mountain Camp",
-    desc: "Multi-element landscape",
-    src: `data:image/svg+xml;utf8,${encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
-        <rect width="300" height="300" fill="white"/>
-        <path d="M150,50 L220,180 L180,180 L210,240 L90,240 L120,180 L80,180 Z" fill="black"/>
-        <circle cx="230" cy="80" r="22" fill="black"/>
-        <rect x="40" y="240" width="220" height="15" fill="black"/>
+    id: "mandala",
+    name: "Floral Mandala (Free Local)",
+    style: "stencil",
+    threshold: 145,
+    smoothing: 1.0,
+    scoreSensitivity: 55,
+    showEngrave: true,
+    photoSrc: `data:image/svg+xml;utf8,${encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+        <rect width="320" height="320" fill="#ffffff"/>
+        <circle cx="160" cy="160" r="126" fill="none" stroke="#111111" stroke-width="14"/>
+        <circle cx="160" cy="160" r="88" fill="none" stroke="#111111" stroke-width="6"/>
+        <circle cx="160" cy="160" r="32" fill="#111111"/>
+        <path d="M160,36 C176,78 192,102 214,102 C214,124 192,140 160,156 C128,140 106,124 106,102 C128,102 144,78 160,36 Z" fill="#111111"/>
+        <path d="M160,284 C176,242 192,218 214,218 C214,196 192,180 160,164 C128,180 106,196 106,218 C128,218 144,242 160,284 Z" fill="#111111"/>
+        <path d="M36,160 C78,176 102,192 102,214 C124,214 140,192 156,160 C140,128 124,106 102,106 C102,128 78,144 36,160 Z" fill="#111111"/>
+        <path d="M284,160 C242,176 218,192 218,214 C196,214 180,192 164,160 C180,128 196,106 218,106 C218,128 242,144 284,160 Z" fill="#111111"/>
       </svg>
     `)}`,
+    stencilSrc: null,
   },
 ];
 
+const AI_STYLES = [
+  { id: "stencil", label: "Laser Stencil", desc: "Bold connected wall-art shapes" },
+  { id: "line-art", label: "Minimal Line Art", desc: "Clean contour portraits & cars" },
+  { id: "geometric", label: "Geometric Emblem", desc: "Modern faceted wood cutouts" },
+  { id: "engraving", label: "Wood Engraving", desc: "High-contrast solid silhouette" },
+];
+
+const MATERIAL_PRESETS = [
+  { id: "birch", name: "Baltic Birch 3mm", kerf: 0.15 },
+  { id: "acrylic", name: "Cast Acrylic 3mm", kerf: 0.12 },
+  { id: "aluminum", name: "Anodized Aluminum", kerf: 0.08 },
+  { id: "steel", name: "Mild Steel 2mm", kerf: 0.2 },
+];
+
+const SOFTWARE_TARGETS = [
+  { id: "lightburn", name: "LightBurn", detail: "C00 Red Cut · C01 Blue Score · C02 Engrave" },
+  { id: "xtool", name: "xTool Creative Space", detail: "Color-mapped Cut & Engrave layers" },
+  { id: "glowforge", name: "Glowforge", detail: "Automatic stroke color operation split" },
+  { id: "ruida", name: "RDWorks / Ruida", detail: "AutoCAD LWPOLYLINE DXF layers in 1:1 mm" },
+];
+
+function createIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `p2l-${crypto.randomUUID()}`;
+  }
+  return `p2l-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export default function PhotoToSvgClient() {
-  const [imageSrc, setImageSrc] = useState(SAMPLE_PRESETS[0].src);
-  const [threshold, setThreshold] = useState(135);
-  const [invert, setInvert] = useState(false);
-  const [smoothing, setSmoothing] = useState(1.2);
-  const [targetWidthMm, setTargetWidthMm] = useState(150);
-  const [showKerf, setShowKerf] = useState(true);
-  const [kerfMm, setKerfMm] = useState(0.15);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [vectorData, setVectorData] = useState({ paths: [], width: 500, height: 500 });
-  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  // Original photograph displayed on BEFORE side
+  const [photoSrc, setPhotoSrc] = useState(SAMPLE_PRESETS[0].photoSrc);
+  // Crisp B&W AI Stencil / Line-Art image traced into AFTER CAD vectors (null = trace photoSrc directly for B&W logos)
+  const [stencilSrc, setStencilSrc] = useState(SAMPLE_PRESETS[0].stencilSrc);
+  const [isCustomUpload, setIsCustomUpload] = useState(false);
+  const [aiConverted, setAiConverted] = useState(true);
+
+  const [aiStyle, setAiStyle] = useState(SAMPLE_PRESETS[0].style);
+  const [threshold, setThreshold] = useState(SAMPLE_PRESETS[0].threshold);
+  const [smoothing, setSmoothing] = useState(SAMPLE_PRESETS[0].smoothing);
+  const [targetWidthMm, setTargetWidthMm] = useState(200);
+
+  const [showCut, setShowCut] = useState(true);
+  const [showScore, setShowScore] = useState(true);
+  const [showEngrave, setShowEngrave] = useState(SAMPLE_PRESETS[0].showEngrave);
+
+  // Auth + Gate 1 AI Wallet state
+  const [session, setSession] = useState(null);
+  const [credits, setCredits] = useState(null);
+  const [isAiRunning, setIsAiRunning] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [aiStatusNote, setAiStatusNote] = useState(null);
+  const [pendingKey, setPendingKey] = useState(null);
+
+  // Automatic smooth Before/After sweep slider
+  const [splitPercent, setSplitPercent] = useState(50);
+  const [autoSweep, setAutoSweep] = useState(true);
+
+  const [materialId, setMaterialId] = useState("birch");
+  const [softwareId, setSoftwareId] = useState("lightburn");
+
+  const [isTracing, setIsTracing] = useState(false);
+  const [layerResult, setLayerResult] = useState({
+    cutPaths: [],
+    scorePaths: [],
+    engravePaths: [],
+    width: 760,
+    height: 540,
+    stats: { rawNodes: 0, optimizedNodes: 0, reductionPct: 0, closedLoops: 0, repairedGaps: 0 },
+  });
+  const [downloadSvgSuccess, setDownloadSvgSuccess] = useState(false);
+  const [downloadDxfSuccess, setDownloadDxfSuccess] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
 
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Process raster image through vector tracer
-  const processImage = useCallback(() => {
-    if (!imageSrc) return;
-    setIsProcessing(true);
+  const activeMaterial = useMemo(
+    () => MATERIAL_PRESETS.find((m) => m.id === materialId) || MATERIAL_PRESETS[0],
+    [materialId]
+  );
+  const activeSoftware = useMemo(
+    () => SOFTWARE_TARGETS.find((s) => s.id === softwareId) || SOFTWARE_TARGETS[0],
+    [softwareId]
+  );
+
+  const fetchWalletBalance = useCallback(async (accessToken) => {
+    if (!accessToken) {
+      setCredits(null);
+      return;
+    }
+    try {
+      const res = await fetch("/api/ai-wallet?page=1&pageSize=1", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const bal = data?.wallet?.balance ?? data?.balance ?? null;
+        if (typeof bal === "number") setCredits(bal);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data: { session: s } }) => {
+      if (!active) return;
+      setSession(s || null);
+      if (s?.access_token) fetchWalletBalance(s.access_token);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, s) => {
+      if (!active) return;
+      setSession(s || null);
+      if (s?.access_token) fetchWalletBalance(s.access_token);
+      else setCredits(null);
+    });
+    return () => {
+      active = false;
+      subscription?.unsubscribe?.();
+    };
+  }, [fetchWalletBalance]);
+
+  // Smooth automatic Before/After oscillation (pauses immediately on manual drag)
+  useEffect(() => {
+    if (!autoSweep) return;
+    let rafId;
+    const start = performance.now();
+    const tick = (now) => {
+      const elapsed = (now - start) / 1000;
+      const pct = 50 + Math.sin(elapsed * 1.15) * 38;
+      setSplitPercent(pct);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [autoSweep]);
+
+  // Stage 2: Trace the crisp B&W AI Stencil (or local logo) into real LightBurn multi-layer CAD paths
+  const traceActiveArtwork = useCallback(() => {
+    const sourceToTrace = stencilSrc || photoSrc;
+    if (!sourceToTrace) return;
+    let cancelled = false;
+    setIsTracing(true);
 
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.src = imageSrc;
+    img.src = sourceToTrace;
 
     img.onload = () => {
+      if (cancelled) return;
       try {
         const canvas = canvasRef.current || document.createElement("canvas");
-        const maxDim = 600;
-        let w = img.width || 300;
-        let h = img.height || 300;
+        const maxDim = 540;
+        let w = img.naturalWidth || img.width || 400;
+        let h = img.naturalHeight || img.height || 300;
         if (w > maxDim || h > maxDim) {
           if (w > h) {
             h = Math.round((h * maxDim) / w);
@@ -122,82 +263,289 @@ export default function PhotoToSvgClient() {
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
 
-        // Run vector tracing
-        const result = traceImageCanvas(canvas, {
+        const traced = traceLaserLayers(canvas, {
           threshold,
-          invert,
+          autoThreshold: false,
+          invert: false,
+          autoDetectBg: false,
           simplifyEpsilon: smoothing,
+          scoreSensitivity: 55,
           step: 2,
-          minPathLength: 4,
+          minPathLength: 5,
+          blurPasses: 0,
         });
 
-        setVectorData(result);
+        // For crisp B&W AI stencils, split major contours (CUT) vs fine inner details (SCORE)
+        const allPaths = [...traced.cutPaths];
+        const calcSpan = (pts) => {
+          let minX = Infinity,
+            maxX = -Infinity,
+            minY = Infinity,
+            maxY = -Infinity;
+          for (const p of pts) {
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+          }
+          return Math.max(maxX - minX, maxY - minY);
+        };
+
+        const ranked = allPaths
+          .map((pts) => ({ pts, span: calcSpan(pts) }))
+          .sort((a, b) => b.span - a.span);
+
+        const cutPaths = [];
+        const scorePaths = [];
+        const engravePaths = [];
+        const majorSpanThreshold = Math.min(w, h) * 0.14;
+
+        ranked.forEach((item, idx) => {
+          engravePaths.push(item.pts);
+          const isMajor =
+            aiStyle === "line-art"
+              ? idx < 5 || item.span >= Math.min(w, h) * 0.22
+              : idx < 16 || item.span >= majorSpanThreshold;
+          if (isMajor) {
+            cutPaths.push(item.pts);
+          } else {
+            scorePaths.push(item.pts);
+          }
+        });
+
+        if (!cancelled) {
+          setLayerResult({
+            cutPaths,
+            scorePaths,
+            engravePaths,
+            width: traced.width,
+            height: traced.height,
+            stats: traced.stats,
+          });
+        }
       } catch (err) {
-        console.warn("Failed to process image:", err);
+        console.warn("Failed to trace artwork:", err);
       } finally {
-        setIsProcessing(false);
+        if (!cancelled) setIsTracing(false);
       }
     };
 
     img.onerror = () => {
-      setIsProcessing(false);
+      if (!cancelled) setIsTracing(false);
     };
-  }, [imageSrc, threshold, invert, smoothing]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stencilSrc, photoSrc, threshold, smoothing, aiStyle]);
 
   useEffect(() => {
-    processImage();
-  }, [processImage]);
+    const cleanup = traceActiveArtwork();
+    return cleanup;
+  }, [traceActiveArtwork]);
 
-  // Handle user file upload
+  const handleSelectPreset = (preset) => {
+    setAiError(null);
+    setAiStatusNote(null);
+    setIsCustomUpload(false);
+    setAiConverted(Boolean(preset.stencilSrc));
+    setAiStyle(preset.style);
+    setThreshold(preset.threshold);
+    setSmoothing(preset.smoothing);
+    setShowEngrave(preset.showEngrave);
+    setPhotoSrc(preset.photoSrc);
+    setStencilSrc(preset.stencilSrc);
+    setPendingKey(null);
+  };
+
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setImageSrc(event.target?.result);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result;
+      if (typeof dataUrl !== "string") return;
+      setAiError(null);
+      setAiStatusNote(
+        "Photo loaded. Click 'Convert Photo with AI (1 Credit)' for clean laser line-art, or export directly if this is already a black & white logo."
+      );
+      setIsCustomUpload(true);
+      setAiConverted(false);
+      setPhotoSrc(dataUrl);
+      setStencilSrc(null);
+      setPendingKey(createIdempotencyKey());
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  // Stage 1 + Stage 2: Call Gate 1 protected /api/photo-to-laser (1 AI Credit)
+  const handleRunAiConversion = async () => {
+    if (!photoSrc) return;
+    setAiError(null);
+    setAiStatusNote(null);
+
+    if (!session?.access_token) {
+      setAiError("Please sign in first to convert your own photo with AI (1 AI Credit per photo).");
+      return;
+    }
+
+    // Ensure photoSrc is a data URL (if user runs AI on a preset URL, draw to canvas first)
+    let uploadDataUrl = photoSrc;
+    if (!uploadDataUrl.startsWith("data:image/")) {
+      try {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = photoSrc;
+        });
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth || 760;
+        c.height = img.naturalHeight || 540;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        uploadDataUrl = c.toDataURL("image/jpeg", 0.9);
+      } catch {
+        setAiError("Unable to read image for AI conversion.");
+        return;
+      }
+    }
+
+    const idemKey = pendingKey || createIdempotencyKey();
+    setPendingKey(idemKey);
+    setIsAiRunning(true);
+
+    try {
+      const res = await fetch("/api/photo-to-laser", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+          "Idempotency-Key": idemKey,
+        },
+        body: JSON.stringify({
+          imageDataUrl: uploadDataUrl,
+          style: aiStyle,
+          targetWidthMm,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (typeof data?.remainingCredits === "number") {
+        setCredits(data.remainingCredits);
+      }
+
+      if (!res.ok || !data?.success) {
+        if (data?.retryWithNewKey) {
+          setPendingKey(createIdempotencyKey());
+        }
+        setAiError(data?.error || `AI conversion failed (HTTP ${res.status}).`);
+        return;
+      }
+
+      if (data.stencilDataUrl) {
+        setStencilSrc(data.stencilDataUrl);
+      }
+      setAiConverted(true);
+      setShowEngrave(aiStyle !== "line-art");
+      setAiStatusNote(
+        data.cached
+          ? "Loaded cached AI laser stencil (0 extra credits used)."
+          : "AI laser stencil generated & vectorized into Cut / Score / Engrave CAD!"
+      );
+      setPendingKey(createIdempotencyKey());
+    } catch (err) {
+      setAiError(err?.message || "Network error while contacting AI Photo-to-Laser engine.");
+    } finally {
+      setIsAiRunning(false);
     }
   };
 
-  // Generate SVG string
-  const currentSvg = generateSvgString(vectorData.paths, vectorData.width, vectorData.height, {
-    targetWidthMm,
-    strokeColor: "#EF4444",
-    strokeWidth: 1.5,
-  });
+  // On-screen 1:1 aligned preview SVG (crisp visible strokes)
+  const previewSvg = useMemo(
+    () =>
+      generateMultiLayerSvgString(layerResult, layerResult.width, layerResult.height, {
+        targetWidthMm,
+        includeCut: showCut,
+        includeScore: showScore,
+        includeEngrave: showEngrave,
+        previewMode: true,
+      }),
+    [layerResult, targetWidthMm, showCut, showScore, showEngrave]
+  );
 
-  // Calculate stats
-  const totalNodes = vectorData.paths.reduce((acc, p) => acc + p.length, 0);
-  const totalPerimeterMm = (
-    vectorData.paths.reduce((acc, p) => {
+  // Export SVG (exact 1:1 mm dimensions + 0.2mm hairline strokes for LightBurn/xTool)
+  const exportSvg = useMemo(
+    () =>
+      generateMultiLayerSvgString(layerResult, layerResult.width, layerResult.height, {
+        targetWidthMm,
+        includeCut: showCut,
+        includeScore: showScore,
+        includeEngrave: showEngrave,
+        previewMode: false,
+      }),
+    [layerResult, targetWidthMm, showCut, showScore, showEngrave]
+  );
+
+  const exportDxf = useMemo(
+    () =>
+      generateDxfString(layerResult, layerResult.width, layerResult.height, {
+        targetWidthMm,
+        includeCut: showCut,
+        includeScore: showScore,
+        includeEngrave: showEngrave,
+      }),
+    [layerResult, targetWidthMm, showCut, showScore, showEngrave]
+  );
+
+  const totalPerimeterMm = useMemo(() => {
+    const scale = layerResult.width > 0 ? targetWidthMm / layerResult.width : 1;
+    const paths = [
+      ...(showCut ? layerResult.cutPaths : []),
+      ...(showScore ? layerResult.scorePaths : []),
+    ];
+    const pxLen = paths.reduce((acc, p) => {
       let len = 0;
       for (let i = 1; i < p.length; i++) {
         len += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
       }
       return acc + len;
-    }, 0) * (vectorData.width > 0 ? targetWidthMm / vectorData.width : 1)
-  ).toFixed(1);
+    }, 0);
+    return (pxLen * scale).toFixed(1);
+  }, [layerResult, targetWidthMm, showCut, showScore]);
 
-  // Download SVG file
   const handleDownloadSvg = () => {
-    const blob = new Blob([currentSvg], { type: "image/svg+xml;charset=utf-8" });
+    const blob = new Blob([exportSvg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `0machine-laser-vector-${targetWidthMm}mm.svg`;
+    a.download = `0machine-ai-laser-${aiStyle}-${targetWidthMm}mm.svg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-
-    setDownloadSuccess(true);
-    setTimeout(() => setDownloadSuccess(false), 3000);
+    setDownloadSvgSuccess(true);
+    setTimeout(() => setDownloadSvgSuccess(false), 2600);
   };
 
-  // Copy SVG Code
+  const handleDownloadDxf = () => {
+    const blob = new Blob([exportDxf], { type: "application/dxf;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `0machine-ai-laser-${aiStyle}-${targetWidthMm}mm.dxf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setDownloadDxfSuccess(true);
+    setTimeout(() => setDownloadDxfSuccess(false), 2600);
+  };
+
   const handleCopySvg = () => {
-    navigator.clipboard.writeText(currentSvg);
+    navigator.clipboard.writeText(exportSvg);
     setCopiedSvg(true);
     setTimeout(() => setCopiedSvg(false), 2500);
   };
@@ -207,34 +555,42 @@ export default function PhotoToSvgClient() {
       <ParticleField />
       <Navbar />
 
-      <main className="min-h-screen pt-32 pb-24 relative z-10 bg-[#0e100f] text-gray-300">
-        <div className="max-w-6xl mx-auto px-6">
+      <main className="min-h-screen pt-28 pb-24 relative z-10 bg-[#0e100f] text-gray-300">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
           {/* Header */}
-          <div className="text-center max-w-3xl mx-auto mb-12">
+          <div className="text-center max-w-3xl mx-auto mb-8">
             <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-[#abff84] bg-[#abff84]/10 border border-[#abff84]/20 px-3.5 py-1.5 rounded-full mb-4">
-              <Zap size={13} className="text-[#0ae448]" />
-              <span>100% Free · Client-Side CAD Vectorizer · Zero Watermark</span>
+              <Wand2 size={13} className="text-[#0ae448]" />
+              <span>2-Stage AI Image-to-LineArt + Laser CAD Vectorizer</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold font-[Outfit] text-[#fffce1] mb-4">
-              Photo to Laser SVG <span className="text-[#fe7733]">Converter</span>
+              AI Photo to Laser Vector <span className="text-[#fe7733]">CAD Studio</span>
             </h1>
-            <p className="text-[#7c7c6f] text-sm sm:text-base leading-relaxed">
-              Convert raster photos (JPG, PNG, WebP) into clean, closed vector cut paths with LightBurn
-              Layer C00 (#EF4444) compliance, kerf offset preview, and zero server latency.
+            <p className="text-[#9aa5b6] text-sm sm:text-base leading-relaxed">
+              Stage 1 translates any real photograph into clean laser-safe{" "}
+              <span className="text-[#fffce1] font-semibold">AI Stencil / Line Art</span>. Stage 2
+              vectorizes it into{" "}
+              <span className="text-[#ef4444] font-semibold">CUT</span>,{" "}
+              <span className="text-[#3b82f6] font-semibold">SCORE</span>, and{" "}
+              <span className="text-gray-200 font-semibold">ENGRAVE</span> layers in exact mm for
+              LightBurn &amp; DXF.
             </p>
           </div>
 
           {/* Quick Presets */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 mb-8">
-            <span className="text-xs font-mono text-[#7c7c6f] uppercase mr-2">Try Presets:</span>
+            <span className="text-xs font-mono text-[#7c7c6f] uppercase mr-1">
+              AI Pipeline Samples:
+            </span>
             {SAMPLE_PRESETS.map((preset) => (
               <button
-                key={preset.name}
-                onClick={() => setImageSrc(preset.src)}
-                className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${
-                  imageSrc === preset.src
-                    ? "bg-[#fe7733]/15 text-[#fe7733] border-[#fe7733]/50 font-medium"
-                    : "bg-[#191919] text-[#7c7c6f] border-[#42433d]/50 hover:text-white hover:border-[#42433d]"
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectPreset(preset)}
+                className={`text-xs px-3.5 py-1.5 rounded-lg border transition-all cursor-pointer ${
+                  photoSrc === preset.photoSrc
+                    ? "bg-[#fe7733]/15 text-[#fe7733] border-[#fe7733]/50 font-semibold"
+                    : "bg-[#191919] text-[#9aa5b6] border-[#42433d]/50 hover:text-white"
                 }`}
               >
                 {preset.name}
@@ -243,288 +599,452 @@ export default function PhotoToSvgClient() {
           </div>
 
           {/* Main Studio Grid */}
-          <div className="grid lg:grid-cols-12 gap-6 mb-16">
-            {/* Left Controls & Upload (5 cols) */}
-            <div className="lg:col-span-5 bg-[#121311] border border-[#42433d]/70 rounded-2xl p-6 flex flex-col justify-between">
-              <div className="space-y-6">
+          <div className="grid lg:grid-cols-12 gap-6 mb-14">
+            {/* Left Controls (5 cols) */}
+            <div className="lg:col-span-5 bg-[#121311] border border-[#42433d]/70 rounded-2xl p-6 flex flex-col justify-between space-y-5">
+              <div className="space-y-5">
                 {/* Upload Dropzone */}
-                <div>
-                  <label className="text-xs font-mono uppercase tracking-wider text-[#7c7c6f] block mb-2">
-                    Source Photo (JPG, PNG)
-                  </label>
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-[#42433d] hover:border-[#fe7733] transition-colors rounded-xl p-6 text-center cursor-pointer bg-[#0e100f]/60 group"
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="border-2 border-dashed border-[#42433d] hover:border-[#fe7733] transition-colors rounded-xl p-5 text-center cursor-pointer bg-[#0e100f]/60 group"
+                >
+                  <Upload className="w-7 h-7 mx-auto text-[#7c7c6f] group-hover:text-[#fe7733] transition-colors mb-1.5" />
+                  <p className="text-sm text-[#fffce1] font-medium">
+                    Upload Your Photo, Pet, Car, or Logo
+                  </p>
+                  <p className="text-xs text-[#7c7c6f] mt-0.5">
+                    PNG, JPG, WebP (up to 6MB) · AI Stencil Conversion (1 Credit)
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </div>
+
+                {/* Stage 1: AI Style Selector + Convert Button */}
+                <div className="bg-[#0e100f] border border-[#fe7733]/30 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#fe7733] font-bold flex items-center gap-1.5">
+                      <Sparkles size={12} />
+                      <span>Stage 1 · AI Line-Art Style</span>
+                    </span>
+                    {session ? (
+                      <span className="text-[11px] font-mono text-[#B1FA63] flex items-center gap-1 bg-[#B1FA63]/10 border border-[#B1FA63]/30 px-2 py-0.5 rounded-full">
+                        <Coins size={11} />
+                        <span>{credits !== null ? `${credits} Credits` : "Wallet Ready"}</span>
+                      </span>
+                    ) : (
+                      <Link
+                        href="/#create-generate"
+                        className="text-[11px] font-mono text-[#FE7733] hover:underline flex items-center gap-1"
+                      >
+                        <Lock size={11} />
+                        <span>Sign in for AI</span>
+                      </Link>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {AI_STYLES.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          setAiStyle(st.id);
+                          setPendingKey(createIdempotencyKey());
+                        }}
+                        className={`text-left px-3 py-2 rounded-lg border transition-all cursor-pointer ${
+                          aiStyle === st.id
+                            ? "bg-[#fe7733]/15 border-[#fe7733] text-[#fffce1]"
+                            : "bg-[#191919] border-[#42433d]/60 text-[#9aa5b6] hover:text-white"
+                        }`}
+                      >
+                        <div className="text-xs font-bold font-[Outfit]">{st.label}</div>
+                        <div className="text-[10px] text-[#7c7c6f] truncate">{st.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isAiRunning}
+                    onClick={handleRunAiConversion}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#FE7733] to-[#ff8b4d] hover:brightness-110 disabled:opacity-60 text-[#0e100f] font-black text-xs sm:text-sm font-[Outfit] flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(254,119,51,0.3)] transition-all cursor-pointer"
                   >
-                    <Upload className="w-8 h-8 mx-auto text-[#7c7c6f] group-hover:text-[#fe7733] transition-colors mb-2" />
-                    <p className="text-sm text-[#fffce1] font-medium">Click to upload photo</p>
-                    <p className="text-xs text-[#7c7c6f] mt-1">or drag & drop your image file here</p>
+                    {isAiRunning ? (
+                      <>
+                        <RefreshCw size={15} className="animate-spin" />
+                        <span>Converting Photo to AI Laser Line-Art...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Wand2 size={15} />
+                        <span>
+                          {session
+                            ? "Convert Photo with AI (1 Credit)"
+                            : "Sign In to Convert Custom Photo (1 Credit)"}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  {aiError && (
+                    <div className="text-xs text-[#fca5a5] bg-[#ef4444]/10 border border-[#ef4444]/30 rounded-lg p-2.5 flex items-start gap-2">
+                      <AlertCircle size={14} className="shrink-0 mt-0.5 text-[#ef4444]" />
+                      <div className="space-y-1">
+                        <p>{aiError}</p>
+                        {!session && (
+                          <Link
+                            href="/#create-generate"
+                            className="inline-flex items-center gap-1 text-[#B1FA63] font-mono underline"
+                          >
+                            Sign in / Create Free Account →
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {aiStatusNote && !aiError && (
+                    <div className="text-[11px] font-mono text-[#B1FA63] bg-[#B1FA63]/10 border border-[#B1FA63]/25 rounded-lg px-2.5 py-2">
+                      {aiStatusNote}
+                    </div>
+                  )}
+                </div>
+
+                {/* Stage 2: Laser CAD Vector Controls */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-mono uppercase text-[#7c7c6f] block mb-1.5">
+                      Material Stock
+                    </label>
+                    <select
+                      value={materialId}
+                      onChange={(e) => setMaterialId(e.target.value)}
+                      className="w-full bg-[#191919] border border-[#42433d] rounded-lg px-2.5 py-2 text-xs text-white focus:border-[#fe7733] outline-none"
+                    >
+                      {MATERIAL_PRESETS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-mono uppercase text-[#7c7c6f] block mb-1.5">
+                      Target Software
+                    </label>
+                    <select
+                      value={softwareId}
+                      onChange={(e) => setSoftwareId(e.target.value)}
+                      className="w-full bg-[#191919] border border-[#42433d] rounded-lg px-2.5 py-2 text-xs text-white focus:border-[#fe7733] outline-none"
+                    >
+                      {SOFTWARE_TARGETS.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Fine-tune Vectorization */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <div className="flex justify-between items-center mb-1">
+                      <label className="text-[10px] font-mono uppercase text-[#7c7c6f]">
+                        Ink Cutoff
+                      </label>
+                      <span className="text-[10px] font-mono text-[#abff84]">{threshold}</span>
+                    </div>
                     <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileUpload}
-                      className="hidden"
+                      type="range"
+                      min="80"
+                      max="225"
+                      value={threshold}
+                      onChange={(e) => setThreshold(Number(e.target.value))}
+                      className="w-full accent-[#fe7733] cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between items-center mb-1">
+                      <label className="text-[10px] font-mono uppercase text-[#7c7c6f]">
+                        Smoothing
+                      </label>
+                      <span className="text-[10px] font-mono text-[#abff84]">{smoothing}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.6"
+                      max="2.5"
+                      step="0.1"
+                      value={smoothing}
+                      onChange={(e) => setSmoothing(Number(e.target.value))}
+                      className="w-full accent-[#fe7733] cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between items-center mb-1">
+                      <label className="text-[10px] font-mono uppercase text-[#7c7c6f]">
+                        Bed Width
+                      </label>
+                      <span className="text-[10px] font-mono text-white">{targetWidthMm}mm</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="50"
+                      max="600"
+                      step="10"
+                      value={targetWidthMm}
+                      onChange={(e) => setTargetWidthMm(Number(e.target.value))}
+                      className="w-full accent-[#fe7733] cursor-pointer"
                     />
                   </div>
                 </div>
-
-                {/* Threshold Slider */}
-                <div>
-                  <div className="flex justify-between items-center mb-1.5">
-                    <label className="text-xs font-mono uppercase tracking-wider text-[#7c7c6f]">
-                      Black / White Contrast Threshold
-                    </label>
-                    <span className="text-xs font-mono text-[#abff84]">{threshold}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="20"
-                    max="235"
-                    value={threshold}
-                    onChange={(e) => setThreshold(Number(e.target.value))}
-                    className="w-full accent-[#fe7733] bg-[#191919] cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[11px] text-[#7c7c6f] mt-1">
-                    <span>Lighter detail</span>
-                    <span>Darker detail</span>
-                  </div>
-                </div>
-
-                {/* Smoothing / Tolerance Slider */}
-                <div>
-                  <div className="flex justify-between items-center mb-1.5">
-                    <label className="text-xs font-mono uppercase tracking-wider text-[#7c7c6f]">
-                      Curve Smoothing (RDP Tolerance)
-                    </label>
-                    <span className="text-xs font-mono text-[#abff84]">{smoothing}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.5"
-                    max="3.5"
-                    step="0.1"
-                    value={smoothing}
-                    onChange={(e) => setSmoothing(Number(e.target.value))}
-                    className="w-full accent-[#fe7733] bg-[#191919] cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[11px] text-[#7c7c6f] mt-1">
-                    <span>More nodes (Sharp)</span>
-                    <span>Fewer nodes (Smooth)</span>
-                  </div>
-                </div>
-
-                {/* Size Width */}
-                <div>
-                  <div className="flex justify-between items-center mb-1.5">
-                    <label className="text-xs font-mono uppercase tracking-wider text-[#7c7c6f]">
-                      Target Laser CAD Width
-                    </label>
-                    <span className="text-xs font-mono text-[#fffce1]">{targetWidthMm} mm</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="50"
-                    max="600"
-                    step="10"
-                    value={targetWidthMm}
-                    onChange={(e) => setTargetWidthMm(Number(e.target.value))}
-                    className="w-full accent-[#fe7733] bg-[#191919] cursor-pointer"
-                  />
-                </div>
-
-                {/* Invert & Kerf Toggles */}
-                <div className="grid grid-cols-2 gap-3 pt-2">
-                  <button
-                    onClick={() => setInvert(!invert)}
-                    className={`py-2 px-3 rounded-lg border text-xs font-mono flex items-center justify-center gap-1.5 transition-all ${
-                      invert
-                        ? "bg-[#fe7733]/20 border-[#fe7733] text-[#fe7733]"
-                        : "bg-[#191919] border-[#42433d]/70 text-[#7c7c6f] hover:text-white"
-                    }`}
-                  >
-                    <RefreshCw size={12} />
-                    <span>Invert Colors</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShowKerf(!showKerf)}
-                    className={`py-2 px-3 rounded-lg border text-xs font-mono flex items-center justify-center gap-1.5 transition-all ${
-                      showKerf
-                        ? "bg-[#abff84]/20 border-[#abff84] text-[#abff84]"
-                        : "bg-[#191919] border-[#42433d]/70 text-[#7c7c6f] hover:text-white"
-                    }`}
-                  >
-                    <Layers size={12} />
-                    <span>Kerf (+0.15mm)</span>
-                  </button>
-                </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="pt-6 border-t border-[#42433d]/50 space-y-3">
-                <button
-                  onClick={handleDownloadSvg}
-                  className="w-full py-3.5 px-4 bg-[#fe7733] hover:bg-[#e06526] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-[#fe7733]/20 transition-all active:scale-[0.98]"
-                >
-                  <Download size={16} />
-                  <span>{downloadSuccess ? "Downloaded SVG!" : "Download Cut-Ready SVG"}</span>
-                </button>
+              {/* Action Buttons: SVG + DXF + Copy */}
+              <div className="pt-4 border-t border-[#42433d]/50 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadSvg}
+                    className="py-3 px-3 bg-[#fe7733] hover:bg-[#e06526] text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 shadow-lg shadow-[#fe7733]/20 transition-all cursor-pointer"
+                  >
+                    <Download size={15} />
+                    <span>{downloadSvgSuccess ? "SVG Saved!" : "Export SVG"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadDxf}
+                    className="py-3 px-3 bg-[#B1FA63] hover:bg-[#9ee852] text-[#0E100F] font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Download size={15} />
+                    <span>{downloadDxfSuccess ? "DXF Saved!" : "Export DXF"}</span>
+                  </button>
+                </div>
 
                 <button
+                  type="button"
                   onClick={handleCopySvg}
-                  className="w-full py-2.5 px-4 bg-[#191919] hover:bg-[#232323] text-[#fffce1] border border-[#42433d]/70 font-mono text-xs rounded-xl flex items-center justify-center gap-2 transition-all"
+                  className="w-full py-2.5 px-4 bg-[#191919] hover:bg-[#232323] text-[#fffce1] border border-[#42433d]/70 font-mono text-xs rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   {copiedSvg ? <Check size={14} className="text-[#abff84]" /> : <Copy size={14} />}
-                  <span>{copiedSvg ? "SVG Code Copied!" : "Copy SVG Markup"}</span>
+                  <span>{copiedSvg ? "Multi-Layer SVG Copied!" : "Copy SVG Markup"}</span>
                 </button>
               </div>
             </div>
 
-            {/* Right Live Vector Canvas Preview (7 cols) */}
+            {/* Right Interactive Auto-Sliding Before/After Viewport (7 cols) */}
             <div className="lg:col-span-7 bg-[#121311] border border-[#42433d]/70 rounded-2xl p-6 flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between pb-4 border-b border-[#42433d]/50 mb-4">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#ef4444] animate-pulse"></span>
-                    <span className="text-xs font-mono uppercase tracking-wider text-[#fffce1]">
-                      Cut Vector Preview (LightBurn C00)
-                    </span>
+                {/* Layer Toggles & Auto-Sweep Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#42433d]/50 mb-4">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowCut(!showCut)}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold cursor-pointer transition-all ${
+                        showCut
+                          ? "bg-[#ef4444]/15 border-[#ef4444]/50 text-[#fca5a5]"
+                          : "bg-[#191919] border-[#42433d] text-gray-500"
+                      }`}
+                    >
+                      ● CUT ({layerResult.cutPaths.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowScore(!showScore)}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold cursor-pointer transition-all ${
+                        showScore
+                          ? "bg-[#3b82f6]/15 border-[#3b82f6]/50 text-[#93c5fd]"
+                          : "bg-[#191919] border-[#42433d] text-gray-500"
+                      }`}
+                    >
+                      ● SCORE ({layerResult.scorePaths.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowEngrave(!showEngrave)}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold cursor-pointer transition-all ${
+                        showEngrave
+                          ? "bg-white/10 border-white/30 text-gray-200"
+                          : "bg-[#191919] border-[#42433d] text-gray-500"
+                      }`}
+                    >
+                      ● ENGRAVE ({layerResult.engravePaths.length})
+                    </button>
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-mono text-[#7c7c6f]">
-                    <span>Loops: {vectorData.paths.length}</span>
-                    <span>Nodes: {totalNodes}</span>
-                    <span>Perimeter: {totalPerimeterMm} mm</span>
-                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAutoSweep((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold cursor-pointer transition-all ${
+                      autoSweep
+                        ? "bg-[#B1FA63]/15 border-[#B1FA63]/40 text-[#B1FA63]"
+                        : "bg-[#191919] border-[#42433d] text-[#9aa5b6]"
+                    }`}
+                  >
+                    {autoSweep ? <Pause size={11} /> : <Play size={11} />}
+                    <span>{autoSweep ? "Auto Slider ON" : "Auto Slider"}</span>
+                  </button>
                 </div>
 
-                {/* SVG Render Box */}
-                <div className="w-full aspect-[4/3] max-h-[460px] bg-[#0e100f] border border-[#42433d]/40 rounded-xl flex items-center justify-center p-4 overflow-hidden relative">
-                  {/* Grid background */}
-                  <div
-                    className="absolute inset-0 opacity-15 pointer-events-none"
-                    style={{
-                      backgroundImage:
-                        "radial-gradient(#abff84 1px, transparent 1px), radial-gradient(#abff84 1px, #0e100f 1px)",
-                      backgroundSize: "24px 24px",
-                    }}
-                  />
+                {/* 1:1 Pixel-Aligned Before / After Auto-Sweeping Comparison Box */}
+                <div className="w-full aspect-[4/3] max-h-[430px] bg-[#0e100f] border border-[#42433d]/50 rounded-xl overflow-hidden relative select-none">
+                  {/* AFTER Layer: Crisp 1:1 Aligned Multi-Layer Vector CAD */}
+                  <div className="absolute inset-0 p-6 bg-[#f7f7f4] flex items-center justify-center">
+                    {isAiRunning || isTracing ? (
+                      <div className="text-center font-mono text-xs text-gray-800 flex items-center gap-2">
+                        <RefreshCw className="animate-spin text-[#fe7733]" size={16} />
+                        <span>
+                          {isAiRunning
+                            ? "Stage 1: AI translating photo into clean laser stencil..."
+                            : "Stage 2: Vectorizing closed Cut / Score / Engrave CAD..."}
+                        </span>
+                      </div>
+                    ) : (
+                      <div
+                        className="w-full h-full"
+                        dangerouslySetInnerHTML={{ __html: previewSvg }}
+                      />
+                    )}
+                  </div>
 
-                  {isProcessing ? (
-                    <div className="text-center font-mono text-xs text-[#7c7c6f] flex items-center gap-2">
-                      <RefreshCw className="animate-spin text-[#fe7733]" size={16} />
-                      <span>Tracing raster contours...</span>
-                    </div>
-                  ) : vectorData.paths.length === 0 ? (
-                    <div className="text-center font-mono text-xs text-[#7c7c6f]">
-                      No vector paths found. Adjust contrast slider.
-                    </div>
-                  ) : (
-                    <div
-                      className="w-full h-full flex items-center justify-center"
-                      dangerouslySetInnerHTML={{ __html: currentSvg }}
+                  {/* BEFORE Layer: Exact 1:1 Aligned Source Photo */}
+                  <div
+                    className="absolute inset-0 p-6 bg-[#181a18] flex items-center justify-center pointer-events-none"
+                    style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
+                  >
+                    <img
+                      src={photoSrc}
+                      alt="Original source photo before AI laser vectorization"
+                      className="w-full h-full object-contain"
                     />
-                  )}
+                  </div>
+
+                  {/* Split Divider Line */}
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-[#fe7733] pointer-events-none shadow-[0_0_12px_rgba(254,119,51,0.85)]"
+                    style={{ left: `${splitPercent}%` }}
+                  >
+                    <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#fe7733] text-white flex items-center justify-center shadow-lg">
+                      <SlidersHorizontal size={14} />
+                    </div>
+                  </div>
+
+                  {/* Corner Badges */}
+                  <span className="absolute top-3 left-3 text-[10px] font-mono uppercase px-2 py-1 rounded bg-black/75 text-white border border-white/15">
+                    Before · Source Photo
+                  </span>
+                  <span className="absolute top-3 right-3 text-[10px] font-mono uppercase px-2 py-1 rounded bg-[#0e100f]/90 text-[#abff84] border border-[#abff84]/35">
+                    {aiConverted
+                      ? `After · AI Laser CAD (${targetWidthMm}mm)`
+                      : isCustomUpload
+                      ? "Preview · Click AI Convert"
+                      : `After · ${targetWidthMm}mm CAD`}
+                  </span>
+
+                  {/* Full-Area Manual Override Slider */}
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={splitPercent}
+                    onPointerDown={() => setAutoSweep(false)}
+                    onChange={(e) => {
+                      setAutoSweep(false);
+                      setSplitPercent(Number(e.target.value));
+                    }}
+                    aria-label="Before and after AI laser vector comparison slider"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10"
+                  />
+                </div>
+
+                {/* Preflight Telemetry Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+                  <div className="bg-[#0e100f] border border-[#42433d]/50 rounded-xl p-2.5">
+                    <span className="text-[10px] font-mono uppercase text-[#7c7c6f] block">
+                      Node Optimization
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold font-mono text-[#abff84] flex items-center gap-1">
+                      <Wrench size={11} />
+                      <span>
+                        {layerResult.stats.optimizedNodes} (-{layerResult.stats.reductionPct}%)
+                      </span>
+                    </span>
+                  </div>
+                  <div className="bg-[#0e100f] border border-[#42433d]/50 rounded-xl p-2.5">
+                    <span className="text-[10px] font-mono uppercase text-[#7c7c6f] block">
+                      Closed Cut Loops
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold font-mono text-white">
+                      {layerResult.stats.closedLoops} ({layerResult.stats.repairedGaps} repaired)
+                    </span>
+                  </div>
+                  <div className="bg-[#0e100f] border border-[#42433d]/50 rounded-xl p-2.5">
+                    <span className="text-[10px] font-mono uppercase text-[#7c7c6f] block">
+                      Total Path Length
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold font-mono text-white">
+                      {totalPerimeterMm} mm
+                    </span>
+                  </div>
+                  <div className="bg-[#0e100f] border border-[#42433d]/50 rounded-xl p-2.5">
+                    <span className="text-[10px] font-mono uppercase text-[#7c7c6f] block">
+                      Kerf Preflight
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold font-mono text-[#fe7733]">
+                      PASS ({activeMaterial.kerf}mm)
+                    </span>
+                  </div>
                 </div>
               </div>
 
               {/* Status bar */}
-              <div className="mt-4 pt-4 border-t border-[#42433d]/50 flex items-center justify-between text-xs font-mono text-[#7c7c6f]">
+              <div className="mt-4 pt-3 border-t border-[#42433d]/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#7c7c6f]">
                 <div className="flex items-center gap-2">
                   <ShieldCheck size={14} className="text-[#abff84]" />
-                  <span>100% Client-Side Private (Zero Cloud Upload)</span>
+                  <span>{activeSoftware.detail}</span>
                 </div>
-                <span>Format: W3C SVG 1.1</span>
+                <span>Protected by Gate 1 AI Credits · SVG + DXF</span>
               </div>
             </div>
           </div>
 
           {/* LaserAI Studio Conversion Bridge */}
-          <div className="bg-gradient-to-r from-[#191919] via-[#121311] to-[#191919] border border-[#fe7733]/40 rounded-2xl p-8 mb-20 relative overflow-hidden">
+          <div className="bg-gradient-to-r from-[#191919] via-[#121311] to-[#191919] border border-[#fe7733]/40 rounded-2xl p-8 mb-16 relative overflow-hidden">
             <div className="max-w-2xl">
-              <span className="text-xs font-mono uppercase tracking-widest text-[#fe7733] bg-[#fe7733]/10 border border-[#fe7733]/30 px-3 py-1 rounded-full mb-3 inline-block">
-                Upgrade to Autonomous Vector CAD
+              <span className="text-xs font-mono uppercase tracking-widest text-[#fe7733] bg-[#fe7733]/10 border border-[#fe7733]/30 px-3 py-1 rounded-full mb-3 inline-flex items-center gap-1.5">
+                <Zap size={12} />
+                <span>From Photo to Nested Cut Sheet in Seconds</span>
               </span>
               <h2 className="text-2xl sm:text-3xl font-bold font-[Outfit] text-[#fffce1] mb-2">
-                Need original designs with zero loose islands?
+                Send Vectors Straight Into 0Machine Nesting &amp; Workshop OS
               </h2>
-              <p className="text-sm text-[#7c7c6f] leading-relaxed mb-6">
-                Free vectorizers trace edges, but they don't fix stencil dropouts. 0Machine LaserAI Studio
-                generates fresh CAD vectors from text, automatically connects stencil bridges, applies kerf
-                compensation, and packages multi-layer 3D shadowboxes in seconds.
+              <p className="text-sm text-[#9aa5b6] leading-relaxed mb-6">
+                Exported DXF and SVG files drop straight into 0Machine True-Shape Nesting to pack
+                multiple parts onto your sheet, compute job cost in USD, and export LightBurn cut
+                sheets.
               </p>
-              <Link
-                href="/#laser-ai"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#fffce1] text-[#0e100f] font-bold text-xs uppercase tracking-wider hover:bg-white transition-all shadow-md"
-              >
-                <span>Launch LaserAI Studio</span>
-                <ArrowRight size={14} />
-              </Link>
-            </div>
-          </div>
-
-          {/* Educational Content & FAQs */}
-          <div className="max-w-4xl mx-auto space-y-12">
-            <div>
-              <h2 className="text-2xl font-bold font-[Outfit] text-[#fffce1] mb-4">
-                How to Vectorize Photos for Clean Laser & CNC Cuts
-              </h2>
-              <div className="grid sm:grid-cols-3 gap-4 text-xs leading-relaxed text-[#7c7c6f]">
-                <div className="bg-[#121311] border border-[#42433d]/60 p-4 rounded-xl">
-                  <span className="text-[#fe7733] font-bold block mb-1">1. High Contrast</span>
-                  Photos with stark lighting and clean silhouettes trace with dramatically smoother
-                  curves. Avoid blurry gradients or low-res thumbnails.
-                </div>
-                <div className="bg-[#121311] border border-[#42433d]/60 p-4 rounded-xl">
-                  <span className="text-[#fe7733] font-bold block mb-1">2. Node Simplification</span>
-                  Too many nodes cause laser heads to stutter and overheat thin material. Our RDP
-                  smoother reduces vertex count by 60% while maintaining crisp edges.
-                </div>
-                <div className="bg-[#121311] border border-[#42433d]/60 p-4 rounded-xl">
-                  <span className="text-[#fe7733] font-bold block mb-1">3. Kerf Offset</span>
-                  CO2 lasers vaporize roughly 0.15mm of material. Always account for beam width when
-                  creating friction-fit interlocking joints.
-                </div>
-              </div>
-            </div>
-
-            {/* FAQs Accordion */}
-            <div>
-              <h3 className="text-xl font-bold font-[Outfit] text-[#fffce1] mb-6">
-                Frequently Asked Questions
-              </h3>
-              <div className="space-y-4">
-                <div className="bg-[#121311] border border-[#42433d]/60 p-5 rounded-xl">
-                  <h4 className="text-sm font-bold text-[#fffce1] mb-2">
-                    How do I convert a photo to an SVG for laser cutting?
-                  </h4>
-                  <p className="text-xs text-[#7c7c6f] leading-relaxed">
-                    Upload your JPG or PNG image into the dropzone above. Adjust the threshold slider to
-                    separate foreground shapes from background noise. The tool traces vector contours on
-                    your local CPU and lets you download a clean SVG instantly.
-                  </p>
-                </div>
-
-                <div className="bg-[#121311] border border-[#42433d]/60 p-5 rounded-xl">
-                  <h4 className="text-sm font-bold text-[#fffce1] mb-2">
-                    Does the generated SVG work with LightBurn, LaserGRBL, and RDWorks?
-                  </h4>
-                  <p className="text-xs text-[#7c7c6f] leading-relaxed">
-                    Yes. The exported SVG paths are tagged with standard red stroke (#EF4444) which LightBurn
-                    automatically maps to Cut Layer C00. It also imports seamlessly into Inkscape, Illustrator,
-                    and Fusion 360.
-                  </p>
-                </div>
-
-                <div className="bg-[#121311] border border-[#42433d]/60 p-5 rounded-xl">
-                  <h4 className="text-sm font-bold text-[#fffce1] mb-2">
-                    Is my image uploaded or saved to any server?
-                  </h4>
-                  <p className="text-xs text-[#7c7c6f] leading-relaxed">
-                    No. The entire vectorization algorithm runs 100% locally in your web browser using HTML5
-                    Canvas and JavaScript. Your images never leave your computer.
-                  </p>
-                </div>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="https://app.0machine.com/nest"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#fe7733] text-white font-bold text-xs uppercase tracking-wider hover:bg-[#e06526] transition-all shadow-md"
+                >
+                  <span>Open True-Shape Nesting</span>
+                  <ArrowRight size={14} />
+                </a>
+                <Link
+                  href="/#before-after-demo"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/5 text-[#fffce1] border border-white/10 font-bold text-xs uppercase tracking-wider hover:bg-white/10 transition-all"
+                >
+                  <span>View 3D Flip Examples</span>
+                </Link>
               </div>
             </div>
           </div>

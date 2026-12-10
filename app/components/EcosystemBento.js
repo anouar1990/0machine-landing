@@ -27,7 +27,7 @@ export default function EcosystemBento() {
     <section
       id="workshop-os"
       ref={sectionRef}
-      className="relative py-16 sm:py-24 bg-[#0B0D0C] border-b border-white/[0.08]"
+      className="relative py-16 sm:py-24 bg-[#0B0D0C] border-b border-white/[0.08] scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         {/* Crisp Minimal Header (Zero Blabla) */}
