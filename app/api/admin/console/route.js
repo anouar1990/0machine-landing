@@ -125,8 +125,9 @@ async function requireAdmin(req) {
     };
   }
 
+  const isAdminClaim = user.app_metadata?.is_admin === true;
   const normalizedEmail = user.email.toLowerCase().trim();
-  if (!ADMIN_EMAILS.has(normalizedEmail)) {
+  if (!isAdminClaim && !ADMIN_EMAILS.has(normalizedEmail)) {
     return {
       errorResponse: NextResponse.json(
         { error: 'Forbidden: Administrator privileges required.' },

@@ -286,7 +286,8 @@ export default function AdminDashboard() {
     return ADMIN_EMAILS.some((adm) => adm.toLowerCase() === normalized);
   };
 
-  const isAdmin = () => isAdminEmail(session?.user?.email);
+  const isAdmin = () =>
+    session?.user?.app_metadata?.is_admin === true || isAdminEmail(session?.user?.email);
 
   useEffect(() => {
     if (session && isAdmin()) {
@@ -343,7 +344,11 @@ export default function AdminDashboard() {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      if (data.session && !isAdminEmail(data.session.user?.email)) {
+      if (
+        data.session &&
+        data.session.user?.app_metadata?.is_admin !== true &&
+        !isAdminEmail(data.session.user?.email)
+      ) {
         throw new Error("Unauthorized: You are not registered as an administrator.");
       }
     } catch (err) {
@@ -487,6 +492,27 @@ export default function AdminDashboard() {
     }, 300);
     return () => clearTimeout(timer);
   }, [designSearch, designCategoryFilter]);
+
+  // Pre-index analyticsEvents in O(E) once per fetch instead of O(U * E) nested scans per keystroke
+  const analyticsEventsIndex = useMemo(() => {
+    const byUserId = new Map();
+    const byEmail = new Map();
+    for (const ev of analyticsEvents) {
+      const uid = ev.user_id || ev.metadata?.user_id || ev.metadata?.userId || null;
+      if (uid) {
+        const bucket = byUserId.get(uid);
+        if (bucket) bucket.push(ev);
+        else byUserId.set(uid, [ev]);
+      }
+      const em = ev.metadata?.email ? String(ev.metadata.email).toLowerCase().trim() : null;
+      if (em) {
+        const bucket = byEmail.get(em);
+        if (bucket) bucket.push(ev);
+        else byEmail.set(em, [ev]);
+      }
+    }
+    return { byUserId, byEmail };
+  }, [analyticsEvents]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -1318,27 +1344,6 @@ export default function AdminDashboard() {
       </>
     );
   }
-
-  // Pre-index analyticsEvents in O(E) once per fetch instead of O(U * E) nested scans per keystroke
-  const analyticsEventsIndex = useMemo(() => {
-    const byUserId = new Map();
-    const byEmail = new Map();
-    for (const ev of analyticsEvents) {
-      const uid = ev.user_id || ev.metadata?.user_id || ev.metadata?.userId || null;
-      if (uid) {
-        const bucket = byUserId.get(uid);
-        if (bucket) bucket.push(ev);
-        else byUserId.set(uid, [ev]);
-      }
-      const em = ev.metadata?.email ? String(ev.metadata.email).toLowerCase().trim() : null;
-      if (em) {
-        const bucket = byEmail.get(em);
-        if (bucket) bucket.push(ev);
-        else byEmail.set(em, [ev]);
-      }
-    }
-    return { byUserId, byEmail };
-  }, [analyticsEvents]);
 
   // ==========================================
   // DERIVED METRICS & FILTERS
