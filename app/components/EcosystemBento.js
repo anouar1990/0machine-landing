@@ -260,6 +260,7 @@ export default function EcosystemBento() {
               </div>
 
               <AppLink
+                queryParams={{ mode: "signup" }}
                 trackSignupStart
                 signupSource="bento_workshop_os"
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-bold text-xs sm:text-sm font-[Outfit] transition-colors flex-shrink-0"

@@ -339,7 +339,7 @@ export default function BeforeAfterVectorSection() {
                     toggleSingleCard(demo.id);
                   }
                 }}
-                aria-label={`Flip ${demo.title} card between Before photo and After AI laser vectors`}
+                aria-label={`${demo.title} — Click to flip between Before Source Photo and After Cut-Ready CAD`}
                 className="group h-[435px] cursor-pointer outline-none"
                 style={{ perspective: "1200px" }}
               >

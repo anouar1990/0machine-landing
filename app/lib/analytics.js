@@ -84,10 +84,11 @@ function ensureConversionPixelQueues(forceBootstrapScripts = false) {
     n.version = '2.0';
     n.queue = [];
     window.fbq = n;
+  }
 
-    if (forceBootstrapScripts && META_PIXEL_ID) {
-      window.fbq('init', META_PIXEL_ID);
-    }
+  if (META_PIXEL_ID && !window.__0machineMetaPixelInited) {
+    window.__0machineMetaPixelInited = true;
+    window.fbq('init', META_PIXEL_ID);
   }
 
   if (forceBootstrapScripts && typeof document !== 'undefined') {
@@ -220,19 +221,32 @@ function getSessionId() {
   return sessionId;
 }
 
+function sanitizeMetaPayload(rawObj = {}) {
+  const blocked = new Set(['email', 'user_email', 'phone', 'name', 'first_name', 'last_name']);
+  const clean = {};
+  Object.entries(rawObj || {}).forEach(([k, v]) => {
+    if (!blocked.has(k.toLowerCase()) && v !== undefined) {
+      clean[k] = v;
+    }
+  });
+  return clean;
+}
+
 /**
  * Tracks a page view event.
  */
 export async function trackPageView(pagePath, referrerOverride = null) {
   if (!IS_BROWSER) return;
   captureUTMs();
+  ensureConversionPixelQueues(false);
 
   const path = pagePath || window.location.pathname;
 
   if (window.gtag) {
     window.gtag('event', 'page_view', { page_title: document.title, page_path: path });
   }
-  if (window.fbq) {
+  if (window.fbq && window.__0machineLastFbPageView !== path) {
+    window.__0machineLastFbPageView = path;
     window.fbq('track', 'PageView');
   }
   if (window.pintrk) {
@@ -351,22 +365,39 @@ export async function trackEvent(eventName, metadata = {}, dedupeKey = null) {
     }
   }
 
-  // 2. Meta Pixel (Standard Event Mapping + eventID Deduplication)
+  // 2. Meta Pixel (Standard Event Mapping + eventID Deduplication, zero PII)
   if (window.fbq) {
+    const metaPayload = sanitizeMetaPayload(payload);
     if (eventName === 'signup_completed') {
-      window.fbq('track', 'CompleteRegistration', payload, fbEventOptions);
+      window.fbq('track', 'CompleteRegistration', metaPayload, fbEventOptions);
     } else if (eventName === 'signup_started') {
-      window.fbq('track', 'Lead', payload, fbEventOptions);
+      window.fbq('track', 'Lead', metaPayload, fbEventOptions);
+    } else if (eventName === 'pricing_section_view') {
+      window.fbq(
+        'track',
+        'ViewContent',
+        {
+          content_name: 'pricing_section',
+          content_category: 'saas_plans',
+          ...metaPayload,
+        },
+        fbEventOptions
+      );
     } else if (eventName === 'pro_feature_viewed') {
-      window.fbq('track', 'ViewContent', {
-        content_name: metadata.feature || 'pro_feature',
-      });
+      window.fbq(
+        'track',
+        'ViewContent',
+        {
+          content_name: metadata.feature || 'pro_feature',
+        },
+        fbEventOptions
+      );
     } else if (eventName === 'checkout_started' || eventName === 'checkout_initiated') {
       window.fbq(
         'track',
         'InitiateCheckout',
         {
-          ...payload,
+          ...metaPayload,
           value: numericValue,
           currency,
         },
@@ -398,7 +429,7 @@ export async function trackEvent(eventName, metadata = {}, dedupeKey = null) {
         fbEventOptions
       );
     } else {
-      window.fbq('trackCustom', eventName, payload);
+      window.fbq('trackCustom', eventName, metaPayload, fbEventOptions);
     }
   }
 

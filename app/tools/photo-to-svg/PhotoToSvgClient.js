@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { trackEvent } from "../../lib/analytics";
 import {
   traceLaserLayers,
   generateMultiLayerSvgString,
@@ -454,6 +455,11 @@ export default function PhotoToSvgClient() {
         data.cached
           ? "Loaded cached AI laser stencil (0 extra credits used)."
           : "AI laser stencil generated & vectorized into Cut / Score / Engrave CAD!"
+      );
+      trackEvent(
+        "ai_generation_completed",
+        { tool: "photo_to_laser", style: aiStyle, cached: Boolean(data.cached) },
+        `ai_photo_${idemKey}`
       );
       setPendingKey(createIdempotencyKey());
     } catch (err) {

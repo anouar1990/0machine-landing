@@ -24,10 +24,10 @@ export default function Pricing() {
       period: "forever",
       billingNote: "No credit card required",
       features: [
-        "5 LaserAI Vector Generations",
         "3 Free Commercial Design Packs",
         "3D CAD Generators (Birdhouse, Box, Hinge)",
         "Job Cost Calculator & 1 Machine Profile",
+        "Pay-As-You-Go AI Credit Packs Available",
       ],
       cta: "Start Free",
       recommended: false,
@@ -42,11 +42,11 @@ export default function Pricing() {
       period: "/month",
       billingNote: cycle === "annual" ? "Billed $79/yr" : "Billed monthly",
       features: [
-        "50 LaserAI Vectors / mo",
-        "50 Commercial Design Packs / mo",
+        "Commercial Design Vault Downloads",
         "True-Shape Sheet Nesting (25 parts)",
         "Sheet Inventory & Laser Presets",
         "PDF Quotes & Client Invoices",
+        "Pay-As-You-Go AI Credit Packs (from $10)",
       ],
       cta: "Choose Starter",
       recommended: false,
@@ -61,12 +61,12 @@ export default function Pricing() {
       period: "/month",
       billingNote: cycle === "annual" ? "Billed $149/yr" : "Billed monthly",
       features: [
-        "300 LaserAI Vectors / mo",
         "Unlimited Commercial Design Vault",
         "Unlimited Multi-Sheet Nesting",
         "Kerf & Speed / Pierce Cost Math",
         "1-Click WhatsApp Quotes & Analytics",
         "Direct LightBurn, Ruida & xTool Export",
+        "AI Vector Studio Access (Credit Packs Separate)",
       ],
       cta: "Get Workshop Pro",
       recommended: true,
@@ -197,6 +197,11 @@ export default function Pricing() {
               </div>
 
               <AppLink
+                queryParams={
+                  plan.id === "free"
+                    ? { mode: "signup" }
+                    : { mode: "signup", plan: plan.id, cycle }
+                }
                 eventName="pricing_plan_click"
                 eventMeta={{ plan: plan.id, billing_cycle: cycle }}
                 trackSignupStart

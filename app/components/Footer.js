@@ -48,6 +48,7 @@ export default function Footer() {
             </p>
             <div className="pt-1 flex flex-wrap items-center gap-3">
               <AppLink
+                queryParams={{ mode: "signup" }}
                 trackSignupStart
                 signupSource="footer_start_free"
                 className="inline-flex items-center justify-center px-4 py-2 min-h-[38px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] text-xs font-bold font-[Outfit] transition-colors"
@@ -106,6 +107,7 @@ export default function Footer() {
             <ul className="space-y-2">
               <li>
                 <AppLink
+                  queryParams={{ mode: "signin" }}
                   eventName="signin_click"
                   eventMeta={{ source: "footer_signin" }}
                   className="text-sm text-[#9AA5B6] hover:text-white transition-colors"

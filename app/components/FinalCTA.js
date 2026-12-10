@@ -36,6 +36,7 @@ export default function FinalCTA() {
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 pt-2">
               <AppLink
+                queryParams={{ mode: "signup" }}
                 trackSignupStart
                 signupSource="final_cta_primary"
                 className="inline-flex items-center justify-center gap-2.5 px-8 py-4 min-h-[50px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-sm sm:text-base font-[Outfit] shadow-[0_0_32px_rgba(254,119,51,0.4)] transition-all"

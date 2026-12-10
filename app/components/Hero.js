@@ -49,6 +49,7 @@ export default function Hero() {
             {/* Primary & Secondary CTAs */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-1">
               <AppLink
+                queryParams={{ mode: "signup" }}
                 eventName="hero_primary_cta_click"
                 eventMeta={{ destination: "app.0machine.com", position: "hero" }}
                 trackSignupStart

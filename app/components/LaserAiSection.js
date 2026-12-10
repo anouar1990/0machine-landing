@@ -264,10 +264,15 @@ export default function LaserAiSection({ embedded = false }) {
 
       await new Promise((r) => setTimeout(r, 450));
 
-      // Update current displayed SVG
+      // Update current displayed SVG and log verified generation completion
       setCurrentSvg(data.svg);
       setCurrentPromptTitle(p);
       setGenError(null);
+      trackEvent(
+        "ai_generation_completed",
+        { tool: "laser_ai", mode: m },
+        `ai_gen_${idempotencyKey}`
+      );
     } catch (err) {
       console.error("[LaserAiSection] Generate error:", err);
       setGenError(

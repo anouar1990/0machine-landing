@@ -68,6 +68,7 @@ export default function Navbar() {
           <div className="hidden md:flex items-center gap-3">
             {/* Language switcher temporarily hidden until baseline landing copy is localized (LanguageContext preserved) */}
             <AppLink
+              queryParams={{ mode: "signin" }}
               eventName="signin_click"
               eventMeta={{ source: "navbar_signin" }}
               className="text-sm font-medium text-[#A3AEBF] hover:text-white transition-colors px-3 py-2 min-h-[40px] inline-flex items-center"
@@ -76,6 +77,7 @@ export default function Navbar() {
             </AppLink>
 
             <AppLink
+              queryParams={{ mode: "signup" }}
               trackSignupStart
               signupSource="navbar_start_free"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[40px] rounded-full text-xs sm:text-sm font-bold text-[#0E100F] bg-[#FE7733] hover:bg-[#FF8B4D] shadow-[0_0_24px_rgba(254,119,51,0.35)] transition-all font-[Outfit]"
@@ -87,6 +89,7 @@ export default function Navbar() {
 
           <div className="flex md:hidden items-center gap-2">
             <AppLink
+              queryParams={{ mode: "signup" }}
               trackSignupStart
               signupSource="navbar_mobile_header"
               className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-full text-xs font-bold text-[#0E100F] bg-[#FE7733] hover:bg-[#FF8B4D] shadow-[0_0_16px_rgba(254,119,51,0.3)] transition-all font-[Outfit]"
@@ -126,6 +129,7 @@ export default function Navbar() {
           <div className="pt-6 space-y-4 border-t border-white/10 mt-6">
             <div className="grid grid-cols-1 gap-2.5 pt-2">
               <AppLink
+                queryParams={{ mode: "signin" }}
                 eventName="signin_click"
                 eventMeta={{ source: "navbar_mobile_signin" }}
                 onClick={() => setMobileOpen(false)}
@@ -134,6 +138,7 @@ export default function Navbar() {
                 Sign In
               </AppLink>
               <AppLink
+                queryParams={{ mode: "signup" }}
                 trackSignupStart
                 signupSource="navbar_mobile_start_free"
                 onClick={() => setMobileOpen(false)}
