@@ -39,7 +39,7 @@ export default function HomeClient() {
         <ToolkitShowcaseV2 />
         <CompatibilityStripV2 />
         <PhotoCompareSliderV2 />
-        <LiveAiShowcase heroPromptRequest={heroPromptRequest} />
+        <LiveAiShowcase heroPromptRequest={heroPromptRequest} onSelectSample={handleHeroPromptSubmit} />
         <RealWorldCraftV2 />
         <InteractiveOsPreviewV2 />
         <HowItWorksV2 />

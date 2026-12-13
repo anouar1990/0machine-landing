@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { Sparkles } from "lucide-react";
+import VectorMarqueeGalleryV2 from "./v2/VectorMarqueeGalleryV2";
 
 const LaserAiSection = dynamic(() => import("./LaserAiSection"), {
   ssr: false,
@@ -11,7 +12,7 @@ const LaserAiSection = dynamic(() => import("./LaserAiSection"), {
   ),
 });
 
-export default function LiveAiShowcase({ heroPromptRequest = null }) {
+export default function LiveAiShowcase({ heroPromptRequest = null, onSelectSample = null }) {
   return (
     <section
       id="laser-ai"
@@ -36,6 +37,10 @@ export default function LiveAiShowcase({ heroPromptRequest = null }) {
         </div>
 
         <LaserAiSection embedded heroPromptRequest={heroPromptRequest} />
+      </div>
+
+      <div className="relative z-10">
+        <VectorMarqueeGalleryV2 onSelectSample={onSelectSample} />
       </div>
     </section>
   );
