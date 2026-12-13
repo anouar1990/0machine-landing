@@ -22,7 +22,7 @@ export default function HomeClient() {
     captureUTMs();
     trackEvent(
       "landing_page_view",
-      { page: "home_v2_preview" },
+      { page: "home_v2_obsidian" },
       "landing_page_view"
     );
   }, []);
@@ -34,24 +34,15 @@ export default function HomeClient() {
   return (
     <>
       <Navbar />
-      <main id="main-content" className="min-h-screen overflow-x-hidden bg-[#090B0A]">
-        {/* 1. VectorWitch-Inspired Hero + Interactive 0Machine Prompt Composer */}
+      <main id="main-content" className="min-h-screen overflow-x-hidden bg-[#09090B]">
         <HeroComposerV2 onSubmitPrompt={handleHeroPromptSubmit} />
-        {/* 2. Two-Tab Platform Showcase (AI & Parametric CAD vs Nesting & Workshop OS) */}
         <ToolkitShowcaseV2 />
-        {/* 3. Laser Software & Controller Compatibility Strip */}
         <CompatibilityStripV2 />
-        {/* 4. Interactive Draggable Photo-to-Laser Comparison Slider */}
         <PhotoCompareSliderV2 />
-        {/* 5. Live Interactive Text-to-Vector AI Generator (#laser-ai) */}
         <LiveAiShowcase heroPromptRequest={heroPromptRequest} />
-        {/* 6. Real-World Laser Product Showcase (4 Nano Banana Studio Visuals) */}
         <RealWorldCraftV2 />
-        {/* 7. Interactive Workshop OS Previews (Sheet Nesting, Cost Math, Design Vault) */}
         <InteractiveOsPreviewV2 />
-        {/* 8. 3-Step Connected Workflow */}
         <HowItWorksV2 />
-        {/* 9. Verified 3-Tier Pricing + FAQ + Closing CTA */}
         <Pricing />
         <FaqSection />
         <FinalCTA />

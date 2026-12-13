@@ -18,7 +18,7 @@ const DESIGN_AND_CAD_CARDS = [
   },
   {
     id: "photo-to-svg",
-    tag: "2-STAGE AI PIPELINE",
+    tag: "2-STAGE PIPELINE",
     title: "Photo → Laser SVG & DXF",
     desc: "Turn portraits, pets, cars, or sketches into layered CUT, SCORE & ENGRAVE vectors.",
     image: "/assets/demos/lion-stencil.webp",
@@ -118,7 +118,7 @@ export default function ToolkitShowcaseV2() {
   return (
     <section
       id="workshop-os"
-      className="relative py-16 sm:py-24 bg-[#0B0D0C] border-b border-white/[0.08] scroll-mt-20"
+      className="relative py-16 sm:py-24 bg-[#0E0E11] border-b border-white/[0.08] scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
@@ -126,29 +126,29 @@ export default function ToolkitShowcaseV2() {
             <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
               Complete Laser Toolkit
             </span>
-            <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] mt-2">
+            <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FAFAFA] tracking-[-0.025em] mt-2">
               Two Halves. One Operating System.
             </h2>
-            <p className="text-sm sm:text-base text-[#AAB4C4] max-w-xl mt-2">
+            <p className="text-sm sm:text-base text-[#A1A1AA] max-w-xl mt-2">
               Switch between your design creation engines and your workshop production tools — every file flows straight into nesting, costing, and quoting.
             </p>
           </div>
 
-          {/* VectorWitch-Style 2-Tab Switcher */}
+          {/* Crisp Monochrome Segmented Tab Switcher */}
           <div
             role="tablist"
             aria-label="0Machine platform categories"
-            className="inline-flex p-1.5 rounded-full bg-[#141513] border border-white/12 self-start lg:self-auto"
+            className="inline-flex p-1 rounded-xl bg-[#131316] border border-white/[0.1] self-start lg:self-auto"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "cad"}
               onClick={() => setActiveTab("cad")}
-              className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-lg text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer ${
                 activeTab === "cad"
-                  ? "bg-[#FE7733] text-[#0E100F] shadow-sm"
-                  : "text-[#AAB4C4] hover:text-white"
+                  ? "bg-[#FAFAFA] text-[#09090B]"
+                  : "text-[#A1A1AA] hover:text-[#FAFAFA]"
               }`}
             >
               <Cpu size={14} aria-hidden="true" />
@@ -159,10 +159,10 @@ export default function ToolkitShowcaseV2() {
               role="tab"
               aria-selected={activeTab === "os"}
               onClick={() => setActiveTab("os")}
-              className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-lg text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer ${
                 activeTab === "os"
-                  ? "bg-[#B1FA63] text-[#0E100F] shadow-sm"
-                  : "text-[#AAB4C4] hover:text-white"
+                  ? "bg-[#FAFAFA] text-[#09090B]"
+                  : "text-[#A1A1AA] hover:text-[#FAFAFA]"
               }`}
             >
               <Layers size={14} aria-hidden="true" />
@@ -178,31 +178,33 @@ export default function ToolkitShowcaseV2() {
         >
           {cards.map((card) => {
             const inner = (
-              <article className="h-full rounded-2xl overflow-hidden border border-white/12 hover:border-[#FE7733]/60 bg-[#141513] flex flex-col justify-between transition-all group shadow-xl shadow-black/40">
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0D0F0E]">
+              <article className="h-full rounded-2xl overflow-hidden border border-white/[0.08] hover:border-white/[0.2] bg-[#131316] flex flex-col justify-between transition-colors group">
+                {/* Clean Edge-to-Edge Photography (Zero Floating Badge Clutter) */}
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#09090B]">
                   <img
                     src={card.image}
                     alt={card.alt}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-700"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-700"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#141513] via-transparent to-black/20 pointer-events-none" />
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#090B0A]/85 border border-white/15 text-[10px] font-mono font-bold text-[#FFFCE1]">
-                    {card.tag}
-                  </span>
-                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#090B0A]/88 backdrop-blur-md border border-[#B1FA63]/45 text-[10px] font-mono font-bold text-[#B1FA63]">
-                    {card.badge}
-                  </span>
                 </div>
 
                 <div className="p-5 flex-1 flex flex-col justify-between">
                   <div>
-                    <h3 className="text-lg font-black font-[Outfit] text-[#FFFCE1] group-hover:text-[#FE7733] transition-colors flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#71717A]">
+                        {card.tag}
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-[#A1A1AA]">
+                        {card.badge}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-black font-[Outfit] text-[#FAFAFA] group-hover:text-[#FE7733] transition-colors flex items-center justify-between gap-2">
                       <span>{card.title}</span>
-                      <ArrowUpRight size={17} className="text-[#AAB4C4] group-hover:text-[#FE7733] flex-shrink-0" aria-hidden="true" />
+                      <ArrowUpRight size={17} className="text-[#71717A] group-hover:text-[#FE7733] flex-shrink-0" aria-hidden="true" />
                     </h3>
-                    <p className="text-sm text-[#AAB4C4] mt-1.5 leading-relaxed">
+                    <p className="text-sm text-[#A1A1AA] mt-1.5 leading-relaxed">
                       {card.desc}
                     </p>
                   </div>

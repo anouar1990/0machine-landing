@@ -41,36 +41,29 @@ export default function PhotoCompareSliderV2() {
   return (
     <section
       id="before-after-demo"
-      className="relative py-16 sm:py-24 bg-[#0B0D0C] border-b border-white/[0.08] overflow-hidden scroll-mt-20"
+      className="relative py-16 sm:py-24 bg-[#0E0E11] border-b border-white/[0.08] overflow-hidden scroll-mt-20"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-1/4 -translate-y-1/2 w-[480px] h-[360px] rounded-full bg-[#B1FA63]/8 blur-[130px]"
-      />
-
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Copy & Preset Controls */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FE7733]/10 border border-[#FE7733]/30 text-[#FE7733] text-[11px] font-mono font-bold uppercase tracking-widest">
+            <div className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
               <Wand2 size={13} aria-hidden="true" />
               <span>Photo → Laser Pipeline</span>
             </div>
 
-            <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] leading-[1.08]">
+            <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FAFAFA] tracking-[-0.025em] leading-[1.08]">
               Upload Any Photo.{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FE7733] to-[#B1FA63]">
-                Get Clean Cut Paths.
-              </span>
+              <span className="text-[#FE7733]">Get Clean Cut Paths.</span>
             </h2>
 
-            <p className="text-sm sm:text-base text-[#AAB4C4] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#A1A1AA] leading-relaxed">
               Our 2-stage pipeline strips messy lighting and backgrounds into clean monochrome laser stencil art, then extracts layered CUT, SCORE, and ENGRAVE vectors ready for your laser bed.
             </p>
 
             {/* Preset Switcher */}
             <div className="space-y-2.5">
-              <div className="text-xs font-mono uppercase tracking-wider text-[#9AA5B6]">
+              <div className="text-xs font-mono uppercase tracking-wider text-[#71717A]">
                 Inspect Verified Sample Output:
               </div>
               <div className="flex flex-wrap gap-2">
@@ -81,10 +74,10 @@ export default function PhotoCompareSliderV2() {
                       key={preset.id}
                       type="button"
                       onClick={() => setActiveId(preset.id)}
-                      className={`px-3.5 py-2 rounded-full text-xs font-bold font-[Outfit] transition-all cursor-pointer ${
+                      className={`px-3.5 py-2 rounded-lg text-xs font-bold font-[Outfit] transition-colors cursor-pointer ${
                         selected
-                          ? "bg-[#B1FA63] text-[#0E100F]"
-                          : "bg-white/[0.05] text-[#FFFCE1] border border-white/12 hover:border-[#B1FA63]/50"
+                          ? "bg-[#FAFAFA] text-[#09090B]"
+                          : "bg-white/[0.04] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08]"
                       }`}
                     >
                       {preset.label}
@@ -94,11 +87,11 @@ export default function PhotoCompareSliderV2() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#141513] p-4 space-y-1">
-              <div className="text-xs font-bold text-[#FFFCE1]">
+            <div className="rounded-xl border border-white/[0.08] bg-[#131316] p-4 space-y-1">
+              <div className="text-xs font-bold text-[#FAFAFA]">
                 {activePreset.material}
               </div>
-              <div className="text-xs font-mono text-[#B1FA63]">
+              <div className="text-xs font-mono text-[#A1A1AA]">
                 {activePreset.specs}
               </div>
             </div>
@@ -111,7 +104,7 @@ export default function PhotoCompareSliderV2() {
                   preset: activePreset.id,
                 })
               }
-              className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[48px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-sm font-[Outfit] shadow-[0_0_28px_rgba(254,119,51,0.35)] transition-all"
+              className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[48px] rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-extrabold text-sm font-[Outfit] transition-colors"
             >
               <span>Try Photo-to-Laser Converter</span>
               <ArrowRight size={16} aria-hidden="true" />
@@ -120,8 +113,8 @@ export default function PhotoCompareSliderV2() {
 
           {/* Right Draggable Before / After Visual Comparison */}
           <div className="lg:col-span-7">
-            <div className="relative rounded-3xl overflow-hidden border border-white/15 bg-[#141513] shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
-              <div className="relative aspect-[4/3] w-full overflow-hidden select-none bg-[#0D0F0E]">
+            <div className="relative rounded-2xl overflow-hidden border border-white/[0.1] bg-[#131316] shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+              <div className="relative aspect-[4/3] w-full overflow-hidden select-none bg-[#09090B]">
                 {/* Right Side (After: Laser Stencil Artwork) */}
                 <img
                   src={activePreset.afterSrc}
@@ -144,19 +137,19 @@ export default function PhotoCompareSliderV2() {
                 {/* Vertical Divider Handle */}
                 <div
                   aria-hidden="true"
-                  className="absolute top-0 bottom-0 w-0.5 bg-[#B1FA63] shadow-[0_0_16px_rgba(177,250,99,0.8)] pointer-events-none"
+                  className="absolute top-0 bottom-0 w-0.5 bg-[#FE7733] pointer-events-none"
                   style={{ left: `${sliderPct}%` }}
                 >
-                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-[#0E100F] border-2 border-[#B1FA63] flex items-center justify-center shadow-lg">
-                    <MoveHorizontal size={16} className="text-[#B1FA63]" />
+                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-[#09090B] border-2 border-[#FE7733] flex items-center justify-center shadow-lg">
+                    <MoveHorizontal size={16} className="text-[#FAFAFA]" />
                   </div>
                 </div>
 
-                {/* Corner Labels */}
-                <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#090B0A]/85 border border-white/15 text-[11px] font-mono font-bold text-[#FFFCE1]">
-                  BEFORE · SOURCE PHOTO
+                {/* Clean Corner Labels */}
+                <span className="absolute top-3.5 left-3.5 px-2.5 py-1 rounded-md bg-[#09090B]/90 border border-white/15 text-[10px] font-mono font-bold text-[#FAFAFA]">
+                  BEFORE · SOURCE
                 </span>
-                <span className="absolute top-3.5 right-3.5 px-3 py-1 rounded-full bg-[#B1FA63]/90 text-[11px] font-mono font-extrabold text-[#0E100F]">
+                <span className="absolute top-3.5 right-3.5 px-2.5 py-1 rounded-md bg-[#09090B]/90 border border-white/15 text-[10px] font-mono font-bold text-[#FE7733]">
                   AFTER · LASER VECTORS
                 </span>
 
@@ -172,11 +165,11 @@ export default function PhotoCompareSliderV2() {
                 />
               </div>
 
-              <div className="px-4 sm:px-5 py-3 bg-[#101311] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#AAB4C4] font-medium">
+              <div className="px-4 sm:px-5 py-3 bg-[#0E0E11] border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#A1A1AA] font-medium">
                   Drag slider left or right to inspect edge fidelity
                 </span>
-                <span className="font-mono text-[#FE7733] font-bold">
+                <span className="font-mono text-[#FAFAFA] font-bold">
                   {sliderPct}% Source / {100 - sliderPct}% Vector
                 </span>
               </div>

@@ -41,17 +41,17 @@ export default function RealWorldCraftV2() {
   return (
     <section
       id="real-world-craft"
-      className="py-16 sm:py-24 bg-[#090B0A] border-b border-white/[0.08]"
+      className="py-16 sm:py-24 bg-[#09090B] border-b border-white/[0.08]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-12">
           <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
             Built For Real Physical Products
           </span>
-          <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] mt-2">
+          <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FAFAFA] tracking-[-0.025em] mt-2">
             From Screen to Laser Bed. Perfect For Every Job.
           </h2>
-          <p className="text-sm sm:text-base text-[#AAB4C4] mt-2">
+          <p className="text-sm sm:text-base text-[#A1A1AA] mt-2">
             Whether you cut custom Etsy gifts, engraved slate keepsakes, or batch production brackets — 0Machine outputs machine-ready geometry.
           </p>
         </div>
@@ -61,29 +61,29 @@ export default function RealWorldCraftV2() {
             <Link
               key={item.title}
               href={item.href}
-              className="group rounded-2xl overflow-hidden border border-white/12 hover:border-[#B1FA63]/55 bg-[#141513] flex flex-col justify-between transition-all shadow-xl shadow-black/40"
+              className="group rounded-2xl overflow-hidden border border-white/[0.08] hover:border-white/[0.2] bg-[#131316] flex flex-col justify-between transition-colors"
             >
-              <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0D0F0E]">
+              {/* Pure Uncluttered Studio Photograph */}
+              <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#09090B]">
                 <img
                   src={item.image}
                   alt={item.alt}
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-full object-cover group-hover:scale-[1.05] transition-transform duration-700"
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-700"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#141513] via-transparent to-black/15 pointer-events-none" />
-                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#090B0A]/85 border border-white/15 text-[10px] font-mono font-bold text-[#B1FA63]">
-                  {item.tag}
-                </span>
               </div>
 
               <div className="p-5 flex-1 flex flex-col justify-between">
                 <div>
-                  <h3 className="text-base font-black font-[Outfit] text-[#FFFCE1] group-hover:text-[#FE7733] transition-colors flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#71717A] block mb-1.5">
+                    {item.tag}
+                  </span>
+                  <h3 className="text-base font-black font-[Outfit] text-[#FAFAFA] group-hover:text-[#FE7733] transition-colors flex items-center justify-between gap-2">
                     <span>{item.title}</span>
-                    <ArrowUpRight size={15} className="text-[#AAB4C4] group-hover:text-[#FE7733] flex-shrink-0" aria-hidden="true" />
+                    <ArrowUpRight size={15} className="text-[#71717A] group-hover:text-[#FE7733] flex-shrink-0" aria-hidden="true" />
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#AAB4C4] mt-1.5 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#A1A1AA] mt-1.5 leading-relaxed">
                     {item.desc}
                   </p>
                 </div>

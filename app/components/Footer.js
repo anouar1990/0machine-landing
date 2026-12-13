@@ -29,7 +29,7 @@ export default function Footer() {
   ];
 
   return (
-    <footer className="relative border-t border-white/[0.08] bg-[#070908] text-[#9AA5B6]">
+    <footer className="relative border-t border-white/[0.08] bg-[#070709] text-[#A1A1AA]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-9 pb-10 border-b border-white/[0.06]">
           <div className="lg:col-span-5 space-y-4">
@@ -51,7 +51,7 @@ export default function Footer() {
                 queryParams={{ mode: "signup" }}
                 trackSignupStart
                 signupSource="footer_start_free"
-                className="inline-flex items-center justify-center px-4 py-2 min-h-[38px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] text-xs font-bold font-[Outfit] transition-colors"
+                className="inline-flex items-center justify-center px-4 py-2 min-h-[38px] rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] text-xs font-bold font-[Outfit] transition-colors"
               >
                 Start Free
               </AppLink>

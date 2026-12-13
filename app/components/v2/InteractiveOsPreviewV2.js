@@ -64,22 +64,22 @@ export default function InteractiveOsPreviewV2() {
   return (
     <section
       id="optimize-production"
-      className="relative py-16 sm:py-24 bg-[#0B0D0C] border-b border-white/[0.08] scroll-mt-20"
+      className="relative py-16 sm:py-24 bg-[#0E0E11] border-b border-white/[0.08] scroll-mt-20"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#B1FA63]">
-            Why 0Machine Goes Beyond Artwork Generators
+          <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
+            Workshop Production Engine
           </span>
-          <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FFFCE1] tracking-[-0.025em] mt-2">
+          <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FAFAFA] tracking-[-0.025em] mt-2">
             Nest Sheets. Price Jobs. Run Production.
           </h2>
-          <p className="text-sm sm:text-base text-[#AAB4C4] mt-2">
-            Preview the exact workshop workflows that protect your plywood budget and turn cut files into profitable client quotes.
+          <p className="text-sm sm:text-base text-[#A1A1AA] mt-2">
+            Preview the workshop workflows that protect your plywood budget and turn cut files into profitable client quotes.
           </p>
         </div>
 
-        {/* 3-Tab Pill Switcher */}
+        {/* Clean Monochrome Tab Switcher */}
         <div className="flex flex-wrap items-center justify-center gap-2 mb-8" role="tablist" aria-label="Workshop OS previews">
           {OS_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -94,10 +94,10 @@ export default function InteractiveOsPreviewV2() {
                   setActiveTab(tab.id);
                   trackEvent("v2_os_preview_tab", { tab: tab.id });
                 }}
-                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold font-[Outfit] transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold font-[Outfit] transition-colors cursor-pointer ${
                   active
-                    ? "bg-[#FE7733] text-[#0E100F] shadow-[0_0_24px_rgba(254,119,51,0.3)]"
-                    : "bg-[#141513] text-[#AAB4C4] hover:text-white border border-white/12"
+                    ? "bg-[#FAFAFA] text-[#09090B]"
+                    : "bg-[#131316] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08]"
                 }`}
               >
                 <Icon size={15} aria-hidden="true" />
@@ -108,24 +108,24 @@ export default function InteractiveOsPreviewV2() {
         </div>
 
         {/* Interactive Panel Card */}
-        <div className="rounded-3xl border border-white/15 bg-[#141513] p-5 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
+        <div className="rounded-2xl border border-white/[0.1] bg-[#131316] p-5 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.5)]">
           {activeTab === "nesting" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-5 space-y-5">
                 <div>
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#B1FA63]">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#71717A]">
                     Interactive Sheet Packing Estimator
                   </span>
-                  <h3 className="text-xl sm:text-2xl font-black font-[Outfit] text-[#FFFCE1] mt-1">
+                  <h3 className="text-xl sm:text-2xl font-black font-[Outfit] text-[#FAFAFA] mt-1">
                     True-Shape CAM Nesting
                   </h3>
-                  <p className="text-sm text-[#AAB4C4] mt-1.5">
+                  <p className="text-sm text-[#A1A1AA] mt-1.5">
                     Pick a laser bed size and kerf spacing to inspect sheet yield before cutting. Starter includes up to 25 parts per nest; Pro unlocks unlimited multi-sheet DXF/SVG nesting.
                   </p>
                 </div>
 
                 <div>
-                  <div className="text-xs font-mono text-[#9AA5B6] mb-2">Sheet Size:</div>
+                  <div className="text-xs font-mono text-[#71717A] mb-2">Sheet Size:</div>
                   <div className="flex flex-wrap gap-2">
                     {SHEET_PRESETS.map((s) => (
                       <button
@@ -134,8 +134,8 @@ export default function InteractiveOsPreviewV2() {
                         onClick={() => setSheetId(s.id)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                           sheetId === s.id
-                            ? "bg-[#B1FA63] text-[#0E100F]"
-                            : "bg-white/[0.05] text-[#FFFCE1] border border-white/10"
+                            ? "bg-[#FAFAFA] text-[#09090B]"
+                            : "bg-white/[0.04] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08]"
                         }`}
                       >
                         {s.label}
@@ -145,9 +145,9 @@ export default function InteractiveOsPreviewV2() {
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs font-mono text-[#9AA5B6] mb-2">
+                  <div className="flex justify-between text-xs font-mono text-[#A1A1AA] mb-2">
                     <span>Part Spacing (Kerf)</span>
-                    <span className="text-[#FE7733] font-bold">{kerfMm} mm</span>
+                    <span className="text-[#FAFAFA] font-bold">{kerfMm} mm</span>
                   </div>
                   <input
                     type="range"
@@ -163,7 +163,7 @@ export default function InteractiveOsPreviewV2() {
 
                 <Link
                   href="/tools/nesting"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-xs sm:text-sm font-[Outfit] transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-extrabold text-xs sm:text-sm font-[Outfit] transition-colors"
                 >
                   <span>Open Full Nesting Tool</span>
                   <ArrowRight size={15} aria-hidden="true" />
@@ -171,10 +171,10 @@ export default function InteractiveOsPreviewV2() {
               </div>
 
               <div className="lg:col-span-7 space-y-4">
-                <div className="rounded-2xl border border-white/10 bg-[#090B0A] p-4">
+                <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-4">
                   <svg
                     viewBox={`0 0 ${activeSheet.w} ${activeSheet.h}`}
-                    className="w-full h-auto max-h-[260px] rounded-lg border border-white/15 bg-[#101311]"
+                    className="w-full h-auto max-h-[260px] rounded-lg border border-white/10 bg-[#0E0E11]"
                     role="img"
                     aria-label={`Simulated sheet nesting layout on ${activeSheet.label} fitting ${nestPreview.perSheet} parts`}
                   >
@@ -189,8 +189,8 @@ export default function InteractiveOsPreviewV2() {
                               y={y}
                               width={nestPreview.partW}
                               height={nestPreview.partH}
-                              rx={8}
-                              fill="rgba(254,119,51,0.14)"
+                              rx={6}
+                              fill="rgba(254,119,51,0.12)"
                               stroke="#FE7733"
                               strokeWidth={3}
                             />
@@ -199,8 +199,8 @@ export default function InteractiveOsPreviewV2() {
                               cy={y + nestPreview.partH / 2}
                               r={16}
                               fill="none"
-                              stroke="#B1FA63"
-                              strokeWidth={2.5}
+                              stroke="rgba(255,255,255,0.45)"
+                              strokeWidth={2}
                             />
                           </g>
                         );
@@ -210,21 +210,21 @@ export default function InteractiveOsPreviewV2() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-white/10 bg-[#090B0A] p-3 text-center">
-                    <div className="text-[10px] font-mono uppercase text-[#9AA5B6]">Parts / Sheet</div>
-                    <div className="text-xl font-black font-[Outfit] text-[#FE7733] mt-0.5">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-3 text-center">
+                    <div className="text-[10px] font-mono uppercase text-[#71717A]">Parts / Sheet</div>
+                    <div className="text-xl font-black font-[Outfit] text-[#FAFAFA] mt-0.5">
                       {nestPreview.perSheet}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-[#090B0A] p-3 text-center">
-                    <div className="text-[10px] font-mono uppercase text-[#9AA5B6]">Sheet Usage</div>
-                    <div className="text-xl font-black font-[Outfit] text-[#B1FA63] mt-0.5">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-3 text-center">
+                    <div className="text-[10px] font-mono uppercase text-[#71717A]">Sheet Usage</div>
+                    <div className="text-xl font-black font-[Outfit] text-[#FE7733] mt-0.5">
                       {nestPreview.usagePct}%
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-[#090B0A] p-3 text-center">
-                    <div className="text-[10px] font-mono uppercase text-[#9AA5B6]">Est. Sheet Cost</div>
-                    <div className="text-xl font-black font-[Outfit] text-[#FFFCE1] mt-0.5">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-3 text-center">
+                    <div className="text-[10px] font-mono uppercase text-[#71717A]">Est. Sheet Cost</div>
+                    <div className="text-xl font-black font-[Outfit] text-[#FAFAFA] mt-0.5">
                       ${activeSheet.cost}
                     </div>
                   </div>
@@ -237,22 +237,22 @@ export default function InteractiveOsPreviewV2() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-6 space-y-5">
                 <div>
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#B1FA63]">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#71717A]">
                     Instant Fabrication Margin Math
                   </span>
-                  <h3 className="text-xl sm:text-2xl font-black font-[Outfit] text-[#FFFCE1] mt-1">
+                  <h3 className="text-xl sm:text-2xl font-black font-[Outfit] text-[#FAFAFA] mt-1">
                     Stop Guessing Laser Job Prices
                   </h3>
-                  <p className="text-sm text-[#AAB4C4] mt-1.5">
+                  <p className="text-sm text-[#A1A1AA] mt-1.5">
                     Price every custom job from real material sheet cost, laser runtime, and batch quantity — then convert directly into a client PDF or WhatsApp quote inside Workshop OS.
                   </p>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <div className="flex justify-between text-xs font-mono text-[#9AA5B6] mb-1.5">
+                    <div className="flex justify-between text-xs font-mono text-[#A1A1AA] mb-1.5">
                       <span>Sheet Material Cost</span>
-                      <span className="text-[#FFFCE1] font-bold">${materialCost}</span>
+                      <span className="text-[#FAFAFA] font-bold">${materialCost}</span>
                     </div>
                     <input
                       type="range"
@@ -265,9 +265,9 @@ export default function InteractiveOsPreviewV2() {
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-xs font-mono text-[#9AA5B6] mb-1.5">
+                    <div className="flex justify-between text-xs font-mono text-[#A1A1AA] mb-1.5">
                       <span>Total Laser Runtime</span>
-                      <span className="text-[#FFFCE1] font-bold">{laserMinutes} min</span>
+                      <span className="text-[#FAFAFA] font-bold">{laserMinutes} min</span>
                     </div>
                     <input
                       type="range"
@@ -276,13 +276,13 @@ export default function InteractiveOsPreviewV2() {
                       value={laserMinutes}
                       onChange={(e) => setLaserMinutes(Number(e.target.value))}
                       aria-label="Total laser runtime in minutes"
-                      className="w-full accent-[#B1FA63] cursor-pointer"
+                      className="w-full accent-[#FE7733] cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-xs font-mono text-[#9AA5B6] mb-1.5">
+                    <div className="flex justify-between text-xs font-mono text-[#A1A1AA] mb-1.5">
                       <span>Order Quantity</span>
-                      <span className="text-[#FFFCE1] font-bold">{batchQty} pcs</span>
+                      <span className="text-[#FAFAFA] font-bold">{batchQty} pcs</span>
                     </div>
                     <input
                       type="range"
@@ -298,7 +298,7 @@ export default function InteractiveOsPreviewV2() {
 
                 <Link
                   href="/calculator"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-xs sm:text-sm font-[Outfit] transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-extrabold text-xs sm:text-sm font-[Outfit] transition-colors"
                 >
                   <span>Open Free Job Cost Calculator</span>
                   <ArrowRight size={15} aria-hidden="true" />
@@ -306,27 +306,27 @@ export default function InteractiveOsPreviewV2() {
               </div>
 
               <div className="lg:col-span-6 grid grid-cols-2 gap-4">
-                <div className="rounded-2xl border border-white/10 bg-[#090B0A] p-5">
-                  <div className="text-xs font-mono uppercase text-[#9AA5B6]">Cost Per Piece</div>
-                  <div className="text-3xl font-black font-[Outfit] text-[#FFFCE1] mt-1">
+                <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-5">
+                  <div className="text-xs font-mono uppercase text-[#71717A]">Cost Per Piece</div>
+                  <div className="text-3xl font-black font-[Outfit] text-[#FAFAFA] mt-1">
                     ${quoteMath.unitCost}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#090B0A] p-5">
-                  <div className="text-xs font-mono uppercase text-[#9AA5B6]">Shop Production Cost</div>
-                  <div className="text-3xl font-black font-[Outfit] text-[#FE7733] mt-1">
+                <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-5">
+                  <div className="text-xs font-mono uppercase text-[#71717A]">Shop Production Cost</div>
+                  <div className="text-3xl font-black font-[Outfit] text-[#FAFAFA] mt-1">
                     ${quoteMath.totalCost}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#090B0A] p-5">
-                  <div className="text-xs font-mono uppercase text-[#9AA5B6]">Suggested Client Quote</div>
-                  <div className="text-3xl font-black font-[Outfit] text-[#FFFCE1] mt-1">
+                <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-5">
+                  <div className="text-xs font-mono uppercase text-[#71717A]">Suggested Client Quote</div>
+                  <div className="text-3xl font-black font-[Outfit] text-[#FAFAFA] mt-1">
                     ${quoteMath.retailTotal}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-[#B1FA63]/35 bg-[#B1FA63]/10 p-5">
-                  <div className="text-xs font-mono uppercase text-[#B1FA63]">Estimated Gross Profit</div>
-                  <div className="text-3xl font-black font-[Outfit] text-[#B1FA63] mt-1">
+                <div className="rounded-xl border border-[#FE7733]/40 bg-[#FE7733]/10 p-5">
+                  <div className="text-xs font-mono uppercase text-[#FE7733]">Estimated Gross Profit</div>
+                  <div className="text-3xl font-black font-[Outfit] text-[#FE7733] mt-1">
                     +${quoteMath.netProfit}
                   </div>
                 </div>
@@ -338,19 +338,19 @@ export default function InteractiveOsPreviewV2() {
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#B1FA63]">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#71717A]">
                     Cut-Tested SVG &amp; DXF Packs
                   </span>
-                  <h3 className="text-xl sm:text-2xl font-black font-[Outfit] text-[#FFFCE1] mt-1">
+                  <h3 className="text-xl sm:text-2xl font-black font-[Outfit] text-[#FAFAFA] mt-1">
                     Commercial Design Vault (3 Free Sample Packs Included)
                   </h3>
-                  <p className="text-sm text-[#AAB4C4] mt-1">
+                  <p className="text-sm text-[#A1A1AA] mt-1">
                     Every free account includes 3 verified Commercial Sample Design Packs you can download and test right away. Starter &amp; Pro unlock full vault downloads.
                   </p>
                 </div>
                 <Link
                   href="/designs"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-xs sm:text-sm font-[Outfit] self-start sm:self-auto flex-shrink-0"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-extrabold text-xs sm:text-sm font-[Outfit] self-start sm:self-auto flex-shrink-0"
                 >
                   <span>Browse Design Vault</span>
                   <ArrowRight size={15} aria-hidden="true" />
@@ -362,7 +362,7 @@ export default function InteractiveOsPreviewV2() {
                   <Link
                     key={pack.title}
                     href="/designs"
-                    className="group rounded-2xl overflow-hidden border border-white/10 hover:border-[#B1FA63]/50 bg-[#090B0A] transition-colors"
+                    className="group rounded-xl overflow-hidden border border-white/[0.08] hover:border-white/[0.2] bg-[#09090B] transition-colors"
                   >
                     <div className="relative aspect-square overflow-hidden">
                       <img
@@ -372,15 +372,13 @@ export default function InteractiveOsPreviewV2() {
                         decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
-                      {pack.free && (
-                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#B1FA63] text-[#0E100F] text-[9px] font-mono font-extrabold">
-                          FREE SAMPLE
-                        </span>
-                      )}
                     </div>
                     <div className="p-2.5">
-                      <div className="text-xs font-bold text-[#FFFCE1] truncate">{pack.title}</div>
-                      <div className="text-[10px] font-mono text-[#9AA5B6] mt-0.5">{pack.file}</div>
+                      <div className="text-xs font-bold text-[#FAFAFA] truncate">{pack.title}</div>
+                      <div className="text-[10px] font-mono text-[#71717A] mt-0.5 flex items-center justify-between">
+                        <span>{pack.file}</span>
+                        {pack.free && <span className="text-[#FE7733] font-bold">FREE</span>}
+                      </div>
                     </div>
                   </Link>
                 ))}

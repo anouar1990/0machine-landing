@@ -15,11 +15,11 @@ export default function CompatibilityStripV2() {
   return (
     <section
       aria-label="Laser software and controller compatibility"
-      className="py-12 sm:py-16 bg-[#090B0A] border-b border-white/[0.08]"
+      className="py-12 sm:py-16 bg-[#09090B] border-b border-white/[0.08]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="text-center mb-8">
-          <p className="text-xs font-mono font-semibold uppercase tracking-widest text-[#9AA5B6]">
+          <p className="text-xs font-mono font-medium uppercase tracking-widest text-[#71717A]">
             Works With The Laser Controllers &amp; Software You Already Run
           </p>
         </div>
@@ -28,12 +28,12 @@ export default function CompatibilityStripV2() {
           {COMPAT_ECOSYSTEM.map((item) => (
             <div
               key={item.name}
-              className="rounded-2xl border border-white/10 bg-[#121513] px-4 py-3.5 flex flex-col items-center text-center hover:border-[#B1FA63]/40 transition-colors"
+              className="rounded-xl border border-white/[0.08] bg-[#131316] px-4 py-3.5 flex flex-col items-center text-center hover:border-white/[0.18] transition-colors"
             >
-              <span className="text-sm sm:text-base font-extrabold font-[Outfit] text-[#FFFCE1]">
+              <span className="text-sm sm:text-base font-extrabold font-[Outfit] text-[#FAFAFA]">
                 {item.name}
               </span>
-              <span className="text-[11px] font-mono text-[#9AA5B6] mt-0.5">
+              <span className="text-[11px] font-mono text-[#71717A] mt-0.5">
                 {item.detail}
               </span>
             </div>

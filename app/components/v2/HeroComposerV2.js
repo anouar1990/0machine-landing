@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Check, Layers, Sparkles, Wand2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Layers, Wand2 } from "lucide-react";
 import AppLink from "../AppLink";
 import { trackEvent } from "../../lib/analytics";
 
 const CYCLING_PHRASES = [
-  "in seconds",
-  "with AI & 3D CAD",
-  "with zero sheet scrap",
+  "in seconds.",
+  "with AI & 3D CAD.",
+  "with zero scrap.",
 ];
 
 const COMPOSER_MODES = [
@@ -63,7 +63,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
   useEffect(() => {
     const id = setInterval(() => {
       setPhraseIdx((prev) => (prev + 1) % CYCLING_PHRASES.length);
-    }, 2800);
+    }, 3000);
     return () => clearInterval(id);
   }, []);
 
@@ -107,51 +107,45 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
   return (
     <section
       id="hero"
-      className="relative pt-20 sm:pt-24 pb-12 sm:pb-16 bg-[#090B0A] overflow-hidden border-b border-white/[0.08]"
+      className="relative pt-24 sm:pt-28 pb-16 sm:pb-20 bg-[#09090B] overflow-hidden border-b border-white/[0.08]"
     >
-      {/* Subtle Cosmic Grid & Atmospheric Warm Orange/Lime Glow (Zero External WebGL Overhead) */}
+      {/* Subtle architectural spotlight above composer (single neutral tint, zero neon blur) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[780px] h-[420px] rounded-full bg-gradient-to-r from-[#FE7733]/20 via-[#FE7733]/10 to-[#B1FA63]/16 blur-[140px]"
+        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-[300px] rounded-full bg-white/[0.04] blur-[110px]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.18]"
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 1px 1px, rgba(255,252,225,0.22) 1px, transparent 0)",
+            "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.35) 1px, transparent 0)",
           backgroundSize: "32px 32px",
         }}
       />
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center">
-        {/* Eyebrow Pill */}
-        <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-white/15 bg-white/[0.04] backdrop-blur-sm mb-4">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#B1FA63] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#B1FA63]" />
-          </span>
-          <span className="text-[11px] sm:text-xs font-mono font-semibold uppercase tracking-widest text-[#FFFCE1]">
-            Laser Workshop OS · AI Vectors + 3D CAD + Sheet Nesting
-          </span>
-        </div>
+        {/* Clean Minimal Eyebrow Label (No pulsing AI dot) */}
+        <p className="text-[11px] sm:text-xs font-mono font-medium uppercase tracking-[0.18em] text-[#A1A1AA] mb-4">
+          Laser Workshop OS · Vectors, 3D CAD &amp; Nesting
+        </p>
 
-        {/* Centered H1 + Dynamic Type Highlight */}
-        <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-black font-[Outfit] text-[#FFFCE1] leading-[1.03] tracking-[-0.03em]">
-          Design &amp; Nest Laser Cut Files
-          <span className="block mt-1 text-transparent bg-clip-text bg-gradient-to-r from-[#FE7733] via-[#FFA057] to-[#B1FA63]">
+        {/* Crisp Pure-White Display Headline (Single Accent Word Only) */}
+        <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-black font-[Outfit] text-[#FAFAFA] leading-[1.04] tracking-[-0.03em]">
+          Design &amp; Nest Laser Cut Files{" "}
+          <span className="block mt-1 text-[#FE7733]">
             {CYCLING_PHRASES[phraseIdx]}
           </span>
         </h1>
 
-        <p className="text-sm sm:text-base text-[#AAB4C4] max-w-2xl mx-auto mt-3.5 leading-relaxed">
+        <p className="text-sm sm:text-base text-[#A1A1AA] max-w-2xl mx-auto mt-4 leading-relaxed">
           Turn text prompts or photos into cut-ready SVG &amp; DXF files, build parametric 3D press-fit boxes, pack every plywood sheet tightly, and quote client jobs from one workspace.
         </p>
 
-        {/* VectorWitch-Inspired Glassmorphic Prompt Composer */}
+        {/* Clean Industrial Prompt Composer */}
         <form
           onSubmit={handleGenerate}
-          className="mt-6 max-w-3xl mx-auto rounded-3xl border border-white/15 bg-[#121513]/90 backdrop-blur-xl p-3 sm:p-3.5 shadow-[0_24px_80px_rgba(0,0,0,0.75)] text-left"
+          className="mt-7 max-w-3xl mx-auto rounded-2xl border border-white/[0.12] bg-[#131316] p-3 sm:p-4 shadow-[0_24px_64px_rgba(0,0,0,0.65)] text-left"
         >
           <label htmlFor="hero-prompt-input" className="sr-only">
             Describe the laser design you want to generate
@@ -162,10 +156,10 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Describe a laser cut or engrave design (e.g., Layered wolf emblem)..."
-            className="w-full min-h-[60px] sm:min-h-[52px] resize-none bg-transparent text-[#FFFCE1] placeholder-[#7D899C] text-sm sm:text-base px-2 py-1.5 focus:outline-none"
+            className="w-full min-h-[60px] sm:min-h-[52px] resize-none bg-transparent text-[#FAFAFA] placeholder-[#71717A] text-sm sm:text-base px-2 py-1.5 focus:outline-none"
           />
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 mt-1 border-t border-white/10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 mt-1 border-t border-white/[0.08]">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tool or vector mode">
               {COMPOSER_MODES.map((m) => {
                 const active = selectedMode === m.id;
@@ -174,10 +168,10 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
                     key={m.id}
                     type="button"
                     onClick={() => setSelectedMode(m.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? "bg-[#B1FA63] text-[#0E100F] font-bold"
-                        : "bg-white/[0.05] text-[#AAB4C4] hover:text-white border border-white/10"
+                        ? "bg-[#FAFAFA] text-[#09090B]"
+                        : "bg-white/[0.04] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08]"
                     }`}
                   >
                     {m.label}
@@ -188,7 +182,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-sm font-[Outfit] shadow-[0_0_24px_rgba(254,119,51,0.4)] transition-all cursor-pointer flex-shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[40px] rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-extrabold text-sm font-[Outfit] transition-colors cursor-pointer flex-shrink-0"
             >
               <Wand2 size={15} aria-hidden="true" />
               <span>
@@ -199,35 +193,35 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
           </div>
         </form>
 
-        {/* Quick-Start Idea Chips */}
+        {/* Quiet Quick-Start Chips */}
         <div className="mt-4 max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-2">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[#9AA5B6] mr-1">
-            Try an idea:
+          <span className="text-[11px] font-mono uppercase tracking-wider text-[#71717A] mr-1">
+            Try:
           </span>
           {IDEA_CHIPS.map((chip) => (
             <button
               key={chip.label}
               type="button"
               onClick={() => handleChipClick(chip)}
-              className="px-3 py-1 rounded-full text-xs text-[#C6D0DF] hover:text-[#FFFCE1] bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 hover:border-[#FE7733]/50 transition-colors cursor-pointer"
+              className="px-3 py-1 rounded-lg text-xs text-[#A1A1AA] hover:text-[#FAFAFA] bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] transition-colors cursor-pointer"
             >
               {chip.label}
             </button>
           ))}
         </div>
 
-        {/* Dual Primary / Secondary Conversion CTAs */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 mt-6">
+        {/* Crisp Flat CTAs (No Neon Shadow) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 mt-7">
           <AppLink
             queryParams={{ mode: "signup" }}
             eventName="hero_primary_cta_click"
             eventMeta={{ destination: "app.0machine.com", position: "hero_v2" }}
             trackSignupStart
             signupSource="hero_primary_cta"
-            className="inline-flex items-center justify-center gap-2.5 px-7 py-4 min-h-[52px] rounded-full bg-[#FE7733] hover:bg-[#FF8B4D] text-[#0E100F] font-extrabold text-sm sm:text-base font-[Outfit] shadow-[0_0_36px_rgba(254,119,51,0.42)] hover:shadow-[0_0_48px_rgba(254,119,51,0.6)] transition-all active:scale-[0.98]"
+            className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[50px] rounded-xl bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-extrabold text-sm sm:text-base font-[Outfit] transition-colors active:scale-[0.99]"
           >
             <span>Start Free — No Credit Card</span>
-            <ArrowRight size={18} aria-hidden="true" />
+            <ArrowRight size={17} aria-hidden="true" />
           </AppLink>
 
           <a
@@ -238,22 +232,22 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
                 position: "hero_v2",
               })
             }
-            className="inline-flex items-center justify-center gap-2 px-6 py-4 min-h-[52px] rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/15 hover:border-[#B1FA63]/60 text-[#FFFCE1] font-bold text-sm sm:text-base font-[Outfit] transition-all"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[50px] rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.12] text-[#FAFAFA] font-bold text-sm sm:text-base font-[Outfit] transition-colors"
           >
-            <Layers size={16} className="text-[#B1FA63]" aria-hidden="true" />
+            <Layers size={16} className="text-[#A1A1AA]" aria-hidden="true" />
             <span>Explore Free 3D CAD Tools</span>
           </a>
         </div>
 
-        {/* Concise Technical Proof Bullets */}
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-6 text-xs sm:text-sm text-[#AAB4C4]">
+        {/* Concise Neutral Proof Points */}
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-6 text-xs sm:text-sm text-[#A1A1AA]">
           {[
             "LightBurn, xTool & Ruida ready",
             "AutoCAD R12 DXF + Hairline SVG",
             "True-Shape Sheet Nesting included",
           ].map((item) => (
             <span key={item} className="inline-flex items-center gap-1.5">
-              <Check size={14} className="text-[#B1FA63] flex-shrink-0" aria-hidden="true" />
+              <Check size={14} className="text-[#FAFAFA] flex-shrink-0" aria-hidden="true" />
               <span>{item}</span>
             </span>
           ))}

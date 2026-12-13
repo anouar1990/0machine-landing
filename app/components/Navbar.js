@@ -35,7 +35,7 @@ export default function Navbar() {
       <header
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
           scrolled || mobileOpen
-            ? "bg-[#0B0D0C]/90 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40"
+            ? "bg-[#09090B]/92 backdrop-blur-xl border-b border-white/[0.08]"
             : "bg-transparent"
         }`}
       >
@@ -58,7 +58,7 @@ export default function Navbar() {
               <a
                 key={link.label}
                 href={link.href}
-                className="text-sm font-medium text-[#A3AEBF] hover:text-white transition-colors py-1"
+                className="text-sm font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors py-1"
               >
                 {link.label}
               </a>
@@ -71,7 +71,7 @@ export default function Navbar() {
               queryParams={{ mode: "signin" }}
               eventName="signin_click"
               eventMeta={{ source: "navbar_signin" }}
-              className="text-sm font-medium text-[#A3AEBF] hover:text-white transition-colors px-3 py-2 min-h-[40px] inline-flex items-center"
+              className="text-sm font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors px-3 py-2 min-h-[40px] inline-flex items-center"
             >
               Sign In
             </AppLink>
@@ -80,7 +80,7 @@ export default function Navbar() {
               queryParams={{ mode: "signup" }}
               trackSignupStart
               signupSource="navbar_start_free"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[40px] rounded-full text-xs sm:text-sm font-bold text-[#0E100F] bg-[#FE7733] hover:bg-[#FF8B4D] shadow-[0_0_24px_rgba(254,119,51,0.35)] transition-all font-[Outfit]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl text-xs sm:text-sm font-bold text-[#09090B] bg-[#FE7733] hover:bg-[#E56625] transition-colors font-[Outfit]"
             >
               <span>Start Free</span>
               <ArrowRight size={14} aria-hidden="true" />
@@ -92,7 +92,7 @@ export default function Navbar() {
               queryParams={{ mode: "signup" }}
               trackSignupStart
               signupSource="navbar_mobile_header"
-              className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-full text-xs font-bold text-[#0E100F] bg-[#FE7733] hover:bg-[#FF8B4D] shadow-[0_0_16px_rgba(254,119,51,0.3)] transition-all font-[Outfit]"
+              className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold text-[#09090B] bg-[#FE7733] hover:bg-[#E56625] transition-colors font-[Outfit]"
             >
               Start Free
             </AppLink>
@@ -142,7 +142,7 @@ export default function Navbar() {
                 trackSignupStart
                 signupSource="navbar_mobile_start_free"
                 onClick={() => setMobileOpen(false)}
-                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full bg-[#FE7733] text-[#0E100F] font-bold text-sm font-[Outfit]"
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#FE7733] text-[#09090B] font-bold text-sm font-[Outfit]"
               >
                 <span>Start Free</span>
                 <ArrowRight size={15} />
