@@ -11,7 +11,7 @@ const LaserAiSection = dynamic(() => import("./LaserAiSection"), {
   ),
 });
 
-export default function LiveAiShowcase() {
+export default function LiveAiShowcase({ heroPromptRequest = null }) {
   return (
     <section
       id="laser-ai"
@@ -42,7 +42,7 @@ export default function LiveAiShowcase() {
           </p>
         </div>
 
-        <LaserAiSection embedded />
+        <LaserAiSection embedded heroPromptRequest={heroPromptRequest} />
       </div>
     </section>
   );

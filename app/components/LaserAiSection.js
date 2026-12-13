@@ -40,7 +40,7 @@ const REFERENCE_PILLS = [
   },
 ];
 
-export default function LaserAiSection({ embedded = false }) {
+export default function LaserAiSection({ embedded = false, heroPromptRequest = null }) {
   const [customPrompt, setCustomPrompt] = useState("");
   const [activeMode, setActiveMode] = useState("cut-engrave");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -157,6 +157,15 @@ export default function LaserAiSection({ embedded = false }) {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     };
   }, []);
+
+  // Sync optional Hero Prompt Composer selection into the live AI Studio
+  useEffect(() => {
+    if (!heroPromptRequest?.prompt) return;
+    setCustomPrompt(heroPromptRequest.prompt);
+    if (heroPromptRequest.mode && ["cut-engrave", "keychain", "layered"].includes(heroPromptRequest.mode)) {
+      setActiveMode(heroPromptRequest.mode);
+    }
+  }, [heroPromptRequest]);
 
   const handleSelectPill = (pill) => {
     setCustomPrompt(pill.prompt);
