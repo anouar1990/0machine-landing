@@ -3,7 +3,7 @@ import ToolsHubClient from "./ToolsHubClient";
 export const metadata = {
   title: "Free Laser Cutting & CNC CAD Tools (SVG & AutoCAD DXF) | 0Machine",
   description:
-    "Browser-based laser cutting and CNC utilities: finger-joint box generator, 3D birdhouse ornament studio, living hinge bending generator, true-shape SVG/DXF nesting, speed/power test matrix, and job cost calculator.",
+    "Free browser-based laser cutting and CNC utilities: halftone generator, depth map & 3D relief converter, single-line jigsaw puzzle maker, family crossword generator, finger-joint box, 3D birdhouse, living hinge, true-shape nesting, test matrix, and job cost calculator.",
   alternates: {
     canonical: "https://www.0machine.com/tools",
   },

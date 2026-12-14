@@ -17,6 +17,80 @@ export function triggerDownload(filename, content, mimeType = "application/dxf")
   URL.revokeObjectURL(url);
 }
 
+export function triggerBinaryDownload(filename, bytes, mimeType = "image/bmp") {
+  if (typeof window === "undefined") return;
+  const blob = new Blob([bytes], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Encodes a standard uncompressed 8-bit indexed grayscale Windows BMP.
+ * Compatible with LightBurn, EzCad, xTool, and CNC heightmap pipelines.
+ */
+export function buildGrayscaleBmpUint8Array(width, height, grayPixels) {
+  const w = Math.max(1, Math.floor(width));
+  const h = Math.max(1, Math.floor(height));
+  const rowStride = (w + 3) & ~3; // Rows must align to 4-byte boundaries
+  const pixelDataSize = rowStride * h;
+  const paletteSize = 256 * 4;
+  const headerSize = 14 + 40;
+  const offsetToPixels = headerSize + paletteSize; // 1078 bytes
+  const fileSize = offsetToPixels + pixelDataSize;
+
+  const buffer = new ArrayBuffer(fileSize);
+  const view = new DataView(buffer);
+  const out = new Uint8Array(buffer);
+
+  // BITMAPFILEHEADER (14 bytes)
+  out[0] = 0x42; // 'B'
+  out[1] = 0x4d; // 'M'
+  view.setUint32(2, fileSize, true);
+  view.setUint16(6, 0, true);
+  view.setUint16(8, 0, true);
+  view.setUint32(10, offsetToPixels, true);
+
+  // BITMAPINFOHEADER (40 bytes)
+  view.setUint32(14, 40, true);
+  view.setInt32(18, w, true);
+  view.setInt32(22, h, true); // Positive = bottom-up row order
+  view.setUint16(26, 1, true); // Planes
+  view.setUint16(28, 8, true); // 8-bit grayscale indexed
+  view.setUint32(30, 0, true); // BI_RGB (uncompressed)
+  view.setUint32(34, pixelDataSize, true);
+  view.setInt32(38, 11811, true); // ~300 DPI horizontal
+  view.setInt32(42, 11811, true); // ~300 DPI vertical
+  view.setUint32(46, 256, true);
+  view.setUint32(50, 256, true);
+
+  // 256-entry grayscale BGRA palette
+  for (let i = 0; i < 256; i++) {
+    const p = headerSize + i * 4;
+    out[p] = i;
+    out[p + 1] = i;
+    out[p + 2] = i;
+    out[p + 3] = 0;
+  }
+
+  // Pixel data stored bottom-up
+  for (let y = 0; y < h; y++) {
+    const srcRow = (h - 1 - y) * w;
+    const dstRow = offsetToPixels + y * rowStride;
+    for (let x = 0; x < w; x++) {
+      const val = grayPixels[srcRow + x] ?? 0;
+      out[dstRow + x] = val < 0 ? 0 : val > 255 ? 255 : val | 0;
+    }
+  }
+
+  return out;
+}
+
 export function generateDxfString({ lines = [], polylines = [], texts = [] }) {
   const out = [];
 

@@ -14,6 +14,10 @@ export default function Footer() {
 
   const toolLinks = [
     { label: "All Free CAD Tools", href: "/tools" },
+    { label: "Halftone Generator", href: "/tools/halftone-generator" },
+    { label: "Depth Map & 3D Relief", href: "/tools/depth-map" },
+    { label: "Jigsaw Puzzle Maker", href: "/tools/puzzle-maker" },
+    { label: "Family Crossword Generator", href: "/tools/family-crossword" },
     { label: "3D Birdhouse Generator", href: "/tools/birdhouse-generator" },
     { label: "3D Finger-Joint Box Generator", href: "/tools/box-generator" },
     { label: "Living Hinge Generator", href: "/tools/living-hinge" },

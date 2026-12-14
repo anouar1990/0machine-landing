@@ -381,16 +381,40 @@ body {
   will-change: transform;
 }
 
+.animate-brand-marquee-ltr {
+  display: flex;
+  width: max-content;
+  animation: vw-marquee-right 32s linear infinite;
+  will-change: transform;
+}
+
 .marquee-track:hover .animate-marquee-left,
 .marquee-track:hover .animate-marquee-right,
+.marquee-track:hover .animate-brand-marquee-ltr,
 .marquee-track:focus-within .animate-marquee-left,
-.marquee-track:focus-within .animate-marquee-right {
+.marquee-track:focus-within .animate-marquee-right,
+.marquee-track:focus-within .animate-brand-marquee-ltr {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-marquee-left,
-  .animate-marquee-right {
+  .animate-marquee-right,
+  .animate-brand-marquee-ltr {
     animation: none;
   }
+  .hero-nest-part {
+    transform: none !important;
+    border-color: transparent !important;
+  }
+}
+
+/* Hero H1 laser vector outline base */
+.hero-laser-outline {
+  color: rgba(254, 119, 51, 0.14);
+  -webkit-text-stroke: 1.4px rgba(254, 119, 51, 0.72);
+}
+
+.hero-nest-part {
+  will-change: transform, border-color;
 }
