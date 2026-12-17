@@ -5,6 +5,7 @@ import {
 } from '../../lib/payment-vault';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -12,65 +13,134 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
+const responseHeaders = {
+  ...corsHeaders,
+  'Cache-Control': 'no-store',
+};
+
+const PRODUCTION_ALLOWED_ORIGINS = new Set([
+  'https://app.0machine.com',
+  'https://www.0machine.com',
+  'https://0machine.com',
+]);
+
+function extractBearerToken(req) {
+  const authHeader = req.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    return token || null;
+  }
+  return null;
+}
+
+function normalizeOrigin(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function resolveSafeReturnOrigin(candidateReturnUrl) {
+  const envOrigin = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  const fallbackOrigin = envOrigin || 'https://app.0machine.com';
+  const candidateOrigin = normalizeOrigin(candidateReturnUrl);
+
+  if (!candidateOrigin) {
+    return fallbackOrigin;
+  }
+
+  if (
+    PRODUCTION_ALLOWED_ORIGINS.has(candidateOrigin) ||
+    (envOrigin && candidateOrigin === envOrigin)
+  ) {
+    return candidateOrigin;
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    try {
+      const parsed = new URL(candidateOrigin);
+      if (
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+      ) {
+        return candidateOrigin;
+      }
+    } catch {
+      return fallbackOrigin;
+    }
+  }
+
+  return fallbackOrigin;
+}
+
 export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
+  return NextResponse.json({}, { headers: responseHeaders });
 }
 
 export async function POST(req) {
   try {
-    let body;
-    try {
-      body = await req.json();
-    } catch {
-      return NextResponse.json(
-        { error: 'Invalid JSON request body.' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    const { userId, userEmail, returnUrl } = body;
-
-    if (!userId && !userEmail) {
-      return NextResponse.json(
-        { error: 'Either userId or userEmail is required to access the customer portal.' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
     const supabaseAdmin = getSupabaseAdminClient();
+    const token = extractBearerToken(req);
+
+    if (!token) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Missing authentication token.' },
+        { status: 401, headers: responseHeaders }
+      );
+    }
+
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Invalid or expired authentication token.' },
+        { status: 401, headers: responseHeaders }
+      );
+    }
+
+    const verifiedUserId = authData.user.id;
+    const verifiedUserEmail = (authData.user.email || '').toLowerCase().trim();
+    const isEmailVerified = Boolean(authData.user.email_confirmed_at);
+
+    const body = await req.json().catch(() => ({}));
+    const safeOrigin = resolveSafeReturnOrigin(
+      body && typeof body === 'object' ? body.returnUrl : undefined
+    );
+
     const { stripe } = await resolveStripeClientAndCredentials(supabaseAdmin);
 
     let customerId = null;
 
-    // 1. Look up stripe_customer_id in Supabase user_settings
-    if (userId) {
-      const { data: settings } = await supabaseAdmin
-        .from('user_settings')
-        .select('stripe_customer_id')
-        .eq('user_id', userId)
-        .maybeSingle();
+    // 1. Look up stripe_customer_id strictly by verified JWT user_id
+    const { data: settings } = await supabaseAdmin
+      .from('user_settings')
+      .select('stripe_customer_id')
+      .eq('user_id', verifiedUserId)
+      .maybeSingle();
 
-      if (settings?.stripe_customer_id) {
-        customerId = settings.stripe_customer_id;
-      }
+    if (settings?.stripe_customer_id) {
+      customerId = settings.stripe_customer_id;
     }
 
-    // 2. If not found in DB, search Stripe by userEmail
-    if (!customerId && userEmail) {
+    // 2. Fallback to verified JWT email only when email ownership is confirmed
+    if (!customerId && isEmailVerified && verifiedUserEmail) {
       const customers = await stripe.customers.list({
-        email: userEmail.toLowerCase().trim(),
+        email: verifiedUserEmail,
         limit: 1,
       });
 
       if (customers.data.length > 0) {
         customerId = customers.data[0].id;
 
-        if (userId) {
-          await supabaseAdmin
-            .from('user_settings')
-            .update({ stripe_customer_id: customerId })
-            .eq('user_id', userId);
-        }
+        await supabaseAdmin
+          .from('user_settings')
+          .update({ stripe_customer_id: customerId })
+          .eq('user_id', verifiedUserId);
       }
     }
 
@@ -80,24 +150,23 @@ export async function POST(req) {
           error:
             'No active Stripe billing customer was found for your account. Please subscribe to access the billing portal.',
         },
-        { status: 404, headers: corsHeaders }
+        { status: 404, headers: responseHeaders }
       );
     }
 
     // 3. Create Stripe Billing Portal session
-    const appOrigin = returnUrl || process.env.NEXT_PUBLIC_APP_URL || 'https://app.0machine.com';
     const portalSession = await stripe.billingPortal.sessions.create({
       customer: customerId,
-      return_url: `${appOrigin}/settings`,
+      return_url: `${safeOrigin}/settings`,
     });
 
-    console.log(`[CUSTOMER PORTAL] Created portal session for customer: ${customerId}`);
-    return NextResponse.json({ url: portalSession.url }, { headers: corsHeaders });
+    console.log(`[CUSTOMER PORTAL] Created portal session for user: ${verifiedUserId}`);
+    return NextResponse.json({ url: portalSession.url }, { headers: responseHeaders });
   } catch (err) {
     console.error('[CUSTOMER PORTAL ERROR]:', err);
     return NextResponse.json(
-      { error: err.message || 'Failed to create customer portal session.' },
-      { status: 500, headers: corsHeaders }
+      { error: 'Failed to create customer portal session.' },
+      { status: 500, headers: responseHeaders }
     );
   }
 }

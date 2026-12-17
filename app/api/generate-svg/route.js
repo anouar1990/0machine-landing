@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { vectorizeRecraftImage } from "@/lib/recraft-vectorizer";
 import { getSupabaseAdminClient } from "../../lib/payment-vault";
+import { vectorizeAiStencilBuffer } from "../../../lib/stencil-vectorizer";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,7 +14,14 @@ const corsHeaders = {
 
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{8,128}$/;
 const CONFIRMED_4XX_STATUSES = new Set([400, 401, 403, 422]);
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-nano-banana-3";
 const PROVIDER_TIMEOUT_MS = 25000;
+const MAX_TOTAL_PROVIDER_BUDGET_MS = 50000;
+const PROVIDER_TIMEOUT_CAPS_MS = {
+  recraft: 22000,
+  openrouter: 25000,
+  gemini: 20000,
+};
 const LEASE_SECONDS = 90;
 const LEASE_RENEW_INTERVAL_MS = 25000;
 const LEASE_EXTEND_SECONDS = 60;
@@ -33,12 +40,32 @@ function extractBearerToken(req) {
   return null;
 }
 
-function normalizeGenerationMode(rawMode) {
+const INTAKE_MODE_INTRICATE_REGEX =
+  /\b(tie\s*fighter|star\s*wars|starfighter|x-?wing|millennium\s*falcon|spaceship|mech|blueprint|mechanical|intricate|filigree|mandala|clockwork|gears?|engine|cathedral|architecture|eiffel|motorcycle|supercar|dragon|samurai|detailed|skeleton|skull)\b/i;
+
+function normalizeGenerationMode(rawMode, promptText = "") {
   const m = String(rawMode || "cut-engrave").trim().toLowerCase();
+  if (
+    m === "intricate" ||
+    m === "intricate-cut" ||
+    m === "detailed" ||
+    m === "mechanical" ||
+    m === "filigree"
+  ) {
+    return "intricate";
+  }
   if (m === "stencil" || m === "connected-stencil") return "stencil";
   if (m === "keychain" || m === "keychain-medallion") return "keychain";
   if (m === "layered" || m === "layered-scene") return "layered";
+  if (INTAKE_MODE_INTRICATE_REGEX.test(promptText)) {
+    return "intricate";
+  }
   return "cut-engrave";
+}
+
+function mapModeToStencilStyle(mode) {
+  if (mode === "intricate") return "intricate";
+  return mode === "layered" ? "geometric" : "stencil";
 }
 
 function computeCanonicalRequestHash({ prompt, mode, targetWidthMm }) {
@@ -61,10 +88,34 @@ function sanitizeStoredImageUrl(rawUrl) {
 
 function buildSvgLayersMeta() {
   return {
-    cut: "#EF4444 (LightBurn Layer 00 Cut)",
-    score: "#3B82F6 (LightBurn Layer 01 Score)",
-    engrave: "#000000 (LightBurn Layer 02 Engrave)",
+    cut: "#FF0000 (LightBurn C00 - Cut)",
+    score: "#3B82F6 (LightBurn C01 - Score)",
+    engrave: "#111111 (LightBurn C02 - Engrave)",
   };
+}
+
+async function decodeImageToBuffer(rawSource, signal) {
+  if (!rawSource || typeof rawSource !== "string") return null;
+  const trimmed = rawSource.trim();
+  if (trimmed.startsWith("data:image/")) {
+    const commaIdx = trimmed.indexOf(",");
+    if (commaIdx === -1) return null;
+    return Buffer.from(trimmed.slice(commaIdx + 1), "base64");
+  }
+  if (/^https?:\/\//.test(trimmed)) {
+    const res = await fetch(trimmed, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 0Machine/3.0",
+      },
+      signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to fetch synthesized artwork (HTTP ${res.status})`);
+    }
+    return Buffer.from(await res.arrayBuffer());
+  }
+  return null;
 }
 
 /**
@@ -74,7 +125,7 @@ async function enhancePromptWithAi(userPrompt, mode = "cut-engrave", apiKey) {
   if (!apiKey || !userPrompt) return null;
 
   const systemInstruction = `You are a Laser Cutting CAM Prompt Specialist for 0Machine LaserAI Studio.
-Convert any raw user prompt (Moroccan Darija, French, English, Arabic, slang, typos) into a single master prompt optimized for Recraft V4.1 Flash to synthesize laser-ready CAD artwork.
+Convert any raw user prompt (Moroccan Darija, French, English, Arabic, slang, typos) into a single master prompt optimized for AI vector artwork synthesis for LightBurn & xTool laser cutting.
 
 CORE GUIDELINES:
 1. Output ONLY the optimized prompt text. Never include conversational filler, explanations, quotes, or markdown backticks.
@@ -87,14 +138,15 @@ CORE GUIDELINES:
    - "stencil": enforce "single-piece laser cut stencil, all interior counter islands connected with visible 2mm bridge tabs, zero loose falling pieces".
    - "keychain": enforce "compact keychain medallion pendant silhouette with integrated circular mounting eyelet hole at the top".
    - "layered": enforce "multi-layer laser cut shadowbox silhouette with cleanly separated depth planes".
+   - "intricate": enforce "intricate precision laser-cut mechanical/filigree artwork with crisp open interior window cutouts, uniform 2mm structural ribs, symmetrical panel struts, and every interior web cleanly connected to the main frame — explicitly NOT a solid featureless black blob".
    - "cut-engrave": enforce "clean closed perimeter boundary contour, high-contrast solid silhouette".
-4. Recraft visual triggers:
+4. Strict 2-tone visual triggers:
    "Pure solid black silhouette (#000000) on isolated pure clean white background (#FFFFFF), ultra-sharp crisp edges, clean closed boundary cut paths, high contrast, flat 2D graphic. Strictly no color, zero gray tones, no gradients, no photorealism, no 3D shading, no background square frames."`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 1800);
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=${apiKey}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`;
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -104,7 +156,7 @@ CORE GUIDELINES:
             role: "user",
             parts: [
               {
-                text: `User Prompt: "${userPrompt}"\nTarget Mode: "${mode}"\nGenerate the single optimized Recraft prompt:`,
+                text: `User Prompt: "${userPrompt}"\nTarget Mode: "${mode}"\nGenerate the single optimized LaserAI prompt:`,
               },
             ],
           },
@@ -180,10 +232,13 @@ function transformPromptForLaserAi(userPrompt, mode = "cut-engrave") {
       "Single-piece laser cut stencil. All interior counter islands connected with solid bridges, zero loose falling pieces.";
   } else if (mode === "keychain") {
     modeDirective =
-      "Compact medallion silhouette emblem, unified closed perimeter boundary contour, laser cut keychain ready.";
+      "Compact medallion silhouette emblem with an integrated circular mounting eyelet hole at the top, unified closed perimeter boundary contour, laser cut keychain ready.";
   } else if (mode === "layered") {
     modeDirective =
       "Multi-layer laser cut shadowbox silhouette, cleanly separated depth planes, distinct contours.";
+  } else if (mode === "intricate") {
+    modeDirective =
+      "Intricate precision laser-cut mechanical & filigree vector artwork with crisp open interior window cutouts, uniform 2mm structural ribs, symmetrical panel struts, and all interior webs cleanly connected to the outer frame — explicitly NOT a solid featureless black blob.";
   }
 
   return `Ultra-sharp solid monochrome stencil vector line art of ${subjectDescription}.${typographyDirective} ${modeDirective} High contrast pure solid black shapes (#000000) on an isolated, completely pure clean white background (#FFFFFF). Background completely removed, zero background scenery, zero borders, zero bounding square frames, no rectangular backdrop. Crisp smooth edges, clean closed boundary cut paths. Strictly no colors, zero shades of gray, no soft gradients, no photographic textures, no 3D shading, no blur, no drop shadows. Laser cut CAD/CAM ready.`;
@@ -242,12 +297,81 @@ async function runSingleProviderAttempt({
   openrouterModel,
   geminiApiKey,
   leaseAbortSignal,
+  timeoutMs = PROVIDER_TIMEOUT_MS,
 }) {
   const timeoutController = new AbortController();
-  const timeoutId = setTimeout(() => timeoutController.abort(), PROVIDER_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
   const signal = combineAbortSignals([timeoutController.signal, leaseAbortSignal]);
+  const stencilStyle = mapModeToStencilStyle(mode);
 
   try {
+    if (primaryProvider === "openrouter") {
+      const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${openrouterKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://www.0machine.com",
+          "X-Title": "0Machine LaserAI Studio",
+        },
+        body: JSON.stringify({
+          model: openrouterModel,
+          modalities: ["image", "text"],
+          messages: [{ role: "user", content: laserAiPrompt }],
+        }),
+        signal,
+      });
+
+      if (!orRes.ok) {
+        const errText = await orRes.text().catch(() => "");
+        return {
+          ok: false,
+          providerName: "openrouter",
+          httpStatus: orRes.status,
+          errorMessage: errText.slice(0, 300) || `OpenRouter HTTP ${orRes.status}`,
+          confirmed4xx: CONFIRMED_4XX_STATUSES.has(orRes.status),
+        };
+      }
+
+      const orData = await orRes.json();
+      const msg = orData?.choices?.[0]?.message;
+      let rawImageSource =
+        msg?.images?.[0]?.image_url?.url || msg?.images?.[0]?.url || null;
+
+      if (!rawImageSource && Array.isArray(msg?.content)) {
+        const imgPart = msg.content.find(
+          (p) => p?.type === "image_url" && (p?.image_url?.url || p?.url)
+        );
+        rawImageSource = imgPart?.image_url?.url || imgPart?.url || null;
+      }
+
+      const imgBuffer = await decodeImageToBuffer(rawImageSource, signal);
+      if (!imgBuffer || imgBuffer.length < 256) {
+        return {
+          ok: false,
+          providerName: "openrouter",
+          httpStatus: 200,
+          errorMessage: "OpenRouter returned no synthesized image payload.",
+          confirmed4xx: false,
+        };
+      }
+
+      const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
+        targetWidthMm: clampedWidth,
+        style: stencilStyle,
+      });
+
+      return {
+        ok: true,
+        providerName: "openrouter",
+        svg: vectorized.svg,
+        rawImageUrl: sanitizeStoredImageUrl(rawImageSource),
+        model: openrouterModel,
+        engine: "0machine-laserai-v3",
+        stats: vectorized.stats,
+      };
+    }
+
     if (primaryProvider === "recraft") {
       const rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
         method: "POST",
@@ -275,7 +399,8 @@ async function runSingleProviderAttempt({
 
       const rcData = await rcRes.json();
       const imageUrl = rcData?.data?.[0]?.url || null;
-      if (!imageUrl) {
+      const imgBuffer = await decodeImageToBuffer(imageUrl, signal);
+      if (!imgBuffer || imgBuffer.length < 256) {
         return {
           ok: false,
           providerName: "recraft",
@@ -285,83 +410,86 @@ async function runSingleProviderAttempt({
         };
       }
 
-      const vectorResult = await vectorizeRecraftImage(imageUrl, {
-        mode,
+      const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
         targetWidthMm: clampedWidth,
+        style: stencilStyle,
       });
 
       return {
         ok: true,
-        svg: vectorResult.svg,
+        providerName: "recraft",
+        svg: vectorized.svg,
         rawImageUrl: imageUrl,
-        model: "0machine-laserai-v2.0",
-        engine: "laserai",
+        model: recraftModel,
+        engine: "0machine-laserai-v3",
+        stats: vectorized.stats,
       };
     }
 
-    if (primaryProvider === "openrouter") {
-      const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openrouterKey}`,
-          "Content-Type": "application/json",
+    // Gemini branch: 1) Nano Banana image generation -> Marching Squares smooth mm SVG;
+    //                2) Fallback to Gemini 2.5 Flash direct millimeter multi-layer SVG.
+    const geminiImgModel = process.env.GEMINI_PHOTO_MODEL || "gemini-2.5-flash-image";
+    const imgEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${geminiImgModel}:generateContent?key=${geminiApiKey}`;
+    const gmImgRes = await fetch(imgEndpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: laserAiPrompt }] }],
+        generationConfig: {
+          responseModalities: ["IMAGE"],
+          temperature: 0.25,
         },
-        body: JSON.stringify({
-          model: openrouterModel,
-          messages: [{ role: "user", content: laserAiPrompt }],
-        }),
-        signal,
-      });
+      }),
+      signal,
+    }).catch(() => null);
 
-      if (!orRes.ok) {
-        const errText = await orRes.text().catch(() => "");
+    if (gmImgRes && gmImgRes.ok) {
+      const gmImgData = await gmImgRes.json().catch(() => null);
+      const parts = gmImgData?.candidates?.[0]?.content?.parts || [];
+      const imagePart = parts.find(
+        (p) => (p?.inlineData?.data && p.inlineData.data.length > 256) || (p?.inline_data?.data && p.inline_data.data.length > 256)
+      );
+      const b64 = imagePart?.inlineData?.data || imagePart?.inline_data?.data || null;
+      if (b64) {
+        const imgBuffer = Buffer.from(b64, "base64");
+        const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
+          targetWidthMm: clampedWidth,
+          style: stencilStyle,
+        });
         return {
-          ok: false,
-          providerName: "openrouter",
-          httpStatus: orRes.status,
-          errorMessage: errText.slice(0, 300) || `OpenRouter HTTP ${orRes.status}`,
-          confirmed4xx: CONFIRMED_4XX_STATUSES.has(orRes.status),
+          ok: true,
+          providerName: "gemini",
+          svg: vectorized.svg,
+          rawImageUrl: null,
+          model: geminiImgModel,
+          engine: "0machine-laserai-v3",
+          stats: vectorized.stats,
         };
       }
+    }
 
-      const orData = await orRes.json();
-      const imageUrl = orData?.choices?.[0]?.message?.images?.[0]?.image_url?.url || null;
-      if (!imageUrl) {
-        return {
-          ok: false,
-          providerName: "openrouter",
-          httpStatus: 200,
-          errorMessage: "OpenRouter returned no synthesized image payload.",
-          confirmed4xx: false,
-        };
-      }
-
-      const vectorResult = await vectorizeRecraftImage(imageUrl, {
-        mode,
-        targetWidthMm: clampedWidth,
-      });
-
+    if (signal.aborted) {
       return {
-        ok: true,
-        svg: vectorResult.svg,
-        rawImageUrl: imageUrl,
-        model: "0machine-laserai-v2.0",
-        engine: "laserai",
+        ok: false,
+        providerName: "gemini",
+        httpStatus: null,
+        errorMessage: "Provider timeout or lease abort (gemini)",
+        confirmed4xx: false,
+        aborted: true,
       };
     }
 
-    // Gemini Direct Vector CAD synthesis (when neither Recraft nor OpenRouter key is configured)
     const systemPrompt = `You are an expert Laser Cutting CAM Engineer and Vector CAD specialist for LightBurn, xTool, and Ruida laser systems.
 Generate a high-precision, production-ready, clean closed-contour SVG for: "${cleanPrompt}" (mode: "${mode}").
 STRICT RULES:
-1. Output valid SVG XML ONLY inside a \`\`\`xml ... \`\`\` block with viewBox="0 0 500 500" width="100%" height="100%".
-2. Put closed through-cuts in <g id="CUT_00" data-label="C00 - Cut" stroke="#EF4444" stroke-width="0.8" fill="none">.
-3. Put vector scores in <g id="SCORE_01" data-label="C01 - Score" stroke="#3B82F6" stroke-width="0.8" fill="none">.
-4. Put solid engravings in <g id="ENGRAVE_02" data-label="C02 - Engrave" fill="#000000" stroke="none">.
+1. Output valid SVG XML ONLY inside a \`\`\`xml ... \`\`\` block with viewBox="0 0 ${clampedWidth} ${clampedWidth}" width="${clampedWidth}mm" height="${clampedWidth}mm".
+2. Put closed through-cuts in <g id="CUT_C00" data-label="C00 - Cut" stroke="#FF0000" stroke-width="0.2" fill="none">.
+3. Put vector scores in <g id="SCORE_C01" data-label="C01 - Score" stroke="#3B82F6" stroke-width="0.2" fill="none">.
+4. Put solid engravings in <g id="ENGRAVE_C02" data-label="C02 - Engrave" fill="#111111" fill-rule="evenodd" stroke="none">.
 5. Never emit raw <text> elements or background bounding rectangles.`;
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`;
-    const gmRes = await fetch(endpoint, {
+    const svgEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+    const gmRes = await fetch(svgEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -378,7 +506,6 @@ STRICT RULES:
         providerName: "gemini",
         httpStatus: gmRes.status,
         errorMessage: errText.slice(0, 300) || `Gemini HTTP ${gmRes.status}`,
-        // Gate 1 SQL restricts provider_http_4xx_rejected to ('recraft', 'openrouter')
         confirmed4xx: false,
       };
     }
@@ -414,10 +541,12 @@ STRICT RULES:
 
     return {
       ok: true,
+      providerName: "gemini",
       svg: cleanedSvg,
       rawImageUrl: null,
-      model: "gemini-2.0-flash",
-      engine: "gemini",
+      model: "gemini-2.5-flash",
+      engine: "gemini-cad-v2",
+      stats: null,
     };
   } catch (err) {
     const isAbort = err?.name === "AbortError" || leaseAbortSignal?.aborted;
@@ -515,7 +644,7 @@ export async function POST(req) {
     }
 
     const cleanPrompt = prompt.trim();
-    const canonicalMode = normalizeGenerationMode(mode);
+    const canonicalMode = normalizeGenerationMode(mode, cleanPrompt);
     const clampedWidth = Math.max(30, Math.min(1000, Math.round(Number(targetWidthMm) || 120)));
     const requestHash = computeCanonicalRequestHash({
       prompt: cleanPrompt,
@@ -541,28 +670,37 @@ export async function POST(req) {
       }
       referenceId = `gen_${userId}_${cleanKey}`;
     } else {
-      // Short-window deterministic fallback key for un-refreshed legacy clients
       const minuteBucket = Math.floor(Date.now() / 60000);
       referenceId = `gen_${userId}_auto_${requestHash.slice(0, 24)}_${minuteBucket}`;
     }
 
-    // 4. Verify upstream AI provider availability BEFORE debiting user credits
+    // 4. Build silent background waterfall chain BEFORE debiting user credits:
+    //    Recraft V4.1 Flash -> OpenRouter (Nano Banana 3) -> Direct Gemini
+    const openrouterKey = process.env.OPENROUTER_API_KEY || "";
+    const configuredOrModel = (
+      process.env.OPENROUTER_LASERAI_MODEL ||
+      process.env.OPENROUTER_RECRAFT_MODEL ||
+      ""
+    ).trim();
+    const openrouterModel =
+      configuredOrModel && !configuredOrModel.startsWith("recraft/")
+        ? configuredOrModel
+        : DEFAULT_OPENROUTER_MODEL;
+    const geminiApiKey = process.env.GEMINI_API_KEY || "";
     const recraftKey = process.env.RECRAFT_API_KEY || "";
     const recraftModel = process.env.RECRAFT_MODEL || "recraftv4_1_flash";
-    const openrouterKey = process.env.OPENROUTER_API_KEY || "";
-    const openrouterModel =
-      process.env.OPENROUTER_RECRAFT_MODEL || "recraft/recraft-v4.1-flash-v2:free";
-    const geminiApiKey = process.env.GEMINI_API_KEY || "";
+    const forcedProvider = (process.env.LASERAI_PROVIDER || "").trim().toLowerCase();
 
-    const primaryProvider = recraftKey
-      ? "recraft"
-      : openrouterKey
-      ? "openrouter"
-      : geminiApiKey
-      ? "gemini"
-      : null;
+    const availableProviders = [];
+    if (recraftKey) availableProviders.push("recraft");
+    if (openrouterKey) availableProviders.push("openrouter");
+    if (geminiApiKey) availableProviders.push("gemini");
 
-    if (!primaryProvider) {
+    const providerChain = availableProviders.includes(forcedProvider)
+      ? [forcedProvider, ...availableProviders.filter((p) => p !== forcedProvider)]
+      : availableProviders;
+
+    if (providerChain.length === 0) {
       return NextResponse.json(
         {
           error: "LaserAI synthesis service is temporarily unconfigured. Zero credits were deducted.",
@@ -571,6 +709,7 @@ export async function POST(req) {
         { status: 503, headers: corsHeaders }
       );
     }
+    const primaryProvider = providerChain[0];
 
     // 5. Gate 1 Atomic Start, Idempotency & Lease Acquisition
     const { data: startRes, error: startErr } = await supabaseAdmin.rpc("start_ai_generation", {
@@ -630,8 +769,8 @@ export async function POST(req) {
             mode: canonicalMode,
             targetWidthMm: clampedWidth,
             remainingCredits: startRes.balance ?? 0,
-            model: "0machine-laserai-v2.0",
-            engine: "laserai",
+            model: "0machine-laserai-v3",
+            engine: "0machine-laserai-v3",
             layers: buildSvgLayersMeta(),
           },
           { headers: corsHeaders }
@@ -705,23 +844,70 @@ export async function POST(req) {
       laserAiPrompt = transformPromptForLaserAi(cleanPrompt, canonicalMode);
     }
 
-    // Stage 2: Execute SINGLE primary paid provider call (enforces provider_attempt_count = 1)
-    const attempt = await runSingleProviderAttempt({
-      primaryProvider,
-      laserAiPrompt,
-      cleanPrompt,
-      mode: canonicalMode,
-      clampedWidth,
-      recraftKey,
-      recraftModel,
-      openrouterKey,
-      openrouterModel,
-      geminiApiKey,
-      leaseAbortSignal: leaseAbortController.signal,
-    });
+    // Stage 2: Silent background waterfall (Recraft -> OpenRouter -> Gemini) within Vercel budget
+    let attempt = null;
+    const failedAttempts = [];
+
+    for (let i = 0; i < providerChain.length; i += 1) {
+      const providerName = providerChain[i];
+      const remainingBudgetMs = MAX_TOTAL_PROVIDER_BUDGET_MS - (Date.now() - startTime);
+      if (leaseAbortController.signal.aborted || remainingBudgetMs < 4000) {
+        break;
+      }
+
+      const hopTimeoutMs = Math.min(
+        PROVIDER_TIMEOUT_CAPS_MS[providerName] || PROVIDER_TIMEOUT_MS,
+        remainingBudgetMs
+      );
+
+      const hopAttempt = await runSingleProviderAttempt({
+        primaryProvider: providerName,
+        laserAiPrompt,
+        cleanPrompt,
+        mode: canonicalMode,
+        clampedWidth,
+        recraftKey,
+        recraftModel,
+        openrouterKey,
+        openrouterModel,
+        geminiApiKey,
+        leaseAbortSignal: leaseAbortController.signal,
+        timeoutMs: hopTimeoutMs,
+      });
+
+      if (hopAttempt.ok) {
+        attempt = hopAttempt;
+        break;
+      }
+
+      failedAttempts.push(hopAttempt);
+      if (i < providerChain.length - 1) {
+        console.warn(
+          `[generate-svg] Silent fallback from ${providerName} (HTTP ${hopAttempt.httpStatus || "ERR"}): ${hopAttempt.errorMessage}`
+        );
+      }
+    }
+
+    if (!attempt) {
+      attempt =
+        failedAttempts.find(
+          (f) =>
+            (f.providerName === "recraft" || f.providerName === "openrouter") &&
+            f.confirmed4xx &&
+            CONFIRMED_4XX_STATUSES.has(f.httpStatus)
+        ) ||
+        failedAttempts[failedAttempts.length - 1] || {
+          ok: false,
+          providerName: primaryProvider,
+          httpStatus: null,
+          errorMessage: "Provider execution aborted due to timeout or lease expiry.",
+          confirmed4xx: false,
+          aborted: true,
+        };
+    }
 
     if (!attempt.ok) {
-      // Confirmed 4xx rejection from recraft/openrouter -> immediate atomic refund
+      // Confirmed 4xx rejection from recraft/openrouter (HTTP 400, 401, 403, 422) -> immediate atomic refund
       if (
         attempt.confirmed4xx &&
         (attempt.providerName === "recraft" || attempt.providerName === "openrouter") &&
@@ -770,7 +956,7 @@ export async function POST(req) {
         );
       }
 
-      // Ambiguous timeout, 5xx, network error, or post-provider contour anomaly -> NO unsafe auto-refund
+      // Ambiguous timeout, 402/404, 5xx, network error, or post-provider contour anomaly -> queue via Gate 1
       try {
         const { error: markErr } = await supabaseAdmin.rpc("mark_ai_generation_failure", {
           p_user_id: userId,
@@ -884,7 +1070,7 @@ export async function POST(req) {
 
     const durationMs = Date.now() - startTime;
     console.log(
-      `[LaserAI] Completed ${referenceId} (${cleanedSvg.length} bytes, ${durationMs}ms, remaining=${remainingCredits})`
+      `[LaserAI] Completed ${referenceId} via ${attempt.providerName} (${attempt.model}, ${cleanedSvg.length} bytes, ${durationMs}ms, remaining=${remainingCredits})`
     );
 
     return NextResponse.json(
@@ -901,6 +1087,7 @@ export async function POST(req) {
         remainingCredits,
         model: attempt.model,
         engine: attempt.engine,
+        stats: attempt.stats || null,
         layers: buildSvgLayersMeta(),
       },
       { headers: corsHeaders }

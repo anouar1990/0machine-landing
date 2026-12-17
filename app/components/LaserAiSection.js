@@ -469,6 +469,7 @@ export default function LaserAiSection({ embedded = false, heroPromptRequest = n
                   <option value="keychain">Keychain (3.5mm hole)</option>
                   <option value="stencil">Connected Stencil (Bridge tabs)</option>
                   <option value="layered">Multi-layer 3D Shadowbox</option>
+                  <option value="intricate">Intricate Mechanical / Filigree Cut</option>
                 </select>
                 <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" aria-hidden="true" />
               </div>
