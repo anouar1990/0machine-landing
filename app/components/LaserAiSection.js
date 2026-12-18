@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { trackEvent } from "../lib/analytics";
+import { sanitizeLaserSvg } from "../lib/svg-sanitizer";
 
 const REFERENCE_PILLS = [
   {
@@ -595,7 +596,7 @@ export default function LaserAiSection({ embedded = false, heroPromptRequest = n
                     pointerEvents: !isUnlocked ? "none" : "auto",
                     userSelect: !isUnlocked ? "none" : "auto",
                   }}
-                  dangerouslySetInnerHTML={{ __html: currentSvg }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeLaserSvg(currentSvg) }}
                 />
 
                 {/* Centered Lock Overlay over the blurred vector */}

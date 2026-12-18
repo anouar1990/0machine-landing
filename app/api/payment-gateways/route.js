@@ -63,8 +63,26 @@ export async function GET() {
       });
     }
 
+    const stripeRow = (data || []).find((row) => row.id === 'stripe');
+    let stripeMode = 'unknown';
+    if (stripeRow) {
+      const sCreds = resolveGatewayCredentials(stripeRow);
+      if (/^(?:sk|rk)_test_/i.test(sCreds.secretKey || '') || /^pk_test_/i.test(sCreds.publishableKey || '')) {
+        stripeMode = 'test';
+      } else if (/^(?:sk|rk)_live_/i.test(sCreds.secretKey || '') || /^pk_live_/i.test(sCreds.publishableKey || '')) {
+        stripeMode = 'live';
+      } else if (stripeRow.mode === 'sandbox') {
+        stripeMode = 'test';
+      } else if (stripeRow.mode === 'live') {
+        stripeMode = 'live';
+      }
+    } else if (process.env.STRIPE_SECRET_KEY) {
+      if (/^(?:sk|rk)_test_/i.test(process.env.STRIPE_SECRET_KEY)) stripeMode = 'test';
+      else if (/^(?:sk|rk)_live_/i.test(process.env.STRIPE_SECRET_KEY)) stripeMode = 'live';
+    }
+
     return NextResponse.json(
-      { ok: true, gateways: activeGateways },
+      { ok: true, gateways: activeGateways, stripeMode },
       {
         headers: {
           ...corsHeaders,

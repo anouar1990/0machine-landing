@@ -3,6 +3,8 @@ import {
   getSupabaseAdminClient,
   resolveStripeClientAndCredentials,
 } from '../../lib/payment-vault';
+import { extractBearerToken } from '../../lib/checkout-security.js';
+import { resolveSafeRedirectOrigin } from '../../lib/staging-guard.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,65 +20,8 @@ const responseHeaders = {
   'Cache-Control': 'no-store',
 };
 
-const PRODUCTION_ALLOWED_ORIGINS = new Set([
-  'https://app.0machine.com',
-  'https://www.0machine.com',
-  'https://0machine.com',
-]);
-
-function extractBearerToken(req) {
-  const authHeader = req.headers.get('authorization');
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7).trim();
-    return token || null;
-  }
-  return null;
-}
-
-function normalizeOrigin(value) {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  try {
-    const parsed = new URL(value.trim());
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
-}
-
 function resolveSafeReturnOrigin(candidateReturnUrl) {
-  const envOrigin = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
-  const fallbackOrigin = envOrigin || 'https://app.0machine.com';
-  const candidateOrigin = normalizeOrigin(candidateReturnUrl);
-
-  if (!candidateOrigin) {
-    return fallbackOrigin;
-  }
-
-  if (
-    PRODUCTION_ALLOWED_ORIGINS.has(candidateOrigin) ||
-    (envOrigin && candidateOrigin === envOrigin)
-  ) {
-    return candidateOrigin;
-  }
-
-  if (process.env.NODE_ENV !== 'production') {
-    try {
-      const parsed = new URL(candidateOrigin);
-      if (
-        parsed.protocol === 'http:' &&
-        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
-      ) {
-        return candidateOrigin;
-      }
-    } catch {
-      return fallbackOrigin;
-    }
-  }
-
-  return fallbackOrigin;
+  return resolveSafeRedirectOrigin(candidateReturnUrl);
 }
 
 export async function OPTIONS() {

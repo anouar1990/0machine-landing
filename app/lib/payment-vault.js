@@ -2,8 +2,13 @@ import crypto from 'crypto';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { sendSubscriptionReceiptEmail } from './email';
+import {
+  assertSafeStripeConfig,
+  assertSafeSupabaseConfig,
+  DEFAULT_PRODUCTION_SUPABASE_URL,
+} from './staging-guard.js';
 
-export const DEFAULT_SUPABASE_URL = 'https://kfydsuuelaxaffntdjxh.supabase.co';
+export const DEFAULT_SUPABASE_URL = DEFAULT_PRODUCTION_SUPABASE_URL;
 
 export const CANONICAL_SUBSCRIPTION_ITEMS = {
   pro_monthly: {
@@ -76,7 +81,10 @@ let _cachedServiceRoleKey = null;
 let _cachedSupabaseAdmin = null;
 
 export function getSupabaseAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
+  const { url: supabaseUrl } = assertSafeSupabaseConfig({
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  });
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!serviceRoleKey) {
@@ -171,6 +179,7 @@ export function resolveGatewayCredentials(row) {
     const webhookSecret = sec.webhook_secret || process.env.STRIPE_WEBHOOK_SECRET || '';
     const publishableKey =
       pub.publishable_key || process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
+    assertSafeStripeConfig({ secretKey, publishableKey });
     return {
       secretKey,
       webhookSecret,

@@ -8,8 +8,15 @@ import {
   getSupabaseAdminClient,
   resolveGatewayCredentials,
 } from '../../lib/payment-vault';
+import {
+  extractBearerToken,
+  resolveCanonicalAiPack,
+  resolveCanonicalStripePrice,
+  resolveSafeCheckoutOrigin,
+} from '../../lib/checkout-security';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -17,30 +24,48 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
-// Verified Stripe Subscription Price IDs
-const STRIPE_PRICES = {
-  PRO_MONTHLY: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || 'price_1TuaQPGNkz6GTxuMEEjO6kny', // $19/mo
-  PRO_ANNUAL: process.env.STRIPE_PRO_ANNUAL_PRICE_ID || 'price_1U0sHkGNkz6GTxuMW2LnYzpW', // $149/yr
-  STARTER_MONTHLY: 'price_1TAtn4GNkz6GTxuMwTn9DjU3', // $9/mo
-  STARTER_ANNUAL: 'price_1U0sHpGNkz6GTxuMMsaB6NUp', // $79/yr
+const responseHeaders = {
+  ...corsHeaders,
+  'Cache-Control': 'no-store',
 };
 
 // Re-export canonical AI recharge packages for backward compatibility
 export const AI_RECHARGE_PACKAGES = CANONICAL_AI_PACKS;
 
 export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
+  return NextResponse.json({}, { headers: responseHeaders });
 }
 
 export async function POST(req) {
   try {
+    const supabaseAdmin = getSupabaseAdminClient();
+    const token = extractBearerToken(req);
+
+    if (!token) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Missing authentication token.' },
+        { status: 401, headers: responseHeaders }
+      );
+    }
+
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Invalid or expired authentication token.' },
+        { status: 401, headers: responseHeaders }
+      );
+    }
+
+    const verifiedUserId = authData.user.id;
+    const verifiedUserEmail = (authData.user.email || '').toLowerCase().trim();
+
     let body;
     try {
       body = await req.json();
     } catch {
       return NextResponse.json(
         { error: 'Invalid JSON request body.' },
-        { status: 400, headers: corsHeaders }
+        { status: 400, headers: responseHeaders }
       );
     }
 
@@ -49,13 +74,11 @@ export async function POST(req) {
       priceId,
       packageId,
       type,
-      userId,
-      userEmail,
       plan = 'pro',
       cycle = 'monthly',
       mode = 'subscription',
       redirectOrigin,
-    } = body;
+    } = body && typeof body === 'object' ? body : {};
 
     const provider = ['stripe', 'paypal', 'nowpayments', 'razorpay'].includes(requestedProvider)
       ? requestedProvider
@@ -66,10 +89,9 @@ export async function POST(req) {
       mode === 'payment' ||
       Boolean(packageId && CANONICAL_AI_PACKS[packageId]);
 
-    const appOrigin = redirectOrigin || process.env.NEXT_PUBLIC_APP_URL || 'https://app.0machine.com';
+    const appOrigin = resolveSafeCheckoutOrigin(redirectOrigin);
     const apiOrigin = new URL(req.url).origin;
 
-    const supabaseAdmin = getSupabaseAdminClient();
     const { data: fetchedGatewayRow } = await supabaseAdmin
       .from('payment_gateways')
       .select('*')
@@ -80,7 +102,7 @@ export async function POST(req) {
     if (gatewayRow && !gatewayRow.enabled) {
       return NextResponse.json(
         { error: `${gatewayRow.display_name} is currently disabled in Admin Payment Gateways.` },
-        { status: 400, headers: corsHeaders }
+        { status: 400, headers: responseHeaders }
       );
     }
 
@@ -91,17 +113,44 @@ export async function POST(req) {
     if (!creds.isConfigured) {
       return NextResponse.json(
         { error: `${provider.toUpperCase()} payment gateway credentials are not configured.` },
-        { status: 500, headers: corsHeaders }
+        { status: 500, headers: responseHeaders }
       );
     }
 
     // Resolve canonical item pricing & success/cancel destinations
-    const resolvedPackKey =
-      packageId && CANONICAL_AI_PACKS[packageId] ? packageId : 'pack_100';
-    const aiPack = CANONICAL_AI_PACKS[resolvedPackKey];
+    let aiPack = null;
+    if (isAiRecharge) {
+      const packResolution = resolveCanonicalAiPack(packageId, CANONICAL_AI_PACKS);
+      if (!packResolution.ok) {
+        return NextResponse.json(
+          { error: packResolution.error },
+          { status: 400, headers: responseHeaders }
+        );
+      }
+      aiPack = packResolution.pack;
+    }
 
-    const normalizedPlan = plan === 'starter' ? 'starter' : 'pro';
-    const normalizedCycle = cycle === 'annual' ? 'annual' : 'monthly';
+    let normalizedPlan = plan === 'starter' ? 'starter' : 'pro';
+    let normalizedCycle = cycle === 'annual' ? 'annual' : 'monthly';
+    let selectedPriceId = null;
+
+    if (!isAiRecharge && provider === 'stripe') {
+      const priceResolution = resolveCanonicalStripePrice({
+        plan: normalizedPlan,
+        cycle: normalizedCycle,
+        requestedPriceId: priceId,
+      });
+      if (!priceResolution.ok) {
+        return NextResponse.json(
+          { error: priceResolution.error },
+          { status: 400, headers: responseHeaders }
+        );
+      }
+      selectedPriceId = priceResolution.priceId;
+      normalizedPlan = priceResolution.plan;
+      normalizedCycle = priceResolution.cycle;
+    }
+
     const subItemKey = `${normalizedPlan}_${normalizedCycle}`;
     const subItem = CANONICAL_SUBSCRIPTION_ITEMS[subItemKey];
 
@@ -120,16 +169,14 @@ export async function POST(req) {
       const stripe = new Stripe(creds.secretKey, { apiVersion: '2023-10-16' });
 
       let existingCustomerId = null;
-      if (userId) {
-        const { data: userSettings } = await supabaseAdmin
-          .from('user_settings')
-          .select('stripe_customer_id')
-          .eq('user_id', userId)
-          .maybeSingle();
+      const { data: userSettings } = await supabaseAdmin
+        .from('user_settings')
+        .select('stripe_customer_id')
+        .eq('user_id', verifiedUserId)
+        .maybeSingle();
 
-        if (userSettings?.stripe_customer_id) {
-          existingCustomerId = userSettings.stripe_customer_id;
-        }
+      if (userSettings?.stripe_customer_id) {
+        existingCustomerId = userSettings.stripe_customer_id;
       }
 
       if (isAiRecharge) {
@@ -152,11 +199,11 @@ export async function POST(req) {
           ],
           success_url: stripeSuccessUrl,
           cancel_url: cancelUrl,
-          client_reference_id: userId || undefined,
+          client_reference_id: verifiedUserId,
           metadata: {
             type: 'ai_recharge',
-            userId: userId || '',
-            userEmail: userEmail || '',
+            userId: verifiedUserId,
+            userEmail: verifiedUserEmail,
             packageId: aiPack.id,
             credits: String(aiPack.credits),
             amountDollars: String(aiPack.amountUsd),
@@ -165,28 +212,15 @@ export async function POST(req) {
 
         if (existingCustomerId) {
           sessionParams.customer = existingCustomerId;
-        } else if (userEmail) {
-          sessionParams.customer_email = userEmail.toLowerCase().trim();
+        } else if (verifiedUserEmail) {
+          sessionParams.customer_email = verifiedUserEmail;
         }
 
         const session = await stripe.checkout.sessions.create(sessionParams);
         return NextResponse.json(
           { url: session.url, sessionId: session.id, credits: aiPack.credits, provider: 'stripe' },
-          { headers: corsHeaders }
+          { headers: responseHeaders }
         );
-      }
-
-      let selectedPriceId = priceId;
-      if (!selectedPriceId) {
-        if (normalizedPlan === 'pro') {
-          selectedPriceId =
-            normalizedCycle === 'annual' ? STRIPE_PRICES.PRO_ANNUAL : STRIPE_PRICES.PRO_MONTHLY;
-        } else {
-          selectedPriceId =
-            normalizedCycle === 'annual'
-              ? STRIPE_PRICES.STARTER_ANNUAL
-              : STRIPE_PRICES.STARTER_MONTHLY;
-        }
       }
 
       const stripeSubSuccessUrl = `${appOrigin}/success?session_id={CHECKOUT_SESSION_ID}&plan=${normalizedPlan}`;
@@ -202,15 +236,15 @@ export async function POST(req) {
         allow_promotion_codes: true,
         success_url: stripeSubSuccessUrl,
         cancel_url: cancelUrl,
-        client_reference_id: userId || undefined,
+        client_reference_id: verifiedUserId,
         metadata: {
-          userId: userId || '',
+          userId: verifiedUserId,
           plan: normalizedPlan,
           cycle: normalizedCycle,
         },
         subscription_data: {
           metadata: {
-            userId: userId || '',
+            userId: verifiedUserId,
             plan: normalizedPlan,
             cycle: normalizedCycle,
           },
@@ -219,28 +253,20 @@ export async function POST(req) {
 
       if (existingCustomerId) {
         subSessionParams.customer = existingCustomerId;
-      } else if (userEmail) {
-        subSessionParams.customer_email = userEmail.toLowerCase().trim();
+      } else if (verifiedUserEmail) {
+        subSessionParams.customer_email = verifiedUserEmail;
       }
 
       const session = await stripe.checkout.sessions.create(subSessionParams);
       return NextResponse.json(
         { url: session.url, sessionId: session.id, provider: 'stripe' },
-        { headers: corsHeaders }
-      );
-    }
-
-    // Require userId for non-Stripe Pass / AI Credit fulfillment
-    if (!userId) {
-      return NextResponse.json(
-        { error: 'Please sign in to your 0Machine account before checking out.' },
-        { status: 400, headers: corsHeaders }
+        { headers: responseHeaders }
       );
     }
 
     const orderToken = encodeSignedOrderToken({
       kind: isAiRecharge ? 'ai' : 'sub',
-      userId,
+      userId: verifiedUserId,
       itemKey: isAiRecharge ? aiPack.id : subItem.key,
     });
     const itemTitle = isAiRecharge ? aiPack.name : subItem.title;
@@ -303,7 +329,7 @@ export async function POST(req) {
 
       return NextResponse.json(
         { url: approveLink.href, sessionId: orderData.id, provider: 'paypal' },
-        { headers: corsHeaders }
+        { headers: responseHeaders }
       );
     }
 
@@ -341,7 +367,7 @@ export async function POST(req) {
 
       return NextResponse.json(
         { url: invData.invoice_url, sessionId: String(invData.id), provider: 'nowpayments' },
-        { headers: corsHeaders }
+        { headers: responseHeaders }
       );
     }
 
@@ -360,11 +386,11 @@ export async function POST(req) {
           amount: amountCents,
           currency: 'USD',
           description: itemTitle,
-          customer: userEmail ? { email: userEmail } : undefined,
-          notify: { email: Boolean(userEmail), sms: false },
+          customer: verifiedUserEmail ? { email: verifiedUserEmail } : undefined,
+          notify: { email: Boolean(verifiedUserEmail), sms: false },
           notes: {
             order_token: orderToken,
-            user_email: userEmail || '',
+            user_email: verifiedUserEmail || '',
           },
           callback_url: successUrl,
           callback_method: 'get',
@@ -380,19 +406,19 @@ export async function POST(req) {
 
       return NextResponse.json(
         { url: rzpData.short_url, sessionId: rzpData.id, provider: 'razorpay' },
-        { headers: corsHeaders }
+        { headers: responseHeaders }
       );
     }
 
     return NextResponse.json(
       { error: `Unsupported payment provider: ${provider}` },
-      { status: 400, headers: corsHeaders }
+      { status: 400, headers: responseHeaders }
     );
   } catch (err) {
     console.error('[MULTI-GATEWAY CHECKOUT ERROR]:', err);
     return NextResponse.json(
-      { error: err.message || 'Failed to create checkout session.' },
-      { status: 500, headers: corsHeaders }
+      { error: 'Failed to create checkout session.' },
+      { status: 500, headers: responseHeaders }
     );
   }
 }

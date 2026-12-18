@@ -1,13 +1,15 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { buildAppAttributionUrl, trackEvent } from "../lib/analytics";
+import { PRODUCTION_WORKSPACE_URL, resolveWorkspaceBaseUrl } from "../lib/workspace-url";
 
 /**
- * SSR-safe outbound link to https://app.0machine.com that preserves campaign UTMs
+ * SSR-safe outbound link to the 0Machine Workspace (app.0machine.com in production,
+ * NEXT_PUBLIC_WORKSPACE_URL or localhost:8085 in local dev) that preserves campaign UTMs
  * across subdomains and optionally fires conversion events without sending PII.
  */
 export default function AppLink({
-  baseUrl = "https://app.0machine.com",
+  baseUrl,
   queryParams,
   eventName,
   eventMeta,
@@ -17,14 +19,24 @@ export default function AppLink({
   children,
   ...rest
 }) {
-  const [href, setHref] = useState(baseUrl);
+  const ssrFallback = baseUrl || process.env.NEXT_PUBLIC_WORKSPACE_URL || PRODUCTION_WORKSPACE_URL;
+  const [href, setHref] = useState(ssrFallback);
+
+  const getTargetBaseUrl = () => {
+    if (baseUrl) return baseUrl;
+    try {
+      return resolveWorkspaceBaseUrl() || PRODUCTION_WORKSPACE_URL;
+    } catch {
+      return PRODUCTION_WORKSPACE_URL;
+    }
+  };
 
   useEffect(() => {
-    setHref(buildAppAttributionUrl(baseUrl, queryParams));
+    setHref(buildAppAttributionUrl(getTargetBaseUrl(), queryParams));
   }, [baseUrl, queryParams]);
 
   const handleClick = (e) => {
-    const resolvedUrl = buildAppAttributionUrl(baseUrl, queryParams);
+    const resolvedUrl = buildAppAttributionUrl(getTargetBaseUrl(), queryParams);
     if (resolvedUrl !== href) {
       setHref(resolvedUrl);
       if (e.currentTarget && e.currentTarget.tagName === "A") {

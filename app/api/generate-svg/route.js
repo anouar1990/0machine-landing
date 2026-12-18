@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "../../lib/payment-vault";
 import { vectorizeAiStencilBuffer } from "../../../lib/stencil-vectorizer";
+import { sanitizeLaserSvg } from "../../lib/svg-sanitizer";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -528,10 +529,21 @@ STRICT RULES:
       };
     }
 
-    let cleanedSvg = svgMatch[0].trim().replace(
-      /<rect\b[^>]*(?:width\s*=\s*["'](?:500|100%|100)["'][^>]*height\s*=\s*["'](?:500|100%|100)["']|height\s*=\s*["'](?:500|100%|100)["'][^>]*width\s*=\s*["'](?:500|100%|100)["'])[^>]*\/?>/gi,
-      ""
+    let cleanedSvg = sanitizeLaserSvg(
+      svgMatch[0].trim().replace(
+        /<rect\b[^>]*(?:width\s*=\s*["'](?:500|100%|100)["'][^>]*height\s*=\s*["'](?:500|100%|100)["']|height\s*=\s*["'](?:500|100%|100)["'][^>]*width\s*=\s*["'](?:500|100%|100)["'])[^>]*\/?>/gi,
+        ""
+      )
     );
+    if (!cleanedSvg) {
+      return {
+        ok: false,
+        providerName: "gemini",
+        httpStatus: 200,
+        errorMessage: "Gemini response did not contain safe <svg> markup.",
+        confirmed4xx: false,
+      };
+    }
     if (!cleanedSvg.includes("xmlns=")) {
       cleanedSvg = cleanedSvg.replace(
         /<svg\b/i,
@@ -991,7 +1003,7 @@ export async function POST(req) {
       );
     }
 
-    const cleanedSvg = attempt.svg || "";
+    const cleanedSvg = sanitizeLaserSvg(attempt.svg || "");
     const hasValidSvgEnvelope =
       cleanedSvg.includes("<svg") &&
       cleanedSvg.includes("</svg>") &&

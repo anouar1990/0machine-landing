@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Calendar, User, ArrowLeft, Clock, Share2, ShieldCheck, Zap, ArrowRight, HelpCircle } from "lucide-react";
 import { notFound } from "next/navigation";
 import localBlogs from "../../content/blogs.json";
+import { isStagingOrPreviewEnv, PRODUCTION_SUPABASE_REF } from "../../lib/staging-guard";
 
 export async function generateStaticParams() {
   return localBlogs.map((b) => ({
@@ -16,7 +17,13 @@ async function getBlogPost(slug) {
   // 1. Check local repository cache first for guaranteed stability
   const localMatch = localBlogs.find((b) => b.slug === slug);
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://kfydsuuelaxaffntdjxh.supabase.co";
+  const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  if (isStagingOrPreviewEnv() && (!envUrl || envUrl.includes(PRODUCTION_SUPABASE_REF))) {
+    console.warn("[blog] Skipping Supabase lookup in staging: NEXT_PUBLIC_SUPABASE_URL missing or points to production.");
+    return localMatch || null;
+  }
+
+  const supabaseUrl = envUrl || "https://kfydsuuelaxaffntdjxh.supabase.co";
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key";
 
   try {

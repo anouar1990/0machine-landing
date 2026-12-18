@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import ParticleField from "../components/ParticleField";
+import EnvironmentBadge from "../components/EnvironmentBadge";
 import {
   Users,
   Mail,
@@ -572,7 +573,10 @@ export default function AdminDashboard() {
       const [dbRes, msgRes, designsRes, blogsRes, eventsRes] = await Promise.all([
         supabase.rpc("get_db_size"),
         supabase.from("contact_messages").select("*").order("created_at", { ascending: false }),
-        supabase.from("designs").select("*").order("created_at", { ascending: false }),
+        supabase
+          .from("designs")
+          .select("id, title, description, category, tags, thumbnail_url, file_type, downloads_count, created_at, updated_at")
+          .order("created_at", { ascending: false }),
         supabase.from("blogs").select("*").order("published_at", { ascending: false }),
         supabase
           .from("analytics_events")
@@ -1209,6 +1213,9 @@ export default function AdminDashboard() {
         <Navbar />
         <main className="min-h-screen pt-32 pb-24 relative z-10 flex items-center justify-center px-6">
           <div className="bg-white/5 border border-white/10 rounded-2xl p-8 w-full max-w-md backdrop-blur-xl">
+            <div className="mb-5">
+              <EnvironmentBadge />
+            </div>
             <div className="text-center mb-6">
               <span className="text-3xl">🛡️</span>
               <h1 className="text-2xl font-bold text-white font-[Outfit] mt-3">Admin Panel</h1>
@@ -1931,6 +1938,7 @@ export default function AdminDashboard() {
         {/* Top Workspace Action Bar */}
         <header className="sticky top-0 z-20 h-16 px-4 sm:px-8 bg-[#0B0D0C]/90 backdrop-blur-md border-b border-white/[0.07] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
+            <EnvironmentBadge compact />
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
