@@ -418,3 +418,19 @@ body {
 .hero-nest-part {
   will-change: transform, border-color;
 }
+
+/* Workspace seamless embed mode (?embed=1) for app.0machine.com */
+html[data-embed="true"],
+html[data-embed="true"] body {
+  background-color: #09090B !important;
+}
+html[data-embed="true"] header,
+html[data-embed="true"] nav,
+html[data-embed="true"] footer {
+  display: none !important;
+}
+html[data-embed="true"] main {
+  padding-top: 1.5rem !important;
+  padding-bottom: 2.5rem !important;
+  background-color: #09090B !important;
+}

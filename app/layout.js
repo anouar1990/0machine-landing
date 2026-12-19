@@ -106,6 +106,11 @@ export default function RootLayout({ children }) {
     <html lang="en" className={`${inter.variable} ${outfit.variable}`}>
       <head>
         <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(new URLSearchParams(window.location.search).get("embed")==="1"){document.documentElement.dataset.embed="true";}}catch(e){}`,
+          }}
+        />
+        <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
         />
