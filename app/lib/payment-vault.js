@@ -42,8 +42,8 @@ export const CANONICAL_SUBSCRIPTION_ITEMS = {
     key: 'starter_annual',
     plan: 'starter',
     cycle: 'annual',
-    amountUsd: 79,
-    amountCents: 7900,
+    amountUsd: 59,
+    amountCents: 5900,
     durationDays: 365,
     title: '0Machine Starter — Annual Pass (365 Days)',
   },
@@ -517,7 +517,7 @@ export const PRO_STRIPE_PRICE_IDS = new Set([
 
 export const STARTER_STRIPE_PRICE_IDS = new Set([
   'price_1TAtn4GNkz6GTxuMwTn9DjU3', // 0machine Starter ($9/mo legacy)
-  'price_1U0sHpGNkz6GTxuMMsaB6NUp', // 0machine Starter Annual ($79/yr legacy)
+  'price_1U0sHpGNkz6GTxuMMsaB6NUp', // 0machine Starter Annual ($59/yr)
 ]);
 
 const WEBHOOK_STALE_PROCESSING_MS = 2 * 60 * 1000;

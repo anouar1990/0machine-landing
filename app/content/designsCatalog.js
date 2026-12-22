@@ -7,13 +7,13 @@ export const DESIGN_CATEGORIES = {
   "dxf-files-laser-cutting": {
     slug: "dxf-files-laser-cutting",
     keyword: "dxf files for laser cutting",
-    searchVolume: "50,000 searches/mo",
+    searchVolume: "Commercial License",
     competition: "LOW (Index 4)",
-    title: "50,000+ DXF Files for Laser Cutting & CNC (Commercial License)",
-    metaTitle: "DXF Files for Laser Cutting & CNC (300K+ Vault) | 0Machine",
+    title: "DXF Files for Laser Cutting & CNC (Commercial License)",
+    metaTitle: "DXF Files for Laser Cutting & CNC (Commercial Vault) | 0Machine",
     metaDesc:
       "Download production-ready AutoCAD DXF files for laser cutting, plasma tables, and CNC routers. Tested in LightBurn & AutoCAD with closed polylines and commercial license.",
-    badge: "50K+ Monthly Search Goldmine · Commercial Use Included",
+    badge: "Production-Tested DXF · Commercial Use Included",
     heroH1: "DXF Files for Laser Cutting",
     heroHighlight: "& CNC Machines",
     description:
@@ -96,13 +96,13 @@ export const DESIGN_CATEGORIES = {
   "svg-files-laser-cutting": {
     slug: "svg-files-laser-cutting",
     keyword: "svg files for laser cutting",
-    searchVolume: "50,000 searches/mo",
+    searchVolume: "LightBurn & xTool Ready",
     competition: "LOW (Index 7)",
-    title: "Laser Cutting SVG Files: 300,000+ Clean Vector Designs",
+    title: "Laser Cutting SVG Files: Curated Vector Designs",
     metaTitle: "Laser Cutting SVG Files (LightBurn & Glowforge Ready) | 0Machine",
     metaDesc:
-      "Discover 300,000+ vector SVG files for laser cutters, Glowforge, xTool, and Cricut. Clean single-line cuts, layered shadowboxes, and commercial license included.",
-    badge: "50K+ Monthly Search Volume · Zero Stencil Dropouts",
+      "Discover curated vector SVG files for laser cutters, Glowforge, xTool, and Cricut. Clean single-line cuts, layered shadowboxes, and commercial license included.",
+    badge: "Curated SVG Vault · Zero Stencil Dropouts",
     heroH1: "Laser Cutting SVG Files",
     heroHighlight: "& Layered Vectors",
     description:
@@ -123,7 +123,7 @@ export const DESIGN_CATEGORIES = {
       },
       {
         q: "How many files can I download?",
-        a: "With 0Machine Workshop Pro, you receive unlimited downloads across our entire 300,000+ vector catalog with zero per-file checkout fees.",
+        a: "With 0Machine Workshop Pro, you receive full access to our curated Commercial Design Vault with zero per-file checkout fees.",
       },
     ],
     items: [
@@ -185,7 +185,7 @@ export const DESIGN_CATEGORIES = {
   "free-laser-cut-files": {
     slug: "free-laser-cut-files",
     keyword: "free laser cut files",
-    searchVolume: "5,000 searches/mo",
+    searchVolume: "Free Samples",
     competition: "LOW (Index 13)",
     title: "Free Laser Cut Files & Sample DXF/SVG Vector Packs",
     metaTitle: "Free Laser Cut Files (Download DXF & SVG) | 0Machine",
@@ -270,7 +270,7 @@ export const DESIGN_CATEGORIES = {
   "layered-svg-files": {
     slug: "layered-svg-files",
     keyword: "layered svg files for laser cutting",
-    searchVolume: "500 searches/mo",
+    searchVolume: "Multi-Layer CAD",
     competition: "LOW (Index 15)",
     title: "3D Multilayer Shadow Box SVG Files (Precision Laser CAD)",
     metaTitle: "3D Layered SVG Files for Laser Cutting & Shadowboxes | 0Machine",

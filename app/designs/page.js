@@ -16,9 +16,9 @@ import {
 import Image from "next/image";
 
 export const metadata = {
-  title: "300,000+ Laser Cutting & CNC Designs Vault (Commercial License) | 0Machine",
+  title: "Commercial Laser Cutting & CNC Designs Vault | 0Machine",
   description:
-    "Explore 300,000+ commercial laser-ready DXF, SVG, and AI design files. Download 3D wall art, living hinge boxes, jewelry, and seasonal decor with full resale rights.",
+    "Explore curated commercial laser-ready DXF, SVG, and AI design files. Download 3D wall art, living hinge boxes, jewelry, and seasonal decor with physical-product resale rights.",
   keywords: [
     "laser cutting designs",
     "dxf files for laser cutting",
@@ -32,7 +32,7 @@ export const metadata = {
     canonical: "https://www.0machine.com/designs",
   },
   openGraph: {
-    title: "300,000+ Laser Cutting & CNC Designs Vault | 0Machine",
+    title: "Commercial Laser Cutting & CNC Designs Vault | 0Machine",
     description:
       "Instant downloads of production-ready DXF and SVG vectors with commercial resale license.",
     url: "https://www.0machine.com/designs",
@@ -43,14 +43,15 @@ export const metadata = {
         url: "https://www.0machine.com/assets/hero-laser-workshop.jpg",
         width: 1200,
         height: 675,
-        alt: "0Machine 300,000+ Designs Vault",
+        alt: "0Machine Commercial Designs Vault",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "300,000+ Laser Cutting & CNC Designs Vault | 0Machine",
+    title: "Commercial Laser Cutting & CNC Designs Vault | 0Machine",
     description: "Production-ready laser vector files with commercial resale license.",
+    images: ["https://www.0machine.com/assets/hero-laser-workshop.jpg"],
   },
 };
 
@@ -113,12 +114,12 @@ export default function DesignsHubPage() {
               <span>Commercial Resale License Included</span>
             </span>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-[Outfit] text-[#fffce1] mb-5">
-              300,000+ Laser & CNC <br />
-              <span className="text-[#fe7733]">Design Files</span>
+              Curated Laser &amp; CNC <br />
+              <span className="text-[#fe7733]">Design Vault</span>
             </h1>
             <p className="text-[#7c7c6f] text-sm sm:text-base leading-relaxed">
-              Curated, production-verified vector designs across 50+ categories: 3D shadowboxes, jewelry,
-              living hinge boxes, wall clocks, and holiday gifts. Calibrated for LightBurn, Glowforge, and AutoCAD.
+              Curated, production-tested vector designs including 3D shadowboxes, jewelry,
+              living hinge boxes, wall clocks, and seasonal gifts. Calibrated for LightBurn, Glowforge, and AutoCAD.
             </p>
           </div>
 
@@ -169,7 +170,7 @@ export default function DesignsHubPage() {
           {/* Master CTA Banner */}
           <div className="bg-gradient-to-r from-[#191919] via-[#121311] to-[#191919] border border-[#fe7733]/40 rounded-2xl p-8 sm:p-12 text-center relative overflow-hidden">
             <h2 className="text-3xl sm:text-4xl font-bold font-[Outfit] text-[#fffce1] mb-3">
-              One Subscription. 300,000+ Production Vectors.
+              One Subscription. Production-Tested Vectors.
             </h2>
             <p className="text-sm text-[#7c7c6f] max-w-xl mx-auto mb-8 leading-relaxed">
               Stop paying $15 for individual Etsy vector files. Access the entire 0Machine library with

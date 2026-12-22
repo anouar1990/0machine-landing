@@ -3,12 +3,14 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Menu, X, ArrowRight, LayoutGrid, LogOut } from "lucide-react";
 import AppLink from "./AppLink";
+import AnimatedLogo from "./AnimatedLogo";
 import AccountDropdown, { useNavbarAuthState } from "./AccountDropdown";
 import {
   PRODUCTION_WORKSPACE_URL,
   buildWorkspaceDestinationUrl,
   resolveWorkspaceBaseUrl,
 } from "../lib/workspace-url";
+import { buildAppAttributionUrl } from "../lib/analytics";
 
 const NAV_LINKS = [
   { label: "Features", href: "/#workshop-os" },
@@ -50,17 +52,29 @@ export default function Navbar() {
     };
   }, [mobileOpen]);
 
-  const workspaceHref = isAuthenticated
+  const [attributedWorkspaceHref, setAttributedWorkspaceHref] = useState(null);
+
+  const rawWorkspaceHref = isAuthenticated
     ? buildWorkspaceDestinationUrl("dashboard", { baseUrl: workspaceBase })
     : buildWorkspaceDestinationUrl("dashboard", {
         baseUrl: workspaceBase,
         mode: "signin",
       });
 
+  useEffect(() => {
+    try {
+      setAttributedWorkspaceHref(buildAppAttributionUrl(rawWorkspaceHref));
+    } catch {
+      setAttributedWorkspaceHref(rawWorkspaceHref);
+    }
+  }, [rawWorkspaceHref]);
+
+  const workspaceHref = attributedWorkspaceHref || rawWorkspaceHref;
+
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+        className={`fixed top-0 left-0 right-0 z-50 transition-[background-color,border-color] duration-300 ${
           scrolled || mobileOpen
             ? "bg-[#09090B]/92 backdrop-blur-xl border-b border-white/[0.08]"
             : "bg-transparent"
@@ -72,14 +86,8 @@ export default function Navbar() {
         >
           {/* Left: Logo + Workspace Entry */}
           <div className="flex items-center gap-3 sm:gap-4 flex-shrink-0">
-            <Link href="/" className="flex items-center flex-shrink-0">
-              <img
-                src="/logo.webp"
-                alt="0Machine — Laser Workshop Operating System"
-                width={152}
-                height={38}
-                className="h-8 sm:h-9 w-auto object-contain"
-              />
+            <Link href="/" className="flex items-center flex-shrink-0" aria-label="0Machine Home">
+              <AnimatedLogo size="md" playOnMount />
             </Link>
 
             <span
@@ -116,7 +124,7 @@ export default function Navbar() {
           </div>
 
           {/* Right: Desktop Auth Controls / Avatar Dropdown */}
-          <div className="hidden md:flex items-center gap-3 flex-shrink-0">
+          <div className="hidden lg:flex items-center gap-3 flex-shrink-0">
             {/* Language switcher temporarily hidden until baseline landing copy is localized (LanguageContext preserved) */}
             {isAuthenticated ? (
               <AccountDropdown
@@ -151,7 +159,7 @@ export default function Navbar() {
           </div>
 
           {/* Right: Mobile Controls */}
-          <div className="flex md:hidden items-center gap-2 flex-shrink-0">
+          <div className="flex lg:hidden items-center gap-2 flex-shrink-0">
             {isAuthenticated ? (
               <AccountDropdown
                 user={user}
@@ -186,7 +194,7 @@ export default function Navbar() {
       </header>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 bg-[#0B0D0C] pt-20 px-5 pb-8 md:hidden flex flex-col justify-between overflow-y-auto">
+        <div className="fixed inset-0 z-40 bg-[#0B0D0C] pt-20 px-5 pb-8 lg:hidden flex flex-col justify-between overflow-y-auto">
           <div>
             <a
               href={workspaceHref}

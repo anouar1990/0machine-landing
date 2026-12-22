@@ -12,7 +12,7 @@ export default function TermsOfService() {
         <h1 className="text-4xl sm:text-5xl font-bold text-white font-[Outfit] mb-8">
           Terms of Service
         </h1>
-        <p className="text-sm text-gray-500 mb-8">Last Updated: July 17, 2026</p>
+        <p className="text-sm text-gray-500 mb-8">Last Updated: December 22, 2026</p>
 
         <div className="space-y-6 text-base leading-relaxed">
           <section>
@@ -24,16 +24,32 @@ export default function TermsOfService() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">2. Subscriptions & Billing</h2>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">2. Subscriptions, AI Credit Packs &amp; Billing</h2>
             <p>
-              0Machine Planner offers a 3-day free trial, after which you will be billed $9 per month. 
-              Subscriptions are billed f advance on a recurring monthly basis and are processed securely via Stripe. 
-              You can cancel your subscription at any time through the app account settings portal.
+              0Machine offers a Free Forever tier ($0), a Starter plan ($9/month or $59/year), and a Workshop Pro plan ($19/month or $149/year).
+              Paid subscriptions are billed in advance on a recurring monthly or annual basis and are processed securely via Stripe.
+            </p>
+            <p className="mt-3">
+              Starter and Workshop Pro subscriptions provide feature entitlements only and do not include monthly AI generation credits.
+              AI Vector Studio generations use separately purchased, pay-as-you-go AI Wallet Credit Packs.
+            </p>
+            <p className="mt-3">
+              Paid subscriptions include a 14-day money-back guarantee. You may manage or cancel your subscription at any time in one click from
+              Settings &rarr; Manage Subscription (Stripe Customer Portal). Access continues until the end of your current billing period.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">3. Acceptable Use</h2>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">3. Commercial Design License</h2>
+            <p>
+              Design Vault files downloaded under an active Starter or Workshop Pro subscription (and designated Free sample packs) include a
+              commercial license to fabricate and sell unlimited physical laser-cut or CNC-machined products. Reselling, sublicensing, sharing,
+              or redistributing the raw digital DXF, SVG, PDF, or AI files is strictly prohibited.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">4. Acceptable Use</h2>
             <p>
               You agree to use the Service only for lawful purposes related to planning, calculating, and organizing your laser cutting or CNC projects. 
               You must not attempt to disrupt the Service, bypass security controls, upload malicious code, or scrape data from our database.
@@ -41,7 +57,7 @@ export default function TermsOfService() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">4. Intellectual Property</h2>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">5. Intellectual Property</h2>
             <p>
               The Service, including its UI design, code, graphics, and algorithms, is the property of COOLDELO LABS LLC. 
               Any materials or project details you upload to your private account remain your intellectual property.
@@ -49,7 +65,7 @@ export default function TermsOfService() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">5. Disclaimer of Warranties</h2>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">6. Disclaimer of Warranties</h2>
             <p>
               The Service is provided "as is" and "as available" without any warranties of any kind. 
               We do not guarantee that the cost calculations or nesting estimations will be 100% accurate for every hardware machine setup. 
@@ -58,14 +74,14 @@ export default function TermsOfService() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">6. Governing Law</h2>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">7. Governing Law</h2>
             <p>
               These Terms shall be governed by and construed in accordance with the laws of the State of New Mexico, United States, without regard to its conflict of law provisions.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">7. Contact Information</h2>
+            <h2 className="text-xl font-bold text-white font-[Outfit] mb-3">8. Contact Information</h2>
             <p>
               If you have any questions or concerns about these Terms, please reach out to us:
             </p>

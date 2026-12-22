@@ -17,7 +17,7 @@ export async function generateMetadata({ params }) {
   if (!data) {
     return {
       title: "Design Vault | 0Machine",
-      description: "Explore 300,000+ commercial laser cutting and CNC vector files.",
+      description: "Explore curated commercial laser cutting and CNC vector files.",
     };
   }
 
@@ -56,6 +56,7 @@ export async function generateMetadata({ params }) {
       card: "summary_large_image",
       title: data.metaTitle,
       description: data.metaDesc,
+      images: ["https://www.0machine.com/assets/hero-laser-workshop.jpg"],
     },
   };
 }

@@ -17,9 +17,9 @@ import HeroLaserHeadline from "./HeroLaserHeadline";
 import { trackEvent } from "../../lib/analytics";
 
 const CYCLING_PHRASES = [
-  "in seconds.",
-  "with AI & 3D CAD.",
-  "with zero scrap.",
+  "in seconds",
+  "with AI & 3D CAD",
+  "with zero scrap",
 ];
 
 const STYLE_GROUPS = [
@@ -326,13 +326,12 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
   return (
     <section
       id="hero"
-      className="relative pt-24 sm:pt-28 pb-16 sm:pb-20 bg-[#09090B] overflow-x-clip border-b border-white/[0.08]"
+      className="relative min-h-[calc(100svh-72px)] flex flex-col justify-center pt-24 sm:pt-28 pb-16 sm:pb-24 bg-[#09090B] overflow-x-clip border-b border-white/[0.08]"
     >
-      {/* Clipped background glow + dot grid so upward popovers stay unclipped */}
+      {/* Subtle architectural dot grid (zero decorative blur blobs) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-[300px] rounded-full bg-white/[0.04] blur-[110px]" />
         <div
-          className="absolute inset-0 opacity-[0.07]"
+          className="absolute inset-0 opacity-[0.06]"
           style={{
             backgroundImage:
               "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.35) 1px, transparent 0)",
@@ -346,7 +345,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center">
         {/* Clean Minimal Eyebrow Label */}
-        <p className="text-[11px] sm:text-xs font-mono font-medium uppercase tracking-[0.18em] text-[#A1A1AA] mb-4">
+        <p className="text-xs font-mono text-[#A1A1AA] tracking-wide mb-4">
           Laser Workshop OS · Vectors, 3D CAD &amp; Nesting
         </p>
 
@@ -431,7 +430,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
                 }`}
               >
                 <LayoutGrid size={15} className="text-zinc-400" />
-                <span>Free Tools (12)</span>
+                <span>Free Tools (13)</span>
                 <ChevronDown
                   size={14}
                   className={`text-zinc-400 transition-transform duration-200 ${
@@ -444,7 +443,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
             {/* Right Generate CTA */}
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[40px] rounded-xl bg-[#FAFAFA] hover:bg-white text-[#09090B] font-extrabold text-sm font-[Outfit] transition-colors cursor-pointer flex-shrink-0 ml-auto sm:ml-0"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[40px] rounded-xl bg-[#FAFAFA] hover:bg-white text-[#09090B] font-bold text-sm font-[Outfit] transition-colors cursor-pointer flex-shrink-0 ml-auto sm:ml-0"
             >
               <Wand2 size={15} aria-hidden="true" />
               <span>Generate</span>
@@ -488,7 +487,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
                               className="group text-center focus:outline-none cursor-pointer"
                             >
                               <div
-                                className={`relative aspect-square w-full rounded-xl p-1 transition-all ${
+                                className={`relative aspect-square w-full rounded-xl p-1 transition-[border-color,background-color] ${
                                   isSelected
                                     ? "ring-2 ring-white/90 bg-white/10"
                                     : "border border-white/[0.1] hover:border-white/35 bg-[#131316]"
@@ -599,7 +598,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
             eventMeta={{ destination: "app.0machine.com", position: "hero_v2" }}
             trackSignupStart
             signupSource="hero_primary_cta"
-            className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[50px] rounded-xl bg-transparent hover:bg-[#FE7733]/[0.08] border border-[#FE7733]/60 hover:border-[#FE7733] text-[#FE7733] font-extrabold text-sm sm:text-base font-[Outfit] transition-colors active:scale-[0.99]"
+            className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[50px] rounded-xl bg-transparent hover:bg-[#FE7733]/[0.08] border border-[#FE7733]/60 hover:border-[#FE7733] text-[#FE7733] font-semibold text-sm sm:text-base font-[Outfit] transition-colors active:scale-[0.99]"
           >
             <span>Start Free — No Credit Card</span>
             <ArrowRight size={17} aria-hidden="true" />
@@ -611,7 +610,7 @@ export default function HeroComposerV2({ onSubmitPrompt }) {
           {[
             "LightBurn, xTool & Ruida ready",
             "AutoCAD R12 DXF + Hairline SVG",
-            "True-Shape Sheet Nesting included",
+            "13 browser tools · Zero card required",
           ].map((item) => (
             <span key={item} className="inline-flex items-center gap-1.5">
               <Check size={14} className="text-[#FAFAFA] flex-shrink-0" aria-hidden="true" />

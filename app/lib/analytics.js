@@ -11,7 +11,7 @@ const IS_BROWSER = typeof window !== 'undefined';
 export const GA_TRACKING_ID = process.env.NEXT_PUBLIC_GA_TRACKING_ID || 'G-8V921YKC8S';
 export const GOOGLE_ADS_PURCHASE_SEND_TO =
   process.env.NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_SEND_TO || '';
-export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '517991158551582';
+export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '1429957431108439';
 
 const firedEventsCache = new Set();
 

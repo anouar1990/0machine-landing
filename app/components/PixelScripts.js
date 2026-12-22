@@ -9,7 +9,7 @@ export default function PixelScripts() {
 
   const GA_ID = process.env.NEXT_PUBLIC_GA_TRACKING_ID || "G-8V921YKC8S";
   const GOOGLE_ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID || "";
-  const META_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || "517991158551582";
+  const META_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || "1429957431108439";
   const TIKTOK_ID = process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID;
   const PINTEREST_ID = process.env.NEXT_PUBLIC_PINTEREST_TAG_ID;
   const SNAP_ID = process.env.NEXT_PUBLIC_SNAPCHAT_PIXEL_ID;
@@ -27,11 +27,15 @@ export default function PixelScripts() {
           />
           <Script id="ga4-init" strategy="afterInteractive">
             {`
-              window.dataLayer = window.dataLayer || [];
-              window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
-              window.gtag('js', new Date());
-              window.gtag('config', '${GA_ID}', { page_path: window.location.pathname });
-              ${GOOGLE_ADS_ID ? `window.gtag('config', '${GOOGLE_ADS_ID}');` : ""}
+              (function(w){
+                var h = w.location && w.location.hostname || '';
+                if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return;
+                w.dataLayer = w.dataLayer || [];
+                w.gtag = w.gtag || function(){w.dataLayer.push(arguments);};
+                w.gtag('js', new Date());
+                w.gtag('config', '${GA_ID}', { send_page_view: false });
+                ${GOOGLE_ADS_ID ? `w.gtag('config', '${GOOGLE_ADS_ID}');` : ""}
+              })(window);
             `}
           </Script>
         </>
@@ -42,6 +46,8 @@ export default function PixelScripts() {
         <Script id="meta-pixel-init" strategy="afterInteractive">
           {`
             (function(f,b,e,v,n,t,s){
+              var h = f.location && f.location.hostname || '';
+              if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return;
               if(!f.fbq){
                 n=f.fbq=function(){n.callMethod?
                 n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -70,13 +76,17 @@ export default function PixelScripts() {
       {PINTEREST_ID && (
         <Script id="pinterest-tag-init" strategy={optionalScriptStrategy}>
           {`
-            !function(e){if(!window.pintrk){window.pintrk=function(){window.pintrk.queue.push(Array.prototype.slice.call(arguments))};
-            var n=window.pintrk;n.queue=[],n.version="3.0";
-            var t=document.createElement("script");t.async=!0,t.src=e;
-            var r=document.getElementsByTagName("script")[0];r.parentNode.insertBefore(t,r)}}
-            ("https://s.pinimg.com/ct/core.js");
-            pintrk('load', '${PINTEREST_ID}');
-            pintrk('page');
+            (function(w){
+              var h = w.location && w.location.hostname || '';
+              if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return;
+              !function(e){if(!w.pintrk){w.pintrk=function(){w.pintrk.queue.push(Array.prototype.slice.call(arguments))};
+              var n=w.pintrk;n.queue=[],n.version="3.0";
+              var t=document.createElement("script");t.async=!0,t.src=e;
+              var r=document.getElementsByTagName("script")[0];r.parentNode.insertBefore(t,r)}}
+              ("https://s.pinimg.com/ct/core.js");
+              w.pintrk('load', '${PINTEREST_ID}');
+              w.pintrk('page');
+            })(window);
           `}
         </Script>
       )}
@@ -85,11 +95,13 @@ export default function PixelScripts() {
       {TIKTOK_ID && (
         <Script id="tiktok-pixel-init" strategy={optionalScriptStrategy}>
           {`
-            !function (w, d, t) {
-              w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=i,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};var o=document.createElement("script");o.type="text/javascript",o.async=!0,o.src=i+"?sdkid="+e+"&lib="+t;var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};
+            (function(w,d,t){
+              var h = w.location && w.location.hostname || '';
+              if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return;
+              w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=i,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};var o=d.createElement("script");o.type="text/javascript",o.async=!0,o.src=i+"?sdkid="+e+"&lib="+t;var a=d.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};
               ttq.load('${TIKTOK_ID}');
               ttq.page();
-            }(window, document, 'ttq');
+            })(window, document, 'ttq');
           `}
         </Script>
       )}
@@ -98,14 +110,17 @@ export default function PixelScripts() {
       {SNAP_ID && (
         <Script id="snapchat-pixel-init" strategy={optionalScriptStrategy}>
           {`
-            (function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function()
-            {a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};
-            a.queue=[];var s='script';r=t.createElement(s);r.async=!0;
-            r.src=n;var u=t.getElementsByTagName(s)[0];
-            u.parentNode.insertBefore(r,u);})(window,document,
-            'https://sc-static.net/scevent.min.js');
-            snaptr('init', '${SNAP_ID}');
-            snaptr('track', 'PAGE_VIEW');
+            (function(e,t,n){
+              var h = e.location && e.location.hostname || '';
+              if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return;
+              if(e.snaptr)return;var a=e.snaptr=function()
+              {a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};
+              a.queue=[];var s='script';r=t.createElement(s);r.async=!0;
+              r.src=n;var u=t.getElementsByTagName(s)[0];
+              u.parentNode.insertBefore(r,u);
+              e.snaptr('init', '${SNAP_ID}');
+              e.snaptr('track', 'PAGE_VIEW');
+            })(window,document,'https://sc-static.net/scevent.min.js');
           `}
         </Script>
       )}

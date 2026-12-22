@@ -107,7 +107,7 @@ async function requireAdmin(req) {
     supabaseAdmin = getSupabaseAdminClient();
   } catch (err) {
     return {
-      errorResponse: NextResponse.json({ error: err.message }, { status: 500 }),
+      errorResponse: NextResponse.json({ error: 'Admin service unavailable.' }, { status: 500 }),
     };
   }
 
@@ -127,7 +127,9 @@ async function requireAdmin(req) {
 
   const isAdminClaim = user.app_metadata?.is_admin === true;
   const normalizedEmail = user.email.toLowerCase().trim();
-  if (!isAdminClaim && !ADMIN_EMAILS.has(normalizedEmail)) {
+  const isConfirmedAdminEmail =
+    Boolean(user.email_confirmed_at) && ADMIN_EMAILS.has(normalizedEmail);
+  if (!isAdminClaim && !isConfirmedAdminEmail) {
     return {
       errorResponse: NextResponse.json(
         { error: 'Forbidden: Administrator privileges required.' },
@@ -764,7 +766,7 @@ export async function GET(req) {
   } catch (err) {
     console.error('[ADMIN CONSOLE GET ERROR]', err);
     return NextResponse.json(
-      { error: err.message || 'Failed to load Admin Console data.' },
+      { error: 'Failed to load Admin Console data.' },
       { status: 500 }
     );
   }
@@ -867,7 +869,7 @@ export async function POST(req) {
         const resolved = await resolveStripeClientAndCredentials(supabaseAdmin);
         stripe = resolved.stripe;
       } catch (err) {
-        return NextResponse.json({ error: err.message }, { status: 500 });
+        return NextResponse.json({ error: 'Failed to process admin request.' }, { status: 500 });
       }
 
       const cleanCode = String(body.code || '')
@@ -938,7 +940,7 @@ export async function POST(req) {
         const resolved = await resolveStripeClientAndCredentials(supabaseAdmin);
         stripe = resolved.stripe;
       } catch (err) {
-        return NextResponse.json({ error: err.message }, { status: 500 });
+        return NextResponse.json({ error: 'Failed to process admin request.' }, { status: 500 });
       }
 
       const { promoId, active } = body;
@@ -1270,7 +1272,7 @@ export async function POST(req) {
   } catch (err) {
     console.error(`[ADMIN CONSOLE POST ERROR: ${action}]`, err);
     return NextResponse.json(
-      { error: err.message || 'Admin mutation failed.' },
+      { error: 'Admin mutation failed.' },
       { status: 500 }
     );
   }

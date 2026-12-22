@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import AppLink from "./AppLink";
+import AnimatedLogo from "./AnimatedLogo";
 
 export default function Footer() {
   const productLinks = [
@@ -37,15 +38,8 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-9 pb-10 border-b border-white/[0.06]">
           <div className="lg:col-span-5 space-y-4">
-            <Link href="/" className="inline-flex items-center">
-              <img
-                src="/logo.webp"
-                alt="0Machine Logo"
-                width={152}
-                height={38}
-                loading="lazy"
-                className="h-8 w-auto object-contain"
-              />
+            <Link href="/" className="inline-flex items-center" aria-label="0Machine Home">
+              <AnimatedLogo size="sm" playOnMount={false} />
             </Link>
             <p className="text-sm text-[#9AA5B6] leading-relaxed max-w-sm">
               AI vector generation, 3D press-fit CAD, sheet nesting, and workshop management in one workspace for laser and CNC makers.

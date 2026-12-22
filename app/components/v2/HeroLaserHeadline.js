@@ -431,7 +431,7 @@ export default function HeroLaserHeadline({ phrase }) {
         className="pointer-events-none absolute -top-24 -bottom-4 -left-4 -right-4 w-[calc(100%+2rem)] h-[calc(100%+7rem)] z-20"
       />
 
-      <h1 className="relative z-10 text-4xl sm:text-5xl lg:text-[62px] font-black font-[Outfit] text-[#FAFAFA] leading-[1.12] tracking-[-0.03em]">
+      <h1 className="relative z-10 text-4xl sm:text-5xl lg:text-[62px] font-bold font-[Outfit] text-[#FAFAFA] leading-[1.12] tracking-[-0.03em]">
         <span className="inline-flex flex-wrap items-baseline justify-center gap-x-[0.26em] gap-y-2">
           <span ref={designBoxRef} className="relative inline-block">
             <span className="hero-laser-outline">Design</span>

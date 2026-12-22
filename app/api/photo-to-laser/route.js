@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "../../lib/payment-vault";
 import { vectorizeAiStencilBuffer } from "../../../lib/stencil-vectorizer";
+import { sanitizeLaserSvg } from "../../lib/svg-sanitizer";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -725,7 +726,7 @@ export async function POST(req) {
       );
     }
 
-    const cleanedSvg = attempt.svg || "";
+    const cleanedSvg = sanitizeLaserSvg(attempt.svg || "");
     const hasValidSvg =
       cleanedSvg.includes("<svg") &&
       cleanedSvg.includes("</svg>") &&

@@ -7,6 +7,7 @@ import {
   resolveStripeClientAndCredentials,
   sendSubscriptionReceiptOnce,
 } from '../../../lib/payment-vault';
+import { sendMetaCapiPurchase } from '../../../lib/meta-capi.js';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -204,6 +205,23 @@ export async function POST(req) {
             cancelAtPeriodEnd: false,
           });
 
+          const subAmountUsd =
+            typeof session.amount_total === 'number' && session.amount_total > 0
+              ? session.amount_total / 100
+              : 0;
+          if (subAmountUsd > 0) {
+            const txId = String(session.invoice || session.id);
+            await sendMetaCapiPurchase({
+              eventId: `purchase_${txId}`,
+              email: customerEmail,
+              userId: userId || undefined,
+              value: subAmountUsd,
+              currency: String(session.currency || 'usd').toUpperCase(),
+              contentName: `${resolvedPlan}_${cycle}`,
+              orderId: txId,
+            });
+          }
+
           // Send confirmation receipt email atomically (at most once across webhook + verify-session)
           if (customerEmail) {
             const receiptKey = `stripe_sub_${session.invoice || subscriptionId || session.id}`;
@@ -214,7 +232,7 @@ export async function POST(req) {
               amountPaid:
                 cycle === 'annual'
                   ? resolvedPlan === 'starter'
-                    ? '$79.00'
+                    ? '$59.00'
                     : '$149.00'
                   : resolvedPlan === 'starter'
                   ? '$9.00'
@@ -227,7 +245,7 @@ export async function POST(req) {
           }
         }
         // 2. Handle AI Credit Recharge Packages (One-Time Payment)
-        else if (session.metadata?.type === 'ai_recharge' || session.mode === 'payment') {
+        else if (session.metadata?.type === 'ai_recharge') {
           let userId = session.metadata?.userId || session.client_reference_id || null;
           const customerEmail =
             session.customer_details?.email ||
@@ -266,6 +284,22 @@ export async function POST(req) {
 
           console.log('[STRIPE WEBHOOK] AI Credits added successfully. New balance:', rpcResult?.balance);
 
+          const rechargeAmountUsd =
+            typeof session.amount_total === 'number' && session.amount_total > 0
+              ? session.amount_total / 100
+              : 0;
+          if (rechargeAmountUsd > 0) {
+            await sendMetaCapiPurchase({
+              eventId: `purchase_${paymentRef}`,
+              email: customerEmail,
+              userId,
+              value: rechargeAmountUsd,
+              currency: String(session.currency || 'usd').toUpperCase(),
+              contentName: packageId,
+              orderId: paymentRef,
+            });
+          }
+
           const customerId = typeof session.customer === 'object' ? session.customer?.id : session.customer;
           if (customerId) {
             try {
@@ -277,6 +311,12 @@ export async function POST(req) {
               // Non-fatal optional customer ID linkage on credit top-up
             }
           }
+        }
+        // Ignore unrelated non-AI one-time payment sessions cleanly (avoid 500 retry loops)
+        else if (session.mode === 'payment') {
+          console.log(
+            `[STRIPE WEBHOOK] Ignoring non-AI one-time payment session ${session.id} (type: ${session.metadata?.type || 'none'}).`
+          );
         }
         break;
       }
@@ -395,6 +435,122 @@ export async function POST(req) {
               : null,
             cancelAtPeriodEnd: sub.cancel_at_period_end || false,
           });
+
+          if (
+            invoice.billing_reason !== 'subscription_create' &&
+            typeof invoice.amount_paid === 'number' &&
+            invoice.amount_paid > 0
+          ) {
+            await sendMetaCapiPurchase({
+              eventId: `purchase_${invoice.id}`,
+              email: invoice.customer_email || '',
+              userId: sub.metadata?.userId || undefined,
+              value: invoice.amount_paid / 100,
+              currency: String(invoice.currency || 'usd').toUpperCase(),
+              contentName: `${resolvedPlan}_renewal`,
+              orderId: String(invoice.id),
+            });
+          }
+        }
+        break;
+      }
+
+      case 'charge.refunded': {
+        const charge = event.data.object;
+        const isFullRefund =
+          charge?.refunded === true ||
+          (typeof charge?.amount === 'number' &&
+            charge.amount > 0 &&
+            typeof charge?.amount_refunded === 'number' &&
+            charge.amount_refunded >= charge.amount);
+
+        if (!isFullRefund) {
+          console.log(`[STRIPE WEBHOOK] Partial refund noted for charge ${charge?.id}; access preserved.`);
+          break;
+        }
+
+        const customerId =
+          typeof charge.customer === 'object' ? charge.customer?.id : charge.customer;
+        const paymentIntentRef =
+          typeof charge.payment_intent === 'object'
+            ? charge.payment_intent?.id
+            : charge.payment_intent;
+
+        console.warn(
+          `[STRIPE WEBHOOK] Handling full charge.refunded [Charge: ${charge?.id}, Customer: ${customerId || 'none'}, Invoice: ${charge?.invoice || 'none'}]`
+        );
+
+        if (charge.invoice && customerId) {
+          await updateUserSubscriptionInSupabase({
+            supabaseAdmin,
+            stripe,
+            requireTargetUser: false,
+            customerId,
+            customerEmail: charge.billing_details?.email || '',
+            plan: 'free',
+            status: 'canceled',
+            priceId: null,
+            currentPeriodEnd: new Date().toISOString(),
+            cancelAtPeriodEnd: false,
+          });
+        } else if (paymentIntentRef) {
+          const { data: creditTx } = await supabaseAdmin
+            .from('ai_credit_transactions')
+            .select('id, user_id, amount')
+            .eq('reference_id', paymentIntentRef)
+            .maybeSingle();
+          if (creditTx) {
+            console.warn(
+              `[STRIPE WEBHOOK] MANUAL REVIEW REQUIRED: Refunded AI credit purchase ${paymentIntentRef} for user ${creditTx.user_id} (tx: ${creditTx.id}).`
+            );
+          }
+        }
+        break;
+      }
+
+      case 'charge.dispute.created': {
+        const dispute = event.data.object;
+        let customerId = null;
+        let customerEmail = '';
+
+        if (dispute?.charge) {
+          if (typeof dispute.charge === 'object') {
+            customerId =
+              typeof dispute.charge.customer === 'object'
+                ? dispute.charge.customer?.id
+                : dispute.charge.customer;
+            customerEmail = dispute.charge.billing_details?.email || '';
+          } else if (typeof dispute.charge === 'string') {
+            try {
+              const retrievedCharge = await stripe.charges.retrieve(dispute.charge);
+              customerId =
+                typeof retrievedCharge.customer === 'object'
+                  ? retrievedCharge.customer?.id
+                  : retrievedCharge.customer;
+              customerEmail = retrievedCharge.billing_details?.email || '';
+            } catch (chErr) {
+              console.warn('[STRIPE WEBHOOK] Could not retrieve disputed charge:', chErr?.message);
+            }
+          }
+        }
+
+        console.warn(
+          `[STRIPE WEBHOOK] Handling charge.dispute.created [Dispute: ${dispute?.id}, Customer: ${customerId || 'none'}]`
+        );
+
+        if (customerId || customerEmail) {
+          await updateUserSubscriptionInSupabase({
+            supabaseAdmin,
+            stripe,
+            requireTargetUser: false,
+            customerId,
+            customerEmail,
+            plan: 'free',
+            status: 'canceled',
+            priceId: null,
+            currentPeriodEnd: new Date().toISOString(),
+            cancelAtPeriodEnd: false,
+          });
         }
         break;
       }
@@ -409,7 +565,7 @@ export async function POST(req) {
   } catch (err) {
     await releaseStripeWebhookEvent(supabaseAdmin, event.id).catch(() => {});
     console.error('[STRIPE WEBHOOK PROCESSING ERROR]:', err);
-    return NextResponse.json({ error: err.message || 'Webhook processing failed' }, { status: 500 });
+    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 });
   }
 }
 

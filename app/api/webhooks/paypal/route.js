@@ -82,7 +82,16 @@ export async function POST(req) {
 
     const { accessToken, baseUrl } = await getPayPalAccessToken(creds, mode);
 
-    // If PayPal Webhook ID is configured in Admin Vault/Env, cryptographically verify transmission signature via PayPal API
+    // In production, fail closed when PAYPAL_WEBHOOK_ID is missing instead of skipping signature verification
+    if (!creds.webhookId && process.env.NODE_ENV === 'production') {
+      console.error('[PAYPAL WEBHOOK] PAYPAL_WEBHOOK_ID is not configured in production.');
+      return NextResponse.json(
+        { error: 'PayPal webhook verification is unconfigured' },
+        { status: 503 }
+      );
+    }
+
+    // Cryptographically verify transmission signature via PayPal API
     if (creds.webhookId) {
       const verifyRes = await fetch(`${baseUrl}/v1/notifications/verify-webhook-signature`, {
         method: 'POST',
@@ -141,6 +150,6 @@ export async function POST(req) {
     return NextResponse.json({ received: true, ...result });
   } catch (err) {
     console.error('[PAYPAL WEBHOOK ERROR]:', err);
-    return NextResponse.json({ error: err.message || 'PayPal webhook error' }, { status: 500 });
+    return NextResponse.json({ error: 'PayPal webhook error' }, { status: 500 });
   }
 }

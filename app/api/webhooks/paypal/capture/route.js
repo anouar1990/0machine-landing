@@ -15,15 +15,25 @@ const ALLOWED_REDIRECT_HOSTS = new Set([
   'www.0machine.com',
   'app.0machine.com',
   'planner.0machine.ai',
-  'localhost',
-  '127.0.0.1',
 ]);
+
+const DEV_REDIRECT_HOSTS = new Set(['localhost', '127.0.0.1']);
 
 function sanitizeRedirectUrl(rawUrl, fallback) {
   if (!rawUrl) return fallback;
   try {
     const parsed = new URL(rawUrl);
-    if (ALLOWED_REDIRECT_HOSTS.has(parsed.hostname)) {
+    const isProd = process.env.NODE_ENV === 'production';
+    if (isProd) {
+      if (parsed.protocol === 'https:' && ALLOWED_REDIRECT_HOSTS.has(parsed.hostname)) {
+        return parsed.toString();
+      }
+      return fallback;
+    }
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      (ALLOWED_REDIRECT_HOSTS.has(parsed.hostname) || DEV_REDIRECT_HOSTS.has(parsed.hostname))
+    ) {
       return parsed.toString();
     }
   } catch {

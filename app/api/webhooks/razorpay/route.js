@@ -59,8 +59,19 @@ export async function POST(req) {
     const notes = linkEntity?.notes || paymentEntity?.notes || {};
     const orderToken = notes.order_token || '';
     const customerEmail = notes.user_email || paymentEntity?.email || '';
+    const currency = String(paymentEntity?.currency || linkEntity?.currency || '').toUpperCase();
     const amountCents = Number(paymentEntity?.amount || linkEntity?.amount_paid || 0);
     const eventId = String(paymentEntity?.id || linkEntity?.id || '');
+
+    if (currency !== 'USD') {
+      console.warn('[RAZORPAY WEBHOOK] Rejected non-USD payment currency:', currency || 'missing');
+      return NextResponse.json({ error: 'Unsupported payment currency' }, { status: 400 });
+    }
+
+    if (!Number.isFinite(amountCents) || amountCents <= 0) {
+      console.warn('[RAZORPAY WEBHOOK] Rejected missing or non-positive payment amount:', amountCents);
+      return NextResponse.json({ error: 'Invalid payment amount' }, { status: 400 });
+    }
 
     const parsedOrder = decodeSignedOrderToken(orderToken);
     if (!parsedOrder || !eventId) {
@@ -73,7 +84,7 @@ export async function POST(req) {
       eventId,
       eventType,
       parsedOrder,
-      paidAmountUsd: amountCents > 0 ? amountCents / 100 : parsedOrder.expectedUsd,
+      paidAmountUsd: amountCents / 100,
       customerEmail,
     });
 
@@ -81,7 +92,7 @@ export async function POST(req) {
   } catch (err) {
     console.error('[RAZORPAY WEBHOOK ERROR]:', err);
     return NextResponse.json(
-      { error: err.message || 'Razorpay webhook processing failed' },
+      { error: 'Razorpay webhook processing failed' },
       { status: 500 }
     );
   }

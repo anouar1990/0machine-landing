@@ -154,7 +154,8 @@ test('removeItem and clearAllSharedAuthCookies expire both domain and host-only 
   assert.equal(hasPossibleAuthSession({ cookieString: doc.cookie, storage: ls }), true);
 
   storage.removeItem('sb-aokqgkwlbnxclrnawtja-auth-token');
-  assert.equal(doc.jar.size, 0);
+  assert.deepEqual([...doc.jar.keys()], ['0machine_auth_signed_out']);
+  assert.equal(doc.jar.get('0machine_auth_signed_out'), '1');
   assert.equal(ls.getItem('sb-aokqgkwlbnxclrnawtja-auth-token'), null);
   assert.equal(ls.getItem('0machine_conv_signup_1'), 'keep-me');
   assert.equal(hasPossibleAuthSession({ cookieString: doc.cookie, storage: ls }), false);
@@ -170,7 +171,8 @@ test('removeItem and clearAllSharedAuthCookies expire both domain and host-only 
     getLocation: () => ({ hostname: 'www.0machine.com', protocol: 'https:' }),
     getLocalStorage: () => ls,
   });
-  assert.equal(doc.jar.size, 0);
+  assert.deepEqual([...doc.jar.keys()], ['0machine_auth_signed_out']);
+  assert.equal(doc.jar.get('0machine_auth_signed_out'), '1');
   assert.equal(ls.getItem('0machine_conv_signup_1'), 'keep-me');
 });
 

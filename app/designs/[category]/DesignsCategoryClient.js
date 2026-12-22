@@ -74,7 +74,7 @@ export default function DesignsCategoryClient({ categoryData, allCategories }) {
           {downloadNotice && (
             <div className="mb-8 p-4 bg-[#abff84]/15 border border-[#abff84]/50 rounded-xl text-center font-mono text-xs text-[#abff84] flex items-center justify-center gap-2 animate-in fade-in slide-in-from-top-2">
               <Check size={16} />
-              <span>Sample for "{downloadNotice}" ready. Accessing 300,000+ Master Vault...</span>
+              <span>Sample for "{downloadNotice}" ready. Opening Commercial Design Vault...</span>
             </div>
           )}
 

@@ -73,8 +73,25 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Invalid signed order_id token' }, { status: 400 });
     }
 
+    const priceCurrency = String(body.price_currency || '').toLowerCase();
+    if (priceCurrency !== 'usd') {
+      console.warn('[NOWPAYMENTS WEBHOOK] Rejected non-USD price_currency:', priceCurrency || 'missing');
+      return NextResponse.json({ error: 'Unsupported payment currency' }, { status: 400 });
+    }
+
     const eventId = String(body.payment_id || body.invoice_id || body.order_id);
-    const paidUsd = Number(body.price_amount || parsedOrder.expectedUsd);
+    const hasFiatPaid =
+      body.actually_paid_in_fiat != null &&
+      Number.isFinite(Number(body.actually_paid_in_fiat)) &&
+      Number(body.actually_paid_in_fiat) > 0;
+    const rawPaidUsd = hasFiatPaid
+      ? Number(body.actually_paid_in_fiat)
+      : Number(body.price_amount);
+
+    if (!Number.isFinite(rawPaidUsd) || rawPaidUsd <= 0) {
+      console.warn('[NOWPAYMENTS WEBHOOK] Rejected missing or non-positive paid amount.');
+      return NextResponse.json({ error: 'Invalid paid amount' }, { status: 400 });
+    }
 
     const result = await fulfillVerifiedGatewayOrder({
       supabaseAdmin,
@@ -82,14 +99,14 @@ export async function POST(req) {
       eventId,
       eventType: `ipn_${status}`,
       parsedOrder,
-      paidAmountUsd: paidUsd,
+      paidAmountUsd: rawPaidUsd,
     });
 
     return NextResponse.json({ received: true, ...result });
   } catch (err) {
     console.error('[NOWPAYMENTS WEBHOOK ERROR]:', err);
     return NextResponse.json(
-      { error: err.message || 'NOWPayments IPN processing failed' },
+      { error: 'NOWPayments IPN processing failed' },
       { status: 500 }
     );
   }

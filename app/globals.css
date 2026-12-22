@@ -79,17 +79,20 @@ body {
   background: #141513;
   text-decoration: none;
 }
+
 .gsap-pill-btn:hover {
   border-color: #abff84;
   box-shadow: 0 0 20px rgba(171, 255, 132, 0.2);
   transform: translateY(-1px);
 }
+
 .gsap-pill-primary {
   background: #fe7733;
   color: #0e100f;
   border-color: #fe7733;
   box-shadow: 0 0 20px rgba(254, 119, 51, 0.25);
 }
+
 .gsap-pill-primary:hover {
   background: #ffa266;
   border-color: #ffa266;
@@ -97,23 +100,28 @@ body {
   box-shadow: 0 0 28px rgba(254, 119, 51, 0.45);
   transform: translateY(-1px);
 }
+
 .gsap-card {
   background: #141513;
   border: 1px solid #42433d;
   border-radius: 1.5rem;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
 .gsap-card:hover {
   border-color: rgba(171, 255, 132, 0.4);
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
   transform: translateY(-2px);
 }
+
 .text-cream {
   color: #fffce1;
 }
+
 .text-stone-warm {
   color: #7c7c6f;
 }
+
 .border-gsap {
   border-color: #42433d;
 }
@@ -122,13 +130,16 @@ body {
 ::-webkit-scrollbar {
   width: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: #1A1D21;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #444A57;
   border-radius: 3px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #FE7733;
 }
@@ -204,18 +215,39 @@ body {
 
 /* Floating animation */
 @keyframes float {
-  0%, 100% { transform: translateY(0px) rotateX(2deg) rotateY(-2deg); }
-  50% { transform: translateY(-20px) rotateX(-2deg) rotateY(2deg); }
+
+  0%,
+  100% {
+    transform: translateY(0px) rotateX(2deg) rotateY(-2deg);
+  }
+
+  50% {
+    transform: translateY(-20px) rotateX(-2deg) rotateY(2deg);
+  }
 }
 
 @keyframes float-slow {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-12px); }
+
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+
+  50% {
+    transform: translateY(-12px);
+  }
 }
 
 @keyframes float-delayed {
-  0%, 100% { transform: translateY(0px) rotate(-1deg); }
-  50% { transform: translateY(-16px) rotate(1deg); }
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+
+  50% {
+    transform: translateY(-16px) rotate(1deg);
+  }
 }
 
 .float-animation {
@@ -247,13 +279,22 @@ body {
 
 /* Subtle particle dots */
 @keyframes pulse-dot {
-  0%, 100% { opacity: 0.15; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(1.5); }
+
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.4;
+    transform: scale(1.5);
+  }
 }
 
 /* Grid pattern */
 .grid-pattern {
-  background-image: 
+  background-image:
     linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
   background-size: 60px 60px;
@@ -283,14 +324,28 @@ body {
 
 /* Animated counter */
 @keyframes count-up {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Loading animation */
 @keyframes loading-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.5;
+  }
 }
 
 .loading-bar {
@@ -310,7 +365,7 @@ body {
   display: none;
 }
 
-.horizontal-scroll > * {
+.horizontal-scroll>* {
   scroll-snap-align: center;
   flex-shrink: 0;
 }
@@ -323,18 +378,28 @@ body {
 
 /* Animated border */
 @keyframes border-rotate {
-  0% { --angle: 0deg; }
-  100% { --angle: 360deg; }
+  0% {
+    --angle: 0deg;
+  }
+
+  100% {
+    --angle: 360deg;
+  }
 }
 
 /* Shimmer effect */
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
 }
 
 .shimmer {
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
   background-size: 200% 100%;
   animation: shimmer 3s infinite;
 }
@@ -353,6 +418,7 @@ body {
   0% {
     transform: translate3d(0, 0, 0);
   }
+
   100% {
     transform: translate3d(-50%, 0, 0);
   }
@@ -362,6 +428,7 @@ body {
   0% {
     transform: translate3d(-50%, 0, 0);
   }
+
   100% {
     transform: translate3d(0, 0, 0);
   }
@@ -398,11 +465,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .animate-marquee-left,
   .animate-marquee-right,
   .animate-brand-marquee-ltr {
     animation: none;
   }
+
   .hero-nest-part {
     transform: none !important;
     border-color: transparent !important;
@@ -411,8 +480,8 @@ body {
 
 /* Hero H1 laser vector outline base */
 .hero-laser-outline {
-  color: rgba(254, 119, 51, 0.14);
-  -webkit-text-stroke: 1.4px rgba(254, 119, 51, 0.72);
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(254, 119, 51, 0.55);
 }
 
 .hero-nest-part {
@@ -424,13 +493,308 @@ html[data-embed="true"],
 html[data-embed="true"] body {
   background-color: #09090B !important;
 }
+
 html[data-embed="true"] header,
 html[data-embed="true"] nav,
 html[data-embed="true"] footer {
   display: none !important;
 }
+
 html[data-embed="true"] main {
   padding-top: 1.5rem !important;
   padding-bottom: 2.5rem !important;
   background-color: #09090B !important;
+}
+
+/* Layered Original 0Machine Logo Choreography (Gear + Arrow + Slash + Collision + MACHINE Sparks) */
+.om-animated-logo .om-part-gear {
+  transform-origin: 11.33% 51.56%;
+}
+
+.om-animated-logo .om-part-cad,
+.om-animated-logo .om-part-gear,
+.om-animated-logo .om-part-arrow,
+.om-animated-logo .om-part-slash,
+.om-animated-logo .om-part-word {
+  will-change: transform, opacity;
+}
+
+@keyframes om-part-gear-spin {
+  0% {
+    transform: rotate(-24deg);
+  }
+
+  42% {
+    transform: rotate(9deg);
+  }
+
+  72% {
+    transform: rotate(-3deg);
+  }
+
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes om-part-arrow-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-4.6%, 26%);
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  82% {
+    transform: translate(0.5%, -2.5%);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes om-part-slash-drop {
+  0% {
+    opacity: 0;
+    transform: translate(4.6%, -26%);
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  82% {
+    transform: translate(-0.5%, 2.5%);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes om-top-cut-line {
+  0% {
+    stroke-dashoffset: 68;
+    opacity: 0;
+  }
+
+  14% {
+    opacity: 1;
+  }
+
+  78% {
+    opacity: 0.92;
+  }
+
+  100% {
+    stroke-dashoffset: -18;
+    opacity: 0;
+  }
+}
+
+@keyframes om-top-cut-head {
+  0% {
+    opacity: 0;
+    transform: translate(86px, 21px) scale(0.45);
+  }
+
+  14% {
+    opacity: 1;
+    transform: translate(82px, 27px) scale(1.15);
+  }
+
+  84% {
+    opacity: 1;
+    transform: translate(63px, 62px) scale(1.0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(62px, 64px) scale(0.25);
+  }
+}
+
+@keyframes om-collision-flash {
+  0% {
+    opacity: 0;
+    transform: translate(62px, 64px) scale(0.2);
+  }
+
+  22% {
+    opacity: 1;
+    transform: translate(62px, 64px) scale(1.45);
+  }
+
+  58% {
+    opacity: 0.9;
+    transform: translate(62px, 64px) scale(0.9);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(62px, 64px) scale(0);
+  }
+}
+
+@keyframes om-word-comet-race {
+  0% {
+    opacity: 0;
+    transform: translate(64px, 64px) scale(0.6);
+  }
+
+  8% {
+    opacity: 1;
+    transform: translate(92px, 64px) scale(1.05);
+  }
+
+  90% {
+    opacity: 1;
+    transform: translate(496px, 64px) scale(1.0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(504px, 64px) scale(0.35);
+  }
+}
+
+@keyframes om-word-spark-sweep {
+  0% {
+    transform: translateX(55%) skewX(-24deg);
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  88% {
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: translateX(430%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+/* Pure 2D translate so SVG coordinates stay strictly inside viewBox="0 0 512 128" */
+@keyframes om-weld-spark-2d {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 0px) scale(0.45);
+  }
+
+  14% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.25), calc(var(--dy) * 0.25)) scale(1.1);
+  }
+
+  58% {
+    opacity: 0.92;
+    transform: translate(calc(var(--dx) * 0.78), calc(var(--dy) * 0.72 + var(--grav) * 0.35)) scale(0.85);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + var(--grav))) scale(0.25);
+  }
+}
+
+.om-animated-logo[data-bursting="true"] .om-part-gear {
+  animation: om-part-gear-spin 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.om-animated-logo[data-bursting="true"] .om-part-arrow {
+  animation: om-part-arrow-rise 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.om-animated-logo[data-bursting="true"] .om-part-slash {
+  animation: om-part-slash-drop 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.om-animated-logo .om-top-cut-line {
+  stroke-dasharray: 22 68;
+  stroke-dashoffset: 68;
+  opacity: 0;
+  animation: om-top-cut-line 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.om-animated-logo .om-top-cut-head {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: om-top-cut-head 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.om-animated-logo .om-collision-flash {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: om-collision-flash 0.24s cubic-bezier(0.22, 1, 0.36, 1) 385ms forwards;
+}
+
+.om-animated-logo .om-word-comet {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: om-word-comet-race 0.73s cubic-bezier(0.25, 0.1, 0.25, 1) 450ms forwards;
+}
+
+.om-animated-logo .om-weld-spark {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: om-weld-spark-2d var(--dur, 400ms) cubic-bezier(0.14, 0.72, 0.36, 1) var(--delay, 0ms) forwards;
+}
+
+.om-animated-logo .om-word-spark-mask {
+  -webkit-mask-image: url("/logo-parts/logo-word.png");
+  mask-image: url("/logo-parts/logo-word.png");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.om-animated-logo .om-word-spark-beam {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 22%;
+  transform: translateX(55%) skewX(-24deg);
+  pointer-events: none;
+  background: linear-gradient(90deg,
+      rgba(254, 119, 51, 0) 0%,
+      rgba(254, 119, 51, 0.85) 38%,
+      rgba(255, 240, 200, 1) 52%,
+      rgba(254, 119, 51, 0.75) 68%,
+      rgba(254, 119, 51, 0) 100%);
+  will-change: transform, opacity;
+  animation: om-word-spark-sweep 0.78s cubic-bezier(0.25, 0.1, 0.25, 1) 450ms forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .om-animated-logo,
+  .om-animated-logo * {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .om-animated-logo .om-spark-overlay,
+  .om-animated-logo .om-word-spark-mask {
+    display: none !important;
+  }
 }

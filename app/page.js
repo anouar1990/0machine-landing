@@ -79,11 +79,11 @@ export default function Page() {
           {
             "@type": "Offer",
             name: "Starter (Annual)",
-            price: "79.00",
+            price: "59.00",
             priceCurrency: "USD",
             priceSpecification: {
               "@type": "UnitPriceSpecification",
-              price: "79.00",
+              price: "59.00",
               priceCurrency: "USD",
               unitText: "YEAR",
             },

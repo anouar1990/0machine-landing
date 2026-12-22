@@ -7,6 +7,7 @@ import {
   resolveStripeClientAndCredentials,
   sendSubscriptionReceiptOnce,
 } from '../../lib/payment-vault';
+import { sendMetaCapiPurchase } from '../../lib/meta-capi.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -235,6 +236,18 @@ export async function GET(req) {
 
     const transactionId = String(session.invoice || session.id);
 
+    if (verifiedAmountUsd > 0) {
+      sendMetaCapiPurchase({
+        eventId: `purchase_${transactionId}`,
+        email: customerEmail,
+        userId: userId || undefined,
+        value: verifiedAmountUsd,
+        currency,
+        contentName: `${resolvedPlan}_${cycle}`,
+        orderId: transactionId,
+      }).catch(() => {});
+    }
+
     return NextResponse.json(
       {
         isPro: true,
@@ -246,7 +259,6 @@ export async function GET(req) {
         amountUsd: verifiedAmountUsd,
         currency,
         transactionId,
-        userId: userId || null,
         message: 'Subscription activated successfully!',
       },
       { headers: corsHeaders }
@@ -254,7 +266,7 @@ export async function GET(req) {
   } catch (err) {
     console.error('[VERIFY SESSION ERROR]:', err);
     return NextResponse.json(
-      { error: err.message || 'Failed to verify checkout session' },
+      { error: 'Failed to verify checkout session' },
       { status: 500, headers: corsHeaders }
     );
   }

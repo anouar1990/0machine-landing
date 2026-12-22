@@ -8,9 +8,9 @@ import { trackEvent } from "../../lib/analytics";
 const GRID_TOOLS = [
   {
     id: "halftone-generator",
-    tag: "LASER ENGRAVING",
+    tag: "Laser Engraving",
     title: "Laser Halftone Generator",
-    desc: "Convert portraits into halftone dots, squares, diamonds, lines & crosshatch for wood or anodized metal.",
+    desc: "Convert portraits into halftone dots, diamonds, lines & crosshatch for wood or slate.",
     beforeSrc: "/assets/tools-compare/halftone-before.webp",
     afterSrc: "/assets/tools-compare/halftone-after.webp",
     beforeLabel: "SOURCE B&W",
@@ -19,9 +19,9 @@ const GRID_TOOLS = [
   },
   {
     id: "depth-map",
-    tag: "2.5D FIBER & CNC",
+    tag: "2.5D Fiber & CNC",
     title: "Depth Map & 3D Relief",
-    desc: "Generate smooth grayscale heightmaps with live Three.js 3D relief shading, edge boost & coin bevels.",
+    desc: "Generate 2.5D grayscale heightmaps with live 3D relief shading & coin bevels.",
     beforeSrc: "/assets/tools-compare/depth-map-before.webp",
     afterSrc: "/assets/tools-compare/depth-map-after.webp",
     beforeLabel: "MEDALLION",
@@ -30,9 +30,9 @@ const GRID_TOOLS = [
   },
   {
     id: "puzzle-maker",
-    tag: "ZERO DOUBLE-BURN",
+    tag: "Zero Double-Burn",
     title: "Jigsaw Puzzle Maker",
-    desc: "Create 2×2 up to 30×30 (900-piece) interlocking puzzles with continuous single-line interior cut paths.",
+    desc: "Create 2×2 to 30×30 interlocking puzzles with single-line zero double-burn cuts.",
     beforeSrc: "/assets/tools-compare/puzzle-before.webp",
     afterSrc: "/assets/tools-compare/puzzle-after.webp",
     beforeLabel: "ARTWORK",
@@ -41,9 +41,9 @@ const GRID_TOOLS = [
   },
   {
     id: "family-crossword",
-    tag: "ETSY WALL SIGN CAD",
+    tag: "Wall Sign CAD",
     title: "Family Crossword Generator",
-    desc: "Auto-solve intersecting Scrabble-style family name tiles with optional points, bevel score & backing plate.",
+    desc: "Auto-solve intersecting family name tiles with score bevels & backing plate.",
     beforeSrc: "/assets/tools-compare/crossword-before.webp",
     afterSrc: "/assets/tools-compare/crossword-after.webp",
     beforeLabel: "LOOSE TILES",
@@ -52,9 +52,9 @@ const GRID_TOOLS = [
   },
   {
     id: "photo-to-svg",
-    tag: "VECTOR TRACE",
+    tag: "Vector Trace",
     title: "Photo → Laser SVG",
-    desc: "Turn portraits, pets, cars, or sketches into closed LightBurn C00 cut paths & score lines.",
+    desc: "Turn portraits, pets, or sketches into closed LightBurn C00 cut paths.",
     beforeSrc: "/assets/tools-compare/photo-to-svg-before.webp",
     afterSrc: "/assets/tools-compare/photo-to-svg-after.webp",
     beforeLabel: "B&W PHOTO",
@@ -63,9 +63,9 @@ const GRID_TOOLS = [
   },
   {
     id: "image-to-dxf",
-    tag: "AUTOCAD R12",
+    tag: "AutoCAD R12",
     title: "Image → CAD DXF",
-    desc: "Export closed millimeter-scaled AutoCAD R12 DXF polylines for CO2 lasers, plasma tables & CNC routers.",
+    desc: "Export millimeter-scaled AutoCAD R12 DXF polylines for laser & CNC routers.",
     beforeSrc: "/assets/tools-compare/image-to-dxf-before.webp",
     afterSrc: "/assets/tools-compare/image-to-dxf-after.webp",
     beforeLabel: "RASTER",
@@ -74,9 +74,9 @@ const GRID_TOOLS = [
   },
   {
     id: "birdhouse-cad",
-    tag: "PARAMETRIC 3D",
+    tag: "Parametric 3D",
     title: "3D Birdhouse CAD",
-    desc: "Set material thickness and roof pitch to export snap-fit 9-part wooden birdhouse SVG & DXF plans.",
+    desc: "Set material thickness & roof pitch to export snap-fit 9-part birdhouse plans.",
     beforeSrc: "/assets/tools-compare/birdhouse-before.webp",
     afterSrc: "/assets/tools-compare/birdhouse-after.webp",
     beforeLabel: "9-PART CAD",
@@ -85,9 +85,9 @@ const GRID_TOOLS = [
   },
   {
     id: "box-cad",
-    tag: "KERF COMPENSATED",
+    tag: "Kerf Compensated",
     title: "Finger-Joint Box Generator",
-    desc: "Build press-fit wooden or acrylic enclosures with exact kerf allowance (0.05–0.5 mm).",
+    desc: "Build press-fit wooden or acrylic enclosures with exact kerf compensation.",
     beforeSrc: "/assets/tools-compare/box-before.webp",
     afterSrc: "/assets/tools-compare/box-after.webp",
     beforeLabel: "2D SHEET",
@@ -96,9 +96,9 @@ const GRID_TOOLS = [
   },
   {
     id: "living-hinge",
-    tag: "FLEXIBLE WOOD",
+    tag: "Flexible Wood",
     title: "Living Hinge Patterner",
-    desc: "Generate bendable lattice kerf cuts for curved lamp shades, notebook spines & curved lids.",
+    desc: "Generate flexible lattice kerf cuts for curved lamps, spines & rounded lids.",
     beforeSrc: "/assets/tools-compare/living-hinge-before.webp",
     afterSrc: "/assets/tools-compare/living-hinge-after.webp",
     beforeLabel: "FLAT SLITS",
@@ -107,9 +107,9 @@ const GRID_TOOLS = [
   },
   {
     id: "power-matrix",
-    tag: "CALIBRATION",
+    tag: "Calibration",
     title: "Power & Speed Test Grid",
-    desc: "Create custom speed/power test grids and kerf slits before risking expensive plywood or acrylic.",
+    desc: "Generate speed/power calibration grids & kerf slits before cutting good stock.",
     beforeSrc: "/assets/tools-compare/test-matrix-before.webp",
     afterSrc: "/assets/tools-compare/test-matrix-after.webp",
     beforeLabel: "UNCALIBRATED",
@@ -118,20 +118,21 @@ const GRID_TOOLS = [
   },
   {
     id: "nesting-engine",
-    tag: "SCRAP REDUCTION",
+    tag: "Scrap Reduction",
     title: "True-Shape Sheet Nesting",
-    desc: "Estimate parts per sheet, rotational packing efficiency, scrap yield % & material costs instantly.",
+    desc: "Calculate parts per sheet, rotation yield, scrap % & material cost instantly.",
     beforeSrc: "/assets/tools-compare/nesting-before.webp",
     afterSrc: "/assets/tools-compare/nesting-after.webp",
     beforeLabel: "SCATTERED",
     afterLabel: "NESTED",
     href: "/tools/nesting",
+    defaultPct: 32,
   },
   {
     id: "cost-calculator",
-    tag: "PRICING ENGINE",
+    tag: "Pricing Engine",
     title: "Job Cost & Quote Calculator",
-    desc: "Calculate real sheet area cost, laser runtime, consumables, electricity & retail profit margin in seconds.",
+    desc: "Calculate real sheet area, runtime, consumables & retail profit margin fast.",
     beforeSrc: "/assets/tools-compare/calculator-before.webp",
     afterSrc: "/assets/tools-compare/calculator-after.webp",
     beforeLabel: "GUESSWORK",
@@ -161,14 +162,14 @@ export default function ToolkitShowcaseV2() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
           <div>
-            <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FE7733]">
+            <span className="text-xs font-mono text-[#FE7733] tracking-wide">
               13 Free Laser &amp; CNC Utilities
             </span>
-            <h2 className="text-2xl sm:text-4xl font-black font-[Outfit] text-[#FAFAFA] tracking-[-0.025em] mt-2">
-              13 Free Laser &amp; CNC Tools. Built Right Into Your Browser.
+            <h2 className="text-2xl sm:text-4xl font-bold font-[Outfit] text-[#FAFAFA] tracking-[-0.02em] mt-2">
+              13 Free Laser &amp; CNC Tools, Built Into Your Browser
             </h2>
             <p className="text-sm sm:text-base text-[#A1A1AA] max-w-2xl mt-2">
-              Drag any black-and-white Before / After preview below to inspect real inputs vs. cut-ready SVG, DXF, and BMP outputs — zero sign-up required.
+              Drag any Before / After preview to inspect real inputs vs cut-ready SVG, DXF, and BMP outputs — no sign-up required.
             </p>
           </div>
 
@@ -197,6 +198,7 @@ export default function ToolkitShowcaseV2() {
                 afterLabel={card.afterLabel}
                 alt={card.title}
                 aspectClass="aspect-[16/10]"
+                defaultPct={card.defaultPct ?? 50}
                 compact
               />
 
@@ -205,11 +207,11 @@ export default function ToolkitShowcaseV2() {
                 onClick={() => trackEvent("v2_toolkit_card_click", { card: card.id })}
                 className="group mt-2.5 px-1 pb-1 flex-1 flex flex-col focus:outline-none"
               >
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#71717A]">
+                <span className="text-[11px] font-mono text-[#71717A]">
                   {card.tag}
                 </span>
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold font-[Outfit] text-[#FAFAFA] group-hover:text-[#FE7733] transition-colors">
+                  <h3 className="text-sm font-semibold font-[Outfit] text-[#FAFAFA] group-hover:text-[#FE7733] transition-colors">
                     {card.title}
                   </h3>
                   <ArrowUpRight
@@ -218,7 +220,7 @@ export default function ToolkitShowcaseV2() {
                     className="text-zinc-500 group-hover:text-[#FE7733] transition-colors shrink-0"
                   />
                 </div>
-                <p className="text-xs text-[#A1A1AA] mt-1 leading-relaxed line-clamp-2">
+                <p className="text-xs text-[#A1A1AA] mt-1 leading-relaxed">
                   {card.desc}
                 </p>
               </Link>

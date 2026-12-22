@@ -1,3 +1,8 @@
 {
-  "crons": []
+  "crons": [
+    {
+      "path": "/api/internal/ai-credit-recovery",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

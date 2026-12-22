@@ -323,7 +323,13 @@ export default function LaserAiSection({ embedded = false, heroPromptRequest = n
           throw error;
         }
 
-        trackEvent("signup_completed", { source: "laser_ai_modal", method: "email" });
+        if (data?.session && data?.user?.id) {
+          trackEvent(
+            "signup_completed",
+            { source: "laser_ai_modal", method: "email", user_id: data.user.id },
+            `signup_completed_${data.user.id}`
+          );
+        }
         setIsUnlocked(true);
         setShowAuthModal(false);
       } else {

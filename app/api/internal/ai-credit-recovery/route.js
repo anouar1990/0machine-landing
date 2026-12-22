@@ -46,11 +46,16 @@ async function authorizeRecoveryCaller(req, supabaseAdmin) {
     return { authorized: false, status: 401, error: 'Invalid or expired authorization token.' };
   }
 
-  if (!ADMIN_EMAILS.has(user.email.toLowerCase().trim())) {
+  const isAdminClaim = user.app_metadata?.is_admin === true;
+  const normalizedEmail = user.email.toLowerCase().trim();
+  const isConfirmedAdminEmail =
+    Boolean(user.email_confirmed_at) && ADMIN_EMAILS.has(normalizedEmail);
+
+  if (!isAdminClaim && !isConfirmedAdminEmail) {
     return { authorized: false, status: 403, error: 'Administrator or cron privileges required.' };
   }
 
-  return { authorized: true, actor: `admin:${user.email.toLowerCase().trim()}` };
+  return { authorized: true, actor: `admin:${normalizedEmail}` };
 }
 
 /**
@@ -160,7 +165,8 @@ async function handleSweepRequest(req) {
   try {
     supabaseAdmin = getSupabaseAdminClient();
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error('[AI CREDIT RECOVERY INIT ERROR]:', err);
+    return NextResponse.json({ error: 'Recovery service unavailable.' }, { status: 500 });
   }
 
   const auth = await authorizeRecoveryCaller(req, supabaseAdmin);
@@ -176,7 +182,7 @@ async function handleSweepRequest(req) {
   } catch (err) {
     console.error('[AI CREDIT RECOVERY ERROR]:', err);
     return NextResponse.json(
-      { error: err.message || 'Stale AI generation sweep failed.' },
+      { error: 'Stale AI generation sweep failed.' },
       { status: 500 }
     );
   }

@@ -15,13 +15,13 @@ export const VERIFIED_FAQ_ITEMS = [
     id: "free-plan-included",
     question: "What is included in the Free Forever plan?",
     answer:
-      "Free Forever ($0, no credit card required) includes the parametric 3D CAD generators, 5 trial LaserAI vector generations, 3 free commercial design packs, the job cost calculator, and 1 machine profile.",
+      "Free Forever ($0, no credit card required) includes the parametric 3D CAD generators, 3 free sample design packs, and the job cost calculator. AI Vector Studio generations use separately purchased pay-as-you-go AI Credit Packs.",
   },
   {
     id: "commercial-designs-license",
     question: "Can I sell physical products made from the Design Vault?",
     answer:
-      "Yes. Starter (50 packs/mo) and Workshop Pro (unlimited Vault access) include commercial rights to fabricate and sell physical laser-cut products; reselling or redistributing raw digital files is not permitted.",
+      "Yes. Starter and Workshop Pro include commercial rights to fabricate and sell physical laser-cut products from the Design Vault; reselling or redistributing raw digital files is not permitted. AI generation credits are purchased separately via AI Wallet Credit Packs.",
   },
   {
     id: "supported-file-formats",
