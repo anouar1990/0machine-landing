@@ -173,6 +173,7 @@ export default function AdminDashboard() {
   const [pageLoadingSection, setPageLoadingSection] = useState(null);
   const bootstrapLoadedRef = useRef(false);
   const audioCtxRef = useRef(null);
+  const audioElRef = useRef(null);
   const [stripePromos, setStripePromos] = useState([]);
   const [stripeError, setStripeError] = useState(null);
   const [paymentGateways, setPaymentGateways] = useState(DEFAULT_GATEWAYS_PREVIEW);
@@ -258,106 +259,128 @@ export default function AdminDashboard() {
   }, []);
 
   const playChaChingSound = () => {
+    const playSynthFallback = () => {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+          audioCtxRef.current = new AudioCtx();
+        }
+        const ctx = audioCtxRef.current;
+        if (ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+
+        const now = ctx.currentTime;
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.85, now);
+        master.connect(ctx.destination);
+
+        // Layer 1: "KA-" mechanical drawer latch burst & lever click (0 - 65ms)
+        const noiseDuration = 0.055;
+        const noiseBufferSize = Math.max(1, Math.floor(ctx.sampleRate * noiseDuration));
+        const noiseBuffer = ctx.createBuffer(1, noiseBufferSize, ctx.sampleRate);
+        const noiseData = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < noiseBufferSize; i++) {
+          noiseData[i] = Math.random() * 2 - 1;
+        }
+
+        const noiseSource = ctx.createBufferSource();
+        noiseSource.buffer = noiseBuffer;
+        const noiseFilter = ctx.createBiquadFilter();
+        noiseFilter.type = "bandpass";
+        noiseFilter.frequency.setValueAtTime(2600, now);
+        noiseFilter.Q.setValueAtTime(2.2, now);
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.0001, now);
+        noiseGain.gain.linearRampToValueAtTime(0.38, now + 0.003);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + noiseDuration);
+        noiseSource.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        noiseGain.connect(master);
+        noiseSource.start(now);
+        noiseSource.stop(now + noiseDuration + 0.01);
+
+        const clickOsc = ctx.createOscillator();
+        const clickGain = ctx.createGain();
+        clickOsc.type = "triangle";
+        clickOsc.frequency.setValueAtTime(420, now);
+        clickOsc.frequency.exponentialRampToValueAtTime(125, now + 0.042);
+        clickGain.gain.setValueAtTime(0.28, now);
+        clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        clickOsc.connect(clickGain);
+        clickGain.connect(master);
+        clickOsc.start(now);
+        clickOsc.stop(now + 0.05);
+
+        // Layer 2: Coin tray clink / shimmer (55ms - 130ms)
+        const coinHits = [
+          { freq: 3450, start: 0.055, dur: 0.022, gain: 0.12, type: "triangle" },
+          { freq: 4720, start: 0.082, dur: 0.026, gain: 0.14, type: "sine" },
+          { freq: 5980, start: 0.108, dur: 0.03, gain: 0.16, type: "triangle" },
+        ];
+        for (const hit of coinHits) {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = hit.type;
+          osc.frequency.setValueAtTime(hit.freq, now + hit.start);
+          g.gain.setValueAtTime(0.0001, now + hit.start);
+          g.gain.linearRampToValueAtTime(hit.gain, now + hit.start + 0.002);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + hit.start + hit.dur);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(now + hit.start);
+          osc.stop(now + hit.start + hit.dur + 0.005);
+        }
+
+        // Layer 3: "CHING!" classic brass cash-register bell (75ms - 1.25s)
+        const bellStart = now + 0.075;
+        const bellPartials = [
+          { freq: 2093.0, gain: 0.34, decay: 1.15 }, // C7 fundamental
+          { freq: 2793.8, gain: 0.2, decay: 0.95 },  // F7 bright partial
+          { freq: 4186.0, gain: 0.26, decay: 0.85 }, // C8 octave ring
+          { freq: 5587.7, gain: 0.14, decay: 0.55 }, // F8 brass shimmer
+          { freq: 6271.9, gain: 0.11, decay: 0.45 }, // G8 metallic overtone
+          { freq: 8372.0, gain: 0.08, decay: 0.22 }, // C9 bright strike ping
+        ];
+        for (const partial of bellPartials) {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(partial.freq, bellStart);
+          g.gain.setValueAtTime(0.0001, bellStart);
+          g.gain.linearRampToValueAtTime(partial.gain, bellStart + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0001, bellStart + partial.decay);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(bellStart);
+          osc.stop(bellStart + partial.decay + 0.02);
+        }
+      } catch (err) {
+        console.warn("Cha-ching fallback synth failed:", err);
+      }
+    };
+
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-
-      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-        audioCtxRef.current = new AudioCtx();
+      if (typeof Audio !== "undefined") {
+        if (!audioElRef.current) {
+          audioElRef.current = new Audio("/sounds/0machine_alert.mp3");
+          audioElRef.current.preload = "auto";
+        }
+        const audio = audioElRef.current;
+        audio.currentTime = 0;
+        audio.volume = 1.0;
+        const p = audio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => playSynthFallback());
+        }
+        return;
       }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
-      }
-
-      const now = ctx.currentTime;
-      const master = ctx.createGain();
-      master.gain.setValueAtTime(0.85, now);
-      master.connect(ctx.destination);
-
-      // Layer 1: "KA-" mechanical drawer latch burst & lever click (0 - 65ms)
-      const noiseDuration = 0.055;
-      const noiseBufferSize = Math.max(1, Math.floor(ctx.sampleRate * noiseDuration));
-      const noiseBuffer = ctx.createBuffer(1, noiseBufferSize, ctx.sampleRate);
-      const noiseData = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < noiseBufferSize; i++) {
-        noiseData[i] = Math.random() * 2 - 1;
-      }
-
-      const noiseSource = ctx.createBufferSource();
-      noiseSource.buffer = noiseBuffer;
-      const noiseFilter = ctx.createBiquadFilter();
-      noiseFilter.type = "bandpass";
-      noiseFilter.frequency.setValueAtTime(2600, now);
-      noiseFilter.Q.setValueAtTime(2.2, now);
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.0001, now);
-      noiseGain.gain.linearRampToValueAtTime(0.38, now + 0.003);
-      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + noiseDuration);
-      noiseSource.connect(noiseFilter);
-      noiseFilter.connect(noiseGain);
-      noiseGain.connect(master);
-      noiseSource.start(now);
-      noiseSource.stop(now + noiseDuration + 0.01);
-
-      const clickOsc = ctx.createOscillator();
-      const clickGain = ctx.createGain();
-      clickOsc.type = "triangle";
-      clickOsc.frequency.setValueAtTime(420, now);
-      clickOsc.frequency.exponentialRampToValueAtTime(125, now + 0.042);
-      clickGain.gain.setValueAtTime(0.28, now);
-      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-      clickOsc.connect(clickGain);
-      clickGain.connect(master);
-      clickOsc.start(now);
-      clickOsc.stop(now + 0.05);
-
-      // Layer 2: Coin tray clink / shimmer (55ms - 130ms)
-      const coinHits = [
-        { freq: 3450, start: 0.055, dur: 0.022, gain: 0.12, type: "triangle" },
-        { freq: 4720, start: 0.082, dur: 0.026, gain: 0.14, type: "sine" },
-        { freq: 5980, start: 0.108, dur: 0.03, gain: 0.16, type: "triangle" },
-      ];
-      for (const hit of coinHits) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = hit.type;
-        osc.frequency.setValueAtTime(hit.freq, now + hit.start);
-        g.gain.setValueAtTime(0.0001, now + hit.start);
-        g.gain.linearRampToValueAtTime(hit.gain, now + hit.start + 0.002);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + hit.start + hit.dur);
-        osc.connect(g);
-        g.connect(master);
-        osc.start(now + hit.start);
-        osc.stop(now + hit.start + hit.dur + 0.005);
-      }
-
-      // Layer 3: "CHING!" classic brass cash-register bell (75ms - 1.25s)
-      const bellStart = now + 0.075;
-      const bellPartials = [
-        { freq: 2093.0, gain: 0.34, decay: 1.15 }, // C7 fundamental
-        { freq: 2793.8, gain: 0.2, decay: 0.95 },  // F7 bright partial
-        { freq: 4186.0, gain: 0.26, decay: 0.85 }, // C8 octave ring
-        { freq: 5587.7, gain: 0.14, decay: 0.55 }, // F8 brass shimmer
-        { freq: 6271.9, gain: 0.11, decay: 0.45 }, // G8 metallic overtone
-        { freq: 8372.0, gain: 0.08, decay: 0.22 }, // C9 bright strike ping
-      ];
-      for (const partial of bellPartials) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(partial.freq, bellStart);
-        g.gain.setValueAtTime(0.0001, bellStart);
-        g.gain.linearRampToValueAtTime(partial.gain, bellStart + 0.003);
-        g.gain.exponentialRampToValueAtTime(0.0001, bellStart + partial.decay);
-        osc.connect(g);
-        g.connect(master);
-        osc.start(bellStart);
-        osc.stop(bellStart + partial.decay + 0.02);
-      }
-    } catch (err) {
-      console.warn("Cha-ching sound failed to play:", err);
+    } catch {
+      // Fallback to Web Audio synthesizer below
     }
+    playSynthFallback();
   };
 
   const isAdminEmail = (rawEmail) => {

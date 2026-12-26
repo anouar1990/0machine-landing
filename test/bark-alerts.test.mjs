@@ -35,12 +35,17 @@ function withBarkEnv(envPatch, fn) {
   }
 }
 
-test('public/sounds/chaching.caf exists, starts with caff header, and has valid notification size', () => {
-  const cafPath = path.join(ROOT, 'public/sounds/chaching.caf');
-  assert.equal(fs.existsSync(cafPath), true, 'Expected public/sounds/chaching.caf to exist');
+test('public/sounds/0machine_alert.caf and 0machine_alert.mp3 exist with valid format and size', () => {
+  const cafPath = path.join(ROOT, 'public/sounds/0machine_alert.caf');
+  assert.equal(fs.existsSync(cafPath), true, 'Expected public/sounds/0machine_alert.caf to exist');
   const buf = fs.readFileSync(cafPath);
   assert.equal(buf.subarray(0, 4).toString('ascii'), 'caff', 'Expected Core Audio Format header');
-  assert.ok(buf.length >= 20 * 1024 && buf.length <= 500 * 1024, `Unexpected chaching.caf size: ${buf.length}`);
+  assert.ok(buf.length >= 20 * 1024 && buf.length <= 1024 * 1024, `Unexpected 0machine_alert.caf size: ${buf.length}`);
+
+  const mp3Path = path.join(ROOT, 'public/sounds/0machine_alert.mp3');
+  assert.equal(fs.existsSync(mp3Path), true, 'Expected public/sounds/0machine_alert.mp3 to exist');
+  const mp3Buf = fs.readFileSync(mp3Path);
+  assert.ok(mp3Buf.length > 10 * 1024, `Unexpected 0machine_alert.mp3 size: ${mp3Buf.length}`);
 });
 
 test('resolveBarkPushEndpoint handles default and custom server URLs', () => {
@@ -55,7 +60,7 @@ test('resolveBarkPushEndpoint handles default and custom server URLs', () => {
   });
 });
 
-test('formatBarkSalePayload formats USD sale with 0machine alert sound, icon, group, url, and timeSensitive', () => {
+test('formatBarkSalePayload formats USD sale with 0machine_alert sound, icon, group, url, and timeSensitive', () => {
   withBarkEnv({ BARK_SOUND: undefined }, () => {
     const payload = formatBarkSalePayload({
       amountUsd: 59,
@@ -67,7 +72,7 @@ test('formatBarkSalePayload formats USD sale with 0machine alert sound, icon, gr
     assert.equal(payload.title, '0Machine Sale +$59.00');
     assert.equal(payload.body, 'Starter (annual) · maker@example.com');
     assert.equal(payload.sound, DEFAULT_BARK_SOUND);
-    assert.equal(payload.sound, '0machine alert');
+    assert.equal(payload.sound, '0machine_alert');
     assert.equal(payload.icon, BARK_ADMIN_ICON_URL);
     assert.equal(payload.group, '0Machine Sales');
     assert.equal(payload.url, BARK_ADMIN_CONSOLE_URL);
@@ -121,7 +126,7 @@ test('sendSaleChaChingBark sends JSON POST to Bark endpoint for single and multi
 
   const parsed = JSON.parse(capturedOpts.body);
   assert.equal(parsed.device_key, 'test-key-1');
-  assert.equal(parsed.sound, '0machine alert');
+  assert.equal(parsed.sound, '0machine_alert');
   assert.equal(parsed.icon, BARK_ADMIN_ICON_URL);
   assert.equal(parsed.group, '0Machine Sales');
   assert.equal(parsed.url, BARK_ADMIN_CONSOLE_URL);

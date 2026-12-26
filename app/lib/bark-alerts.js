@@ -1,5 +1,5 @@
 export const DEFAULT_BARK_SERVER_URL = 'https://api.day.app';
-export const DEFAULT_BARK_SOUND = '0machine alert';
+export const DEFAULT_BARK_SOUND = '0machine_alert';
 export const BARK_ADMIN_ICON_URL = 'https://www.0machine.com/icon-192.png';
 export const BARK_ADMIN_CONSOLE_URL = 'https://www.0machine.com/admin';
 const REQUEST_TIMEOUT_MS = 5000;
