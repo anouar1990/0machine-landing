@@ -55,7 +55,7 @@ test('resolveBarkPushEndpoint handles default and custom server URLs', () => {
   });
 });
 
-test('formatBarkSalePayload formats USD sale with chaching sound, icon, group, url, and timeSensitive', () => {
+test('formatBarkSalePayload formats USD sale with 0machine alert sound, icon, group, url, and timeSensitive', () => {
   withBarkEnv({ BARK_SOUND: undefined }, () => {
     const payload = formatBarkSalePayload({
       amountUsd: 59,
@@ -67,7 +67,7 @@ test('formatBarkSalePayload formats USD sale with chaching sound, icon, group, u
     assert.equal(payload.title, '0Machine Sale +$59.00');
     assert.equal(payload.body, 'Starter (annual) · maker@example.com');
     assert.equal(payload.sound, DEFAULT_BARK_SOUND);
-    assert.equal(payload.sound, 'chaching');
+    assert.equal(payload.sound, '0machine alert');
     assert.equal(payload.icon, BARK_ADMIN_ICON_URL);
     assert.equal(payload.group, '0Machine Sales');
     assert.equal(payload.url, BARK_ADMIN_CONSOLE_URL);
@@ -121,7 +121,7 @@ test('sendSaleChaChingBark sends JSON POST to Bark endpoint for single and multi
 
   const parsed = JSON.parse(capturedOpts.body);
   assert.equal(parsed.device_key, 'test-key-1');
-  assert.equal(parsed.sound, 'chaching');
+  assert.equal(parsed.sound, '0machine alert');
   assert.equal(parsed.icon, BARK_ADMIN_ICON_URL);
   assert.equal(parsed.group, '0Machine Sales');
   assert.equal(parsed.url, BARK_ADMIN_CONSOLE_URL);
