@@ -3,8 +3,6 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import ParticleField from "../components/ParticleField";
-import EnvironmentBadge from "../components/EnvironmentBadge";
 import {
   Users,
   Mail,
@@ -315,7 +313,7 @@ export default function AdminDashboard() {
             ) {
               playChaChingSound();
               showNotification(
-                `💰 CHA-CHING! New ${eventName.replace("_", " ")} recorded!`,
+                `New ${eventName.replace(/_/g, " ")} recorded`,
                 "success"
               );
               fetchDashboardData();
@@ -329,7 +327,7 @@ export default function AdminDashboard() {
             const status = payload.new?.subscription_status;
             if (status === "active" || payload.new?.plan === "pro") {
               playChaChingSound();
-              showNotification("🎉 CHA-CHING! Pro Subscription Updated!", "success");
+              showNotification("Pro subscription updated", "success");
               fetchDashboardData();
             }
           }
@@ -666,7 +664,7 @@ export default function AdminDashboard() {
         note: noteText,
         idempotencyKey,
       });
-      showNotification(`+${creditsAmount} AI Credits added to user wallet!`);
+      showNotification(`+${creditsAmount} AI credits added to user wallet`);
       setGiftNote("");
       setModalCreditNote("");
       await fetchDashboardData();
@@ -734,7 +732,7 @@ export default function AdminDashboard() {
       const res = await callAdminApi({ action: "test_recraft_alert" });
       if (res.recraftStatus) setRecraftStatus(res.recraftStatus);
       if (res.sent) {
-        showNotification(`Test recharge alert sent to ${res.recipient}!`);
+        showNotification(`Test recharge alert sent to ${res.recipient}`);
       } else {
         showNotification(res.error || "Alert email could not be sent.", "error");
       }
@@ -847,7 +845,7 @@ export default function AdminDashboard() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showNotification(`Exported ${rowsToExport.length} users to CSV!`);
+    showNotification(`Exported ${rowsToExport.length} users to CSV`);
   };
 
   const handleCreatePromo = async (e) => {
@@ -858,7 +856,7 @@ export default function AdminDashboard() {
         action: "create_promo",
         ...promoForm,
       });
-      showNotification(`Stripe Promo Code ${res.code} created & live at checkout!`);
+      showNotification(`Stripe promo code ${res.code} created`);
       setPromoForm({
         code: "",
         discountType: "percent",
@@ -884,7 +882,7 @@ export default function AdminDashboard() {
         promoId,
         active: nextActive,
       });
-      showNotification(`Promo code ${nextActive ? "activated" : "deactivated"}!`);
+      showNotification(`Promo code ${nextActive ? "activated" : "deactivated"}`);
       await fetchDashboardData();
     } catch (err) {
       showNotification(err.message, "error");
@@ -912,7 +910,7 @@ export default function AdminDashboard() {
         enabled: !gw.enabled,
       });
       showNotification(
-        `${gw.display_name} ${!gw.enabled ? "enabled at checkout!" : "disabled."}`
+        `${gw.display_name} ${!gw.enabled ? "enabled at checkout" : "disabled."}`
       );
       await fetchDashboardData();
     } catch (err) {
@@ -1256,7 +1254,7 @@ export default function AdminDashboard() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-dark-950 text-white">
+      <div className="min-h-screen flex items-center justify-center bg-[#09090B] text-white">
         <RefreshCw className="animate-spin text-accent-500 mr-3" size={24} />
         <span>Loading session...</span>
       </div>
@@ -1267,17 +1265,19 @@ export default function AdminDashboard() {
   if (!session || !isAdmin()) {
     return (
       <>
-        <ParticleField />
         <Navbar />
-        <main className="min-h-screen pt-32 pb-24 relative z-10 flex items-center justify-center px-6">
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-8 w-full max-w-md backdrop-blur-xl">
-            <div className="mb-5">
-              <EnvironmentBadge />
-            </div>
+        <main className="min-h-screen pt-32 pb-24 relative z-10 flex items-center justify-center px-6 bg-[#09090B]">
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 w-full max-w-md">
             <div className="text-center mb-6">
-              <span className="text-3xl">🛡️</span>
-              <h1 className="text-2xl font-bold text-white font-[Outfit] mt-3">Admin Panel</h1>
-              <p className="text-gray-400 text-xs mt-1">Authorized personnel only</p>
+              <img
+                src="/logo.webp"
+                alt="0Machine"
+                width={132}
+                height={33}
+                className="h-8 w-auto object-contain mx-auto"
+              />
+              <h1 className="text-xl font-medium text-[#FAFAFA] mt-4">Admin console</h1>
+              <p className="text-[#71717A] text-xs mt-1">Sign in with a verified administrator account</p>
             </div>
 
             {authError && (
@@ -1303,10 +1303,10 @@ export default function AdminDashboard() {
                           },
                         });
                       }}
-                      className="w-full bg-[#B1FA63]/15 hover:bg-[#B1FA63]/25 border border-[#B1FA63]/40 text-[#B1FA63] font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all text-xs shadow-lg shadow-[#B1FA63]/10 cursor-pointer"
+                      className="w-full bg-[#18181B] hover:bg-[#202024] border border-white/[0.12] text-[#B1FA63] font-medium py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs cursor-pointer"
                     >
-                      <Zap size={14} className="fill-[#B1FA63]" />
-                      <span>⚡ Instant Localhost Admin Access (1-Click)</span>
+                      <Zap size={14} strokeWidth={1.6} />
+                      <span>Localhost admin preview</span>
                     </button>
                   )}
 
@@ -1315,7 +1315,7 @@ export default function AdminDashboard() {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={googleLoading}
-                  className="w-full bg-white text-gray-900 font-semibold text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-3 hover:bg-gray-100 transition-colors shadow-lg disabled:opacity-60 cursor-pointer"
+                  className="w-full bg-white text-gray-900 font-semibold text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-3 hover:bg-gray-100 transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {googleLoading ? (
                     <>
@@ -1349,7 +1349,7 @@ export default function AdminDashboard() {
 
                 <div className="relative my-4 flex items-center justify-center">
                   <div className="border-t border-white/10 w-full"></div>
-                  <span className="bg-dark-950 px-3 text-[10px] uppercase font-semibold text-gray-500 shrink-0">
+                  <span className="bg-[#09090B] px-3 text-[10px] uppercase font-semibold text-gray-500 shrink-0">
                     or password
                   </span>
                   <div className="border-t border-white/10 w-full"></div>
@@ -1364,7 +1364,7 @@ export default function AdminDashboard() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-accent-500 transition-colors text-sm"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-accent-500 transition-colors text-sm"
                       placeholder="admin@0machine.com"
                       required
                     />
@@ -1375,7 +1375,7 @@ export default function AdminDashboard() {
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-accent-500 transition-colors text-sm"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-accent-500 transition-colors text-sm"
                       placeholder="••••••••"
                       required
                     />
@@ -1734,7 +1734,7 @@ export default function AdminDashboard() {
     if (name === "promo_code_applied") {
       return {
         badge: "Promo Used",
-        color: "bg-purple-500/15 text-purple-300 border-purple-500/30",
+        color: "bg-[#18181B] text-[#A1A1AA] border-white/[0.12]",
         detail: `Code: ${meta.code || "TRIAL"}`,
       };
     }
@@ -1846,16 +1846,16 @@ export default function AdminDashboard() {
   const renderSidebarContent = () => (
     <div className="flex flex-col justify-between h-full">
       <div className="overflow-y-auto">
-        <div className="h-16 px-4 flex items-center justify-between border-b border-white/[0.07]">
-          <a href="/admin" className="flex items-center gap-2.5 min-w-0">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-white/[0.08]">
+          <a href="/admin" className="flex items-center gap-2 min-w-0">
             <img
               src="/logo.webp"
               alt="0Machine"
-              width={124}
-              height={31}
-              className="h-7 w-auto object-contain"
+              width={116}
+              height={29}
+              className="h-6 w-auto object-contain"
             />
-            <span className="px-1.5 py-0.5 rounded-md bg-[#FE7733]/15 border border-[#FE7733]/35 text-[10px] font-mono font-bold text-[#FE7733] uppercase">
+            <span className="px-1.5 py-0.5 rounded-md bg-[#18181B] border border-white/[0.08] text-[10px] font-mono font-medium text-[#A1A1AA]">
               Admin
             </span>
           </a>
@@ -1864,19 +1864,19 @@ export default function AdminDashboard() {
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
-            className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
+            className="lg:hidden p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B] transition-colors"
           >
-            <X size={18} />
+            <X size={16} strokeWidth={1.6} />
           </button>
         </div>
 
         <nav aria-label="Admin sections" className="p-3 space-y-5">
           {navGroups.map((section) => (
             <div key={section.group}>
-              <div className="px-3 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-gray-500">
+              <div className="px-2.5 mb-1.5 text-xs font-medium text-[#71717A]">
                 {section.group}
               </div>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
@@ -1888,35 +1888,41 @@ export default function AdminDashboard() {
                         setActiveTab(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                      className={`w-full h-9 flex items-center justify-between gap-2 px-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
                         isActive
-                          ? "bg-[#1A1D1B] text-white border border-white/10 shadow-sm"
-                          : "text-gray-400 hover:text-gray-100 hover:bg-white/[0.04] border border-transparent"
+                          ? "bg-[#18181B] text-[#FAFAFA] border border-white/[0.08]"
+                          : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]/60 border border-transparent"
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <Icon
                           size={16}
+                          strokeWidth={1.6}
                           className={
                             isActive
                               ? "text-[#FE7733] flex-shrink-0"
-                              : "text-gray-500 flex-shrink-0"
+                              : "text-[#71717A] flex-shrink-0"
                           }
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
 
                       {typeof item.badge === "number" && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold flex-shrink-0 ${
-                            item.badgeAlert
-                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                              : isActive
-                              ? "bg-[#FE7733]/20 text-[#FE7733]"
-                              : "bg-white/[0.06] text-gray-400"
-                          }`}
-                        >
-                          {item.badge}
+                        <span className="flex items-center gap-1.5 flex-shrink-0">
+                          {item.badgeAlert && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+                          )}
+                          <span
+                            className={`text-xs font-mono tabular-nums ${
+                              item.badgeAlert
+                                ? "text-[#F59E0B]"
+                                : isActive
+                                ? "text-[#A1A1AA]"
+                                : "text-[#71717A]"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
                         </span>
                       )}
                     </button>
@@ -1972,9 +1978,9 @@ export default function AdminDashboard() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0B0D0C] text-gray-300 flex">
+    <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex">
       {/* Desktop Fixed Vertical Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#101311] border-r border-white/[0.07] z-30">
+      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 bg-[#111113] border-r border-white/[0.08] z-30">
         {renderSidebarContent()}
       </aside>
 
@@ -1982,26 +1988,25 @@ export default function AdminDashboard() {
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/75"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative w-72 max-w-[85vw] bg-[#101311] border-r border-white/10 h-full z-10">
+          <aside className="relative w-64 max-w-[85vw] bg-[#111113] border-r border-white/[0.08] h-full z-10">
             {renderSidebarContent()}
           </aside>
         </div>
       )}
 
       {/* Right Main Workspace */}
-      <div className="flex-1 lg:pl-64 min-w-0 flex flex-col min-h-screen">
+      <div className="flex-1 lg:pl-60 min-w-0 flex flex-col min-h-screen">
         {/* Top Workspace Action Bar */}
-        <header className="sticky top-0 z-20 h-16 px-4 sm:px-8 bg-[#0B0D0C]/90 backdrop-blur-md border-b border-white/[0.07] flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 h-14 px-4 sm:px-6 bg-[#09090B]/95 border-b border-white/[0.08] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <EnvironmentBadge compact />
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open admin navigation"
-              className="lg:hidden p-2 rounded-xl border border-white/10 bg-[#141715] text-white cursor-pointer"
+              className="lg:hidden p-2 rounded-xl border border-white/10 bg-[#18181B] text-white cursor-pointer"
             >
               <Menu size={18} />
             </button>
@@ -2041,17 +2046,16 @@ export default function AdminDashboard() {
             <div className="flex items-center gap-2 text-[#B1FA63]">
               <ShieldCheck size={15} className="flex-shrink-0" />
               <span>
-                <strong>Localhost UI Preview Mode:</strong> Public analytics &amp; 92 designs are
-                loaded. Sign in with your real Admin account to load &amp; mutate protected Stripe
-                Promo Codes, User Plans, and AI Wallets.
+                <strong>Localhost UI preview mode:</strong>{" "}
+                Public analytics loaded. Sign in with your verified Admin account to load and manage live Stripe promos, users, and AI wallets.
               </span>
             </div>
             <button
               type="button"
               onClick={() => setSession(null)}
-              className="text-white bg-white/10 hover:bg-white/15 px-3 py-1 rounded-lg font-semibold text-[11px] self-start sm:self-auto cursor-pointer"
+              className="text-[#FAFAFA] bg-[#18181B] hover:bg-[#202024] border border-white/[0.12] px-3 py-1.5 rounded-lg font-medium text-xs self-start sm:self-auto whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer"
             >
-              Sign In Live
+              Sign in live
             </button>
           </div>
         )}
@@ -2059,7 +2063,7 @@ export default function AdminDashboard() {
         {/* Toast Notifications */}
         {notification.text && (
           <div
-            className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl shadow-lg border backdrop-blur-md flex items-center gap-2 text-sm transition-all duration-300 ${
+            className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl  border  flex items-center gap-2 text-sm transition-colors duration-300 ${
               notification.type === "error"
                 ? "bg-red-500/20 border-red-500/30 text-red-300"
                 : "bg-green-500/20 border-green-500/30 text-green-300"
@@ -2084,9 +2088,9 @@ export default function AdminDashboard() {
               <span>
                 <strong>
                   {recraftStatus.status === "empty"
-                    ? "Recraft API Exhausted!"
+                    ? "Recraft API exhausted"
                     : recraftStatus.status === "critical"
-                      ? "Recraft API Critical Low Balance!"
+                      ? "Recraft API critical balance"
                       : "Recraft API Balance Running Low:"}
                 </strong>{" "}
                 ${Number(recraftStatus.balanceUsd || 0).toFixed(2)} remaining (
@@ -2108,7 +2112,7 @@ export default function AdminDashboard() {
                 href={recraftStatus.rechargeUrl || "https://www.recraft.ai/profile/api"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FE7733] hover:bg-[#e5682a] text-[#09090B] font-bold text-[11px]"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FE7733] hover:bg-[#E86522] text-[#09090B] font-bold text-[11px]"
               >
                 <span>Recharge Recraft</span>
                 <ExternalLink size={12} />
@@ -2125,83 +2129,65 @@ export default function AdminDashboard() {
             <div className="space-y-8">
               {/* Top Quick KPI Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                      Registered Users
-                    </span>
-                    <span className="p-1.5 bg-[#FE7733]/10 rounded-lg text-[#FE7733]">
-                      <Users size={16} />
-                    </span>
-                  </div>
-                  <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-medium text-[#71717A]">
+                    Registered users
+                  </span>
+                  <h3 className="text-3xl font-medium text-[#FAFAFA] tabular-nums mt-2">
                     {totalUsersCount}
                   </h3>
-                  <p className="text-[11px] text-gray-400 mt-1.5">
+                  <p className="text-xs text-[#A1A1AA] tabular-nums mt-1.5">
                     {activeSubsCount} active Pro / Trial · ${currentMRR} MRR
                   </p>
                 </div>
 
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                      AI Credits Balance
-                    </span>
-                    <span className="p-1.5 bg-[#B1FA63]/10 rounded-lg text-[#B1FA63]">
-                      <Coins size={16} />
-                    </span>
-                  </div>
-                  <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-medium text-[#71717A]">
+                    AI credits balance
+                  </span>
+                  <h3 className="text-3xl font-medium text-[#FAFAFA] tabular-nums mt-2">
                     {aiSummary.totalBalance}
                   </h3>
-                  <p className="text-[11px] text-gray-400 mt-1.5">
+                  <p className="text-xs text-[#A1A1AA] tabular-nums mt-1.5">
                     {aiSummary.totalUsed} consumed · {aiSummary.activeWallets} wallets
                   </p>
                 </div>
 
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                      Support Inbox
-                    </span>
-                    <span className="p-1.5 bg-blue-500/10 rounded-lg text-blue-400">
-                      <Mail size={16} />
-                    </span>
-                  </div>
-                  <h3 className="text-3xl font-bold text-white font-[Outfit]">{totalMessagesCount}</h3>
-                  <p className="text-[11px] text-amber-400 mt-1.5">
-                    {unreadMessagesCount} unread inquiries pending
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-medium text-[#71717A]">
+                    Support inbox
+                  </span>
+                  <h3 className="text-3xl font-medium text-[#FAFAFA] tabular-nums mt-2">
+                    {totalMessagesCount}
+                  </h3>
+                  <p className={`text-xs tabular-nums mt-1.5 ${unreadMessagesCount > 0 ? "text-[#F59E0B]" : "text-[#A1A1AA]"}`}>
+                    {unreadMessagesCount} unread inquiries
                   </p>
                 </div>
 
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                      Supabase Size
-                    </span>
-                    <span className="p-1.5 bg-green-500/10 rounded-lg text-green-400">
-                      <Database size={16} />
-                    </span>
-                  </div>
-                  <h3 className="text-2xl font-bold text-white font-[Outfit]">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-medium text-[#71717A]">
+                    Supabase size
+                  </span>
+                  <h3 className="text-3xl font-medium text-[#FAFAFA] tabular-nums mt-2">
                     {(stats.dbSize / (1024 * 1024)).toFixed(2)} MB
                   </h3>
-                  <div className="w-full bg-white/5 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                  <div className="w-full bg-[#18181B] h-1.5 rounded-full mt-3 overflow-hidden">
                     <div
-                      className="bg-green-500 h-full rounded-full"
+                      className="bg-[#B1FA63] h-full rounded-full"
                       style={{
                         width: `${Math.min(100, (stats.dbSize / (500 * 1024 * 1024)) * 100)}%`,
                       }}
                     />
                   </div>
-                  <p className="text-[10px] text-gray-500 mt-1">Limit: 500 MB</p>
+                  <p className="text-[11px] text-[#71717A] tabular-nums mt-1.5">Limit 500 MB</p>
                 </div>
               </div>
 
               {/* Compact Recraft V4.1 Flash V2 API Balance Strip */}
               {recraftStatus && (
                 <div
-                  className={`rounded-2xl border px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                  className={`rounded-xl border px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
                     !recraftStatus.ok
                       ? "bg-white/[0.03] border-white/10"
                       : recraftStatus.status === "empty" || recraftStatus.status === "critical"
@@ -2269,19 +2255,19 @@ export default function AdminDashboard() {
                 </div>
               )}
 
-              {/* SECTION 1 — 🧠 USERS AT RISK */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6 border-b border-white/5 pb-4">
+              {/* Users at risk */}
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5 pb-4 border-b border-white/[0.08]">
                   <div>
-                    <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2">
-                      <span>🧠</span> Users At Risk
+                    <h3 className="text-base font-medium text-[#FAFAFA]">
+                      Users at risk
                     </h3>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      Real database &amp; activity retention signals for 0Machine users
+                    <p className="text-xs text-[#71717A] mt-0.5">
+                      Retention signals computed from account and activity logs
                     </p>
                   </div>
-                  <div className="text-[10px] text-gray-500 font-mono">
-                    Click any card to filter users table
+                  <div className="text-xs text-[#71717A]">
+                    Select a signal to filter directory
                   </div>
                 </div>
 
@@ -2292,15 +2278,16 @@ export default function AdminDashboard() {
                       setRiskFilter("never_returned");
                       setActiveTab("subscriptions");
                     }}
-                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-amber-500/30 transition-all cursor-pointer"
+                    className="text-left p-5 rounded-lg border bg-[#18181B]/60 border-white/[0.08] hover:bg-[#18181B] hover:border-white/[0.14] transition-colors cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2">
-                      ⚠️ Signed up, never returned
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#A1A1AA] mb-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] flex-shrink-0" />
+                      <span>Signed up, never returned</span>
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">
+                    <div className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                       {neverReturnedUsers.length}
                     </div>
-                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">
+                    <p className="text-xs text-[#71717A] mt-1.5 leading-snug">
                       No activity after first 24 hours
                     </p>
                   </button>
@@ -2311,16 +2298,17 @@ export default function AdminDashboard() {
                       setRiskFilter("never_activated");
                       setActiveTab("subscriptions");
                     }}
-                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-amber-500/30 transition-all cursor-pointer"
+                    className="text-left p-5 rounded-lg border bg-[#18181B]/60 border-white/[0.08] hover:bg-[#18181B] hover:border-white/[0.14] transition-colors cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2">
-                      ⚠️ Registered, never activated
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#A1A1AA] mb-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] flex-shrink-0" />
+                      <span>Registered, never activated</span>
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">
+                    <div className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                       {neverActivatedUsers.length}
                     </div>
-                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">
-                      Zero calculator / AI / project usage
+                    <p className="text-xs text-[#71717A] mt-1.5 leading-snug">
+                      No calculator, AI, or project usage
                     </p>
                   </button>
 
@@ -2330,15 +2318,16 @@ export default function AdminDashboard() {
                       setRiskFilter("inactive_pro");
                       setActiveTab("subscriptions");
                     }}
-                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-red-500/30 transition-all cursor-pointer"
+                    className="text-left p-5 rounded-lg border bg-[#18181B]/60 border-white/[0.08] hover:bg-[#18181B] hover:border-white/[0.14] transition-colors cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold text-red-400 uppercase tracking-wider mb-2">
-                      ⚠️ Inactive Pro (14+ days)
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#A1A1AA] mb-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E5484D] flex-shrink-0" />
+                      <span>Inactive Pro (14+ days)</span>
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">
+                    <div className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                       {inactiveProUsers.length}
                     </div>
-                    <p className="text-xs text-red-400 font-bold mt-1.5">
+                    <p className="text-xs text-[#E5484D] font-medium tabular-nums mt-1.5">
                       ${inactiveProMRR} MRR at churn risk
                     </p>
                   </button>
@@ -2349,40 +2338,40 @@ export default function AdminDashboard() {
                       setRiskFilter("highly_active");
                       setActiveTab("subscriptions");
                     }}
-                    className="text-left p-5 rounded-2xl border bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-green-500/30 transition-all cursor-pointer"
+                    className="text-left p-5 rounded-lg border bg-[#18181B]/60 border-white/[0.08] hover:bg-[#18181B] hover:border-white/[0.14] transition-colors cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold text-green-400 uppercase tracking-wider mb-2">
-                      🔥 Highly Active Users
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#A1A1AA] mb-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63] flex-shrink-0" />
+                      <span>Highly active users</span>
                     </div>
-                    <div className="text-3xl font-black text-white font-[Outfit]">
+                    <div className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                       {highlyActiveUsers.length}
                     </div>
-                    <p className="text-xs text-gray-400 mt-1.5 leading-snug">
+                    <p className="text-xs text-[#71717A] mt-1.5 leading-snug">
                       Multi-day workflow or AI usage
                     </p>
                   </button>
                 </div>
               </div>
 
-              {/* SECTION 2 — LIVE RECENT ACTIVITY FEED + REVENUE SUMMARY */}
+              {/* Activity feed & revenue snapshot */}
               <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
                 {/* Live Recent Activity Feed (3 cols) */}
-                <div className="lg:col-span-3 bg-white/5 border border-white/5 rounded-2xl p-6 flex flex-col">
-                  <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-white/5">
+                <div className="lg:col-span-3 bg-[#111113] border border-white/[0.08] rounded-xl p-6 flex flex-col">
+                  <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-white/[0.08]">
                     <div className="flex items-center gap-2.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#B1FA63] animate-pulse" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63] flex-shrink-0" />
                       <div>
-                        <h3 className="text-base font-bold text-white font-[Outfit] flex items-center gap-2">
-                          <Activity size={16} className="text-[#B1FA63]" />
-                          <span>Live Recent Activity Feed</span>
+                        <h3 className="text-sm font-medium text-[#FAFAFA]">
+                          Live activity feed
                         </h3>
-                        <p className="text-[11px] text-gray-400">
-                          Real-time storefront &amp; product events from Supabase Realtime
+                        <p className="text-xs text-[#71717A]">
+                          Recent storefront and product events from Supabase Realtime
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-mono text-gray-500">
-                      Latest {Math.min(18, analyticsEvents.length)} events
+                    <span className="text-xs font-mono tabular-nums text-[#71717A]">
+                      Latest {Math.min(18, analyticsEvents.length)}
                     </span>
                   </div>
 
@@ -2425,12 +2414,12 @@ export default function AdminDashboard() {
 
                 {/* Subscriptions & Storage Snapshot (2 cols) */}
                 <div className="lg:col-span-2 space-y-6">
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6 space-y-4">
+                  <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 space-y-4">
                     <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                      <h3 className="text-base font-bold text-white font-[Outfit]">
-                        💰 Revenue Snapshot
+                      <h3 className="text-sm font-medium text-[#FAFAFA]">
+                        Revenue snapshot
                       </h3>
-                      <div className="flex items-center gap-1 bg-[#141715] border border-white/10 p-0.5 rounded-lg text-[10px]">
+                      <div className="flex items-center gap-1 bg-[#18181B] border border-white/10 p-0.5 rounded-lg text-[10px]">
                         {["7d", "30d", "all"].map((tf) => (
                           <button
                             key={tf}
@@ -2449,21 +2438,21 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                      <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                         <span className="text-gray-400">Free Users</span>
                         <div className="text-xl font-bold text-white mt-1">{freeUsersCount}</div>
                       </div>
-                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                      <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                         <span className="text-gray-400">Pro / Trial</span>
                         <div className="text-xl font-bold text-[#FE7733] mt-1">{proUsersCount}</div>
                       </div>
-                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                      <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                         <span className="text-gray-400">New Upgrades</span>
                         <div className="text-xl font-bold text-blue-400 mt-1">
                           {periodNewUpgrades}
                         </div>
                       </div>
-                      <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                      <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                         <span className="text-gray-400">Current MRR</span>
                         <div className="text-xl font-bold text-[#B1FA63] mt-1">${currentMRR}</div>
                       </div>
@@ -2471,7 +2460,7 @@ export default function AdminDashboard() {
                   </div>
 
                   {/* Table Storage Breakdown */}
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                  <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
                     <h3 className="text-sm font-bold text-white font-[Outfit] mb-3">
                       PostgreSQL Table Storage
                     </h3>
@@ -2481,7 +2470,7 @@ export default function AdminDashboard() {
                         .map(([tbl, bytes]) => (
                           <div
                             key={tbl}
-                            className="flex justify-between items-center bg-white/[0.02] border border-white/5 px-3 py-2 rounded-xl text-xs"
+                            className="flex justify-between items-center bg-[#18181B]/50 border border-white/[0.08] px-3 py-2 rounded-xl text-xs"
                           >
                             <span className="font-mono text-gray-200 truncate">{tbl}</span>
                             <span className="font-mono text-gray-500">
@@ -2502,11 +2491,11 @@ export default function AdminDashboard() {
           {activeTab === "subscriptions" && (
             <div className="space-y-6">
               {/* Revenue Metrics Header */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 space-y-5">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/5 pb-4">
                   <div>
-                    <h3 className="text-xl font-bold text-white font-[Outfit]">
-                      💰 Customers &amp; Subscriptions
+                    <h3 className="text-base font-medium text-[#FAFAFA]">
+                      Customers &amp; subscriptions
                     </h3>
                     <p className="text-xs text-gray-400 mt-0.5">
                       Joined Auth + Billing + AI Wallet directory with manual VIP overrides &amp;
@@ -2541,7 +2530,7 @@ export default function AdminDashboard() {
                           key={tf.id}
                           type="button"
                           onClick={() => setSubDateFilter(tf.id)}
-                          className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
                             subDateFilter === tf.id
                               ? "bg-accent-500 text-white font-semibold"
                               : "text-gray-400 hover:text-white"
@@ -2555,25 +2544,25 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                  <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Total Users</span>
                     <div className="text-2xl font-bold text-white mt-1">{totalUsersCount}</div>
                   </div>
-                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                  <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Free Tier</span>
                     <div className="text-2xl font-bold text-gray-200 mt-1">{freeUsersCount}</div>
                   </div>
-                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                  <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Active / Pro</span>
                     <div className="text-2xl font-bold text-[#FE7733] mt-1">
                       {activeSubsCountFull}
                     </div>
                   </div>
-                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                  <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Current MRR</span>
                     <div className="text-2xl font-bold text-[#B1FA63] mt-1">${currentMRR}</div>
                   </div>
-                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                  <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">
                       Cancellations ({subDateFilter})
                     </span>
@@ -2581,7 +2570,7 @@ export default function AdminDashboard() {
                       {periodCancellations}
                     </div>
                   </div>
-                  <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl">
+                  <div className="bg-[#18181B]/50 border border-white/[0.08] p-3.5 rounded-xl">
                     <span className="text-[11px] text-gray-400">Past Due ({subDateFilter})</span>
                     <div className="text-2xl font-bold text-amber-400 mt-1">
                       {periodFailedPayments}
@@ -2591,7 +2580,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* Users Directory Table */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden space-y-5">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden space-y-5">
                 {/* Search + Plan Filter + Risk Filter Bar */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/5 pb-4">
                   <div className="relative flex-1 max-w-md">
@@ -2604,7 +2593,7 @@ export default function AdminDashboard() {
                       value={userSearchQuery}
                       onChange={(e) => setUserSearchQuery(e.target.value)}
                       placeholder="Search email, user UUID, or Stripe cus_..."
-                      className="w-full bg-[#141715] border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                      className="w-full bg-[#18181B] border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                     />
                   </div>
 
@@ -2621,7 +2610,7 @@ export default function AdminDashboard() {
                         key={pf.id}
                         type="button"
                         onClick={() => setPlanFilter(pf.id)}
-                        className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer ${
                           planFilter === pf.id
                             ? "bg-[#FE7733]/20 border-[#FE7733]/50 text-white"
                             : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
@@ -2636,26 +2625,26 @@ export default function AdminDashboard() {
                 {/* Retention Signal Filter Pills */}
                 <div className="flex flex-wrap gap-1.5 text-xs">
                   {[
-                    { id: "all", label: `All Signals (${usersList.length})` },
+                    { id: "all", label: `All signals (${usersList.length})` },
                     {
                       id: "never_returned",
-                      label: `⚠️ Never Returned (${neverReturnedUsers.length})`,
+                      label: `Never returned (${neverReturnedUsers.length})`,
                     },
                     {
                       id: "never_activated",
-                      label: `⚠️ Never Activated (${neverActivatedUsers.length})`,
+                      label: `Never activated (${neverActivatedUsers.length})`,
                     },
-                    { id: "inactive_pro", label: `⚠️ Inactive Pro (${inactiveProUsers.length})` },
+                    { id: "inactive_pro", label: `Inactive Pro (${inactiveProUsers.length})` },
                     {
                       id: "highly_active",
-                      label: `🔥 Highly Active (${highlyActiveUsers.length})`,
+                      label: `Highly active (${highlyActiveUsers.length})`,
                     },
                   ].map((f) => (
                     <button
                       key={f.id}
                       type="button"
                       onClick={() => setRiskFilter(f.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                         riskFilter === f.id
                           ? "bg-white/15 border-white/30 text-white"
                           : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
@@ -2669,7 +2658,7 @@ export default function AdminDashboard() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                      <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                         <th className="py-3 px-3">User Email</th>
                         <th className="py-3 px-3">Plan</th>
                         <th className="py-3 px-3">Status</th>
@@ -2777,7 +2766,7 @@ export default function AdminDashboard() {
                           <td colSpan="9" className="py-12 text-center text-gray-400 font-medium">
                             {isLocalMockSession
                               ? "Sign in with your real Admin Email or Google account to load all registered users."
-                              : "✓ No users matching current search & filter."}
+                              : "No users match the current search and filter"}
                           </td>
                         </tr>
                       )}
@@ -2802,7 +2791,7 @@ export default function AdminDashboard() {
           {/* ========================================== */}
           {activeTab === "messages" && (
             <div className="space-y-6">
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
                 <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">
                   Support &amp; Request Inquiries
                 </h3>
@@ -2811,7 +2800,7 @@ export default function AdminDashboard() {
                   {messages.map((msg) => (
                     <div
                       key={msg.id}
-                      className={`border p-5 rounded-2xl backdrop-blur-xl transition-all ${
+                      className={`border p-5 rounded-xl  transition-colors ${
                         msg.status === "unread"
                           ? "bg-accent-500/[0.03] border-accent-500/25"
                           : "bg-white/[0.01] border-white/5 opacity-80"
@@ -2891,11 +2880,11 @@ export default function AdminDashboard() {
             <div className="space-y-8">
               {/* AI Economics KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 font-medium">
                     Total Purchased / Gifted
                   </span>
-                  <div className="text-3xl font-black text-white font-[Outfit] mt-1.5">
+                  <div className="text-3xl font-semibold tabular-nums text-white font-[Outfit] mt-1.5">
                     {aiSummary.totalPurchased} <span className="text-sm text-gray-400">cr</span>
                   </div>
                   <p className="text-[11px] text-gray-400 mt-1">
@@ -2903,11 +2892,11 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 font-medium">
                     Total Credits Consumed
                   </span>
-                  <div className="text-3xl font-black text-[#FE7733] font-[Outfit] mt-1.5">
+                  <div className="text-3xl font-semibold tabular-nums text-[#FE7733] font-[Outfit] mt-1.5">
                     {aiSummary.totalUsed} <span className="text-sm text-gray-400">cr</span>
                   </div>
                   <p className="text-[11px] text-gray-400 mt-1">
@@ -2915,18 +2904,18 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 font-medium">
                     Remaining Wallet Balance
                   </span>
-                  <div className="text-3xl font-black text-[#B1FA63] font-[Outfit] mt-1.5">
+                  <div className="text-3xl font-semibold tabular-nums text-[#B1FA63] font-[Outfit] mt-1.5">
                     {aiSummary.totalBalance} <span className="text-sm text-gray-400">cr</span>
                   </div>
                   <p className="text-[11px] text-gray-400 mt-1">Never-expiring user balance pool</p>
                 </div>
 
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-5">
-                  <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                  <span className="text-xs font-semibold text-gray-500 font-medium">
                     Live Recharge Packs
                   </span>
                   <div className="text-lg font-bold text-white font-[Outfit] mt-2">
@@ -2939,7 +2928,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* Recraft V4.1 Flash V2 — Live API Usage & Recharge Alerts */}
-              <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-5">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 space-y-5">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/5 pb-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -2952,7 +2941,7 @@ export default function AdminDashboard() {
                       </span>
                       {recraftStatus && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-medium border ${
                             !recraftStatus.ok
                               ? "bg-white/5 text-gray-400 border-white/10"
                               : recraftStatus.status === "empty" || recraftStatus.status === "critical"
@@ -2996,7 +2985,7 @@ export default function AdminDashboard() {
                       href={recraftStatus?.rechargeUrl || "https://www.recraft.ai/profile/api"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FE7733] hover:bg-[#e5682a] text-[#09090B] text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FE7733] hover:bg-[#E86522] text-[#09090B] text-xs font-bold"
                     >
                       <span>Recharge Recraft</span>
                       <ExternalLink size={13} />
@@ -3010,7 +2999,7 @@ export default function AdminDashboard() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <div className="flex items-baseline gap-2.5">
-                          <span className="text-3xl font-black text-white font-[Outfit]">
+                          <span className="text-3xl font-semibold tabular-nums text-white font-[Outfit]">
                             ${Number(recraftStatus.balanceUsd || 0).toFixed(2)}
                           </span>
                           <span className="text-xs font-mono text-gray-400">
@@ -3023,7 +3012,7 @@ export default function AdminDashboard() {
                       </div>
                       <div className="w-full h-2.5 rounded-full bg-white/5 overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${
+                          className={`h-full rounded-full transition-colors duration-300 ${
                             recraftStatus.status === "empty" || recraftStatus.status === "critical"
                               ? "bg-red-500"
                               : recraftStatus.status === "low"
@@ -3045,21 +3034,21 @@ export default function AdminDashboard() {
 
                     {/* Usage & Burn Rate Grid */}
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
-                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                      <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-xl p-3.5">
+                        <div className="text-[10px] font-medium text-gray-500 font-semibold">
                           Est. Images Left
                         </div>
-                        <div className="text-xl font-black text-[#B1FA63] font-[Outfit] mt-1">
+                        <div className="text-xl font-semibold tabular-nums text-[#B1FA63] font-[Outfit] mt-1">
                           ~{Number(recraftStatus.estimatedImagesRemaining || 0).toLocaleString()}
                         </div>
                         <div className="text-[10px] text-gray-500 mt-0.5 font-mono">at 7 units/img</div>
                       </div>
 
-                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
-                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                      <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-xl p-3.5">
+                        <div className="text-[10px] font-medium text-gray-500 font-semibold">
                           24h Usage
                         </div>
-                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                        <div className="text-xl font-semibold tabular-nums text-white font-[Outfit] mt-1">
                           {recraftStatus.generations24h || 0}
                         </div>
                         <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
@@ -3067,11 +3056,11 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
-                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                      <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-xl p-3.5">
+                        <div className="text-[10px] font-medium text-gray-500 font-semibold">
                           7d Usage
                         </div>
-                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                        <div className="text-xl font-semibold tabular-nums text-white font-[Outfit] mt-1">
                           {recraftStatus.generations7d || 0}
                         </div>
                         <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
@@ -3079,11 +3068,11 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
-                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                      <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-xl p-3.5">
+                        <div className="text-[10px] font-medium text-gray-500 font-semibold">
                           30d Usage
                         </div>
-                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                        <div className="text-xl font-semibold tabular-nums text-white font-[Outfit] mt-1">
                           {recraftStatus.generations30d || 0}
                         </div>
                         <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
@@ -3091,11 +3080,11 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5 col-span-2 sm:col-span-1">
-                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                      <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-xl p-3.5 col-span-2 sm:col-span-1">
+                        <div className="text-[10px] font-medium text-gray-500 font-semibold">
                           Est. Runway
                         </div>
-                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                        <div className="text-xl font-semibold tabular-nums text-white font-[Outfit] mt-1">
                           {typeof recraftStatus.estimatedDaysRemaining === "number"
                             ? `${recraftStatus.estimatedDaysRemaining}d`
                             : "—"}
@@ -3107,7 +3096,7 @@ export default function AdminDashboard() {
                     </div>
                   </>
                 ) : (
-                  <div className="rounded-xl bg-white/[0.03] border border-white/5 p-4 text-xs text-gray-400">
+                  <div className="rounded-xl bg-[#18181B]/60 border border-white/[0.08] p-4 text-xs text-gray-400">
                     {isLocalMockSession
                       ? "Sign in with your real Admin account to inspect the live Recraft V4.1 Flash V2 API balance and usage."
                       : recraftStatus?.error || "Click Refresh Balance to fetch live Recraft API usage."}
@@ -3141,7 +3130,7 @@ export default function AdminDashboard() {
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* + Gift AI Credits Form */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit space-y-4">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 h-fit space-y-4">
                   <div className="flex items-center gap-2">
                     <Gift size={18} className="text-[#B1FA63]" />
                     <h3 className="text-lg font-bold text-white font-[Outfit]">
@@ -3159,7 +3148,7 @@ export default function AdminDashboard() {
                       <select
                         value={giftTargetUserId}
                         onChange={(e) => setGiftTargetUserId(e.target.value)}
-                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                        className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                       >
                         <option value="">— Choose registered user —</option>
                         {usersList.map((u) => (
@@ -3196,7 +3185,7 @@ export default function AdminDashboard() {
                         max={10000}
                         value={giftAmount}
                         onChange={(e) => setGiftAmount(Number(e.target.value))}
-                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                        className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
                       />
                     </div>
 
@@ -3209,7 +3198,7 @@ export default function AdminDashboard() {
                         value={giftNote}
                         onChange={(e) => setGiftNote(e.target.value)}
                         placeholder="e.g. VIP Creator Bonus / Support Gift"
-                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                        className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                       />
                     </div>
 
@@ -3217,7 +3206,7 @@ export default function AdminDashboard() {
                       type="button"
                       disabled={actionBusy || !giftTargetUserId}
                       onClick={() => handleGiftCredits(giftTargetUserId, giftAmount, giftNote)}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#B1FA63] hover:bg-[#9ee850] disabled:opacity-50 text-[#0B0D0C] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#B1FA63] hover:bg-[#A0EB52] disabled:opacity-50 text-[#09090B] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <Gift size={14} />
                       <span>{actionBusy ? "Granting Credits..." : `Grant +${giftAmount} Credits`}</span>
@@ -3226,7 +3215,7 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Recent AI Credit Ledger Table */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 lg:col-span-2 overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div>
                       <h3 className="text-lg font-bold text-white font-[Outfit]">
@@ -3245,13 +3234,13 @@ export default function AdminDashboard() {
                       onClick={handleRunAiCreditRecovery}
                       className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white cursor-pointer"
                     >
-                      {actionBusy ? "Running Sweep..." : "↺ Sweep Stale AI Leases"}
+                      {actionBusy ? "Running Sweep..." : "Sweep Stale AI Leases"}
                     </button>
                   </div>
                   <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                        <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                           <th className="py-2.5 px-3">Time</th>
                           <th className="py-2.5 px-3">User</th>
                           <th className="py-2.5 px-3 text-center">Delta</th>
@@ -3323,7 +3312,7 @@ export default function AdminDashboard() {
             <div className="space-y-8">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Create Stripe Promotion Code */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 h-fit">
                   <div className="flex items-center gap-2 mb-2">
                     <Tag size={18} className="text-[#FE7733]" />
                     <h3 className="text-lg font-bold text-white font-[Outfit]">
@@ -3351,7 +3340,7 @@ export default function AdminDashboard() {
                         }
                         placeholder="e.g. META30 or XTOOLVIP"
                         maxLength={24}
-                        className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono uppercase focus:outline-none focus:border-[#FE7733]"
+                        className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono uppercase focus:outline-none focus:border-[#FE7733]"
                         required
                       />
                     </div>
@@ -3364,7 +3353,7 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             setPromoForm({ ...promoForm, discountType: e.target.value })
                           }
-                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                          className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                         >
                           <option value="percent">% Percent Off</option>
                           <option value="amount">$ Fixed USD Off</option>
@@ -3384,7 +3373,7 @@ export default function AdminDashboard() {
                             onChange={(e) =>
                               setPromoForm({ ...promoForm, percentOff: Number(e.target.value) })
                             }
-                            className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                            className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
                             required
                           />
                         ) : (
@@ -3396,7 +3385,7 @@ export default function AdminDashboard() {
                             onChange={(e) =>
                               setPromoForm({ ...promoForm, amountOffUsd: Number(e.target.value) })
                             }
-                            className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                            className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
                             required
                           />
                         )}
@@ -3409,7 +3398,7 @@ export default function AdminDashboard() {
                         <select
                           value={promoForm.duration}
                           onChange={(e) => setPromoForm({ ...promoForm, duration: e.target.value })}
-                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                          className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                         >
                           <option value="once">First Invoice Only</option>
                           <option value="repeating">Multi-Month</option>
@@ -3429,7 +3418,7 @@ export default function AdminDashboard() {
                             setPromoForm({ ...promoForm, maxRedemptions: e.target.value })
                           }
                           placeholder="Unlimited"
-                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                          className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
                         />
                       </div>
                     </div>
@@ -3450,7 +3439,7 @@ export default function AdminDashboard() {
                               durationInMonths: Number(e.target.value),
                             })
                           }
-                          className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+                          className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
                         />
                       </div>
                     )}
@@ -3467,7 +3456,7 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Live Stripe Promo Codes Table */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden space-y-6">
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 lg:col-span-2 overflow-hidden space-y-6">
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-lg font-bold text-white font-[Outfit]">
@@ -3485,7 +3474,7 @@ export default function AdminDashboard() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                        <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                           <th className="py-2.5 px-3">Code</th>
                           <th className="py-2.5 px-3">Discount</th>
                           <th className="py-2.5 px-3">Duration</th>
@@ -3567,7 +3556,7 @@ export default function AdminDashboard() {
                       {BUILT_IN_TRIAL_CODES.map((tc) => (
                         <div
                           key={tc.code}
-                          className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col justify-between"
+                          className="p-3 rounded-xl bg-[#18181B]/50 border border-white/[0.08] flex flex-col justify-between"
                         >
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-mono font-bold text-white">{tc.code}</span>
@@ -3591,7 +3580,7 @@ export default function AdminDashboard() {
           {activeTab === "gateways" && (
             <div className="space-y-8">
               {/* Top Security & Architecture Banner */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2.5">
                     <CreditCard size={20} className="text-[#FE7733]" />
@@ -3600,8 +3589,8 @@ export default function AdminDashboard() {
                   <p className="text-xs text-gray-400 mt-1 max-w-2xl leading-relaxed">
                     Enable or disable payment providers across{" "}
                     <code className="text-gray-200">0machine.com</code> and{" "}
-                    <code className="text-gray-200">app.0machine.com</code> (Pro/Starter
-                    Subscriptions &amp; AI Credit Packs). Secret keys are encrypted at rest with{" "}
+                    <code className="text-gray-200">app.0machine.com</code>{" "}
+                    (Pro/Starter Subscriptions &amp; AI Credit Packs). Secret keys are encrypted at rest with{" "}
                     <strong className="text-[#B1FA63]">AES-256-GCM</strong> and never exposed to
                     client browsers.
                   </p>
@@ -3625,68 +3614,56 @@ export default function AdminDashboard() {
                   const draft = gatewayDrafts[gw.id] || {};
                   const currentMode = draft.mode || gw.mode || "live";
                   const webhookFullUrl = `https://www.0machine.com${gw.webhookPath || `/api/webhooks/${gw.id}`}`;
-                  const iconBadge =
-                    gw.id === "stripe"
-                      ? "💳"
-                      : gw.id === "paypal"
-                      ? "🅿️"
-                      : gw.id === "nowpayments"
-                      ? "₿"
-                      : "⚡";
+                  const GatewayIcon = gw.id === "stripe" ? CreditCard : gw.id === "nowpayments" ? Coins : Zap;
 
                   return (
                     <div
                       key={gw.id}
-                      className={`rounded-2xl border transition-all ${
+                      className={`rounded-xl border transition-colors ${
                         gw.enabled
-                          ? "bg-[#121614] border-[#B1FA63]/30 shadow-[0_8px_30px_rgba(177,250,99,0.05)]"
-                          : "bg-white/[0.03] border-white/[0.07]"
+                          ? "bg-[#111113] border-white/[0.14]"
+                          : "bg-[#111113] border-white/[0.08]"
                       }`}
                     >
                       {/* Card Header Row */}
-                      <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="flex items-start gap-3.5">
-                          <div className="w-11 h-11 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-xl flex-shrink-0">
-                            {iconBadge}
+                      <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-[#18181B] border border-white/[0.08] flex items-center justify-center text-[#A1A1AA] flex-shrink-0">
+                            <GatewayIcon size={16} strokeWidth={1.6} />
                           </div>
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-base font-bold text-white font-[Outfit]">
+                              <h4 className="text-sm font-medium text-[#FAFAFA]">
                                 {gw.display_name}
                               </h4>
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                                  gw.enabled
-                                    ? "bg-[#B1FA63]/15 text-[#B1FA63] border border-[#B1FA63]/35"
-                                    : "bg-white/[0.05] text-gray-400 border border-white/10"
+                                className={`inline-flex items-center gap-1.5 text-xs font-mono ${
+                                  gw.enabled ? "text-[#B1FA63]" : "text-[#71717A]"
                                 }`}
                               >
-                                {gw.enabled ? "ACTIVE" : "DISABLED"}
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    gw.enabled ? "bg-[#B1FA63]" : "bg-[#52525B]"
+                                  }`}
+                                />
+                                {gw.enabled ? "Active" : "Disabled"}
                               </span>
-                              <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                                  gw.mode === "sandbox"
-                                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                                    : "bg-blue-500/15 text-blue-300 border border-blue-500/30"
-                                }`}
-                              >
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#18181B] border border-white/[0.08] text-[11px] font-mono text-[#A1A1AA]">
                                 {gw.mode || "live"}
                               </span>
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
-                                  gw.isConfigured
-                                    ? "bg-emerald-500/15 text-emerald-300"
-                                    : "bg-amber-500/15 text-amber-300"
+                                className={`text-xs font-mono ${
+                                  gw.isConfigured ? "text-[#A1A1AA]" : "text-[#F59E0B]"
                                 }`}
                               >
                                 {gw.isConfigured
                                   ? gw.usingEnvFallback
-                                    ? "✓ Connected (Vercel Env)"
-                                    : "✓ Connected (Encrypted Vault)"
-                                  : "⚠️ Keys Needed"}
+                                    ? "Connected (env)"
+                                    : "Connected (vault)"
+                                  : "Keys needed"}
                               </span>
                             </div>
-                            <p className="text-xs text-gray-400 mt-1">{gw.subtitle}</p>
+                            <p className="text-xs text-[#71717A] mt-1">{gw.subtitle}</p>
                           </div>
                         </div>
 
@@ -3719,7 +3696,7 @@ export default function AdminDashboard() {
                             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                               gw.enabled
                                 ? "bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/25"
-                                : "bg-[#B1FA63] hover:bg-[#9ee850] text-[#0B0D0C]"
+                                : "bg-[#B1FA63] hover:bg-[#A0EB52] text-[#09090B]"
                             }`}
                           >
                             {gw.enabled ? "Disable" : "Enable"}
@@ -3731,8 +3708,8 @@ export default function AdminDashboard() {
                       {isExpanded && (
                         <div className="px-5 sm:px-6 pb-6 pt-4 border-t border-white/[0.07] space-y-4 bg-black/20 rounded-b-2xl">
                           {gw.id === "stripe" && (
-                            <div className="p-3.5 rounded-xl bg-[#B1FA63]/10 border border-[#B1FA63]/25 text-xs text-[#E4F7CE]">
-                              <strong>✨ Stripe Dynamic Payment Methods Enabled:</strong> Apple Pay,
+                            <div className="p-3.5 rounded-lg bg-[#18181B] border border-white/[0.08] text-xs text-[#A1A1AA]">
+                              <strong className="text-[#FAFAFA] font-medium">Stripe dynamic payment methods active:</strong> Apple Pay,
                               Google Pay, Link, PayPal-via-Stripe, Klarna, and Cards automatically
                               appear at checkout based on your{" "}
                               <a
@@ -3758,7 +3735,7 @@ export default function AdminDashboard() {
                                 onChange={(e) =>
                                   updateGatewayDraft(gw.id, "mode", e.target.value)
                                 }
-                                className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                                className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                               >
                                 <option value="live">Live Production</option>
                                 <option value="sandbox">Sandbox / Test Mode</option>
@@ -3776,7 +3753,7 @@ export default function AdminDashboard() {
                                   type="text"
                                   readOnly
                                   value={webhookFullUrl}
-                                  className="flex-1 bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-gray-300 font-mono"
+                                  className="flex-1 bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-gray-300 font-mono"
                                 />
                                 <button
                                   type="button"
@@ -3813,7 +3790,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("stripe", "secret_key", e.target.value)
                                   }
                                   placeholder="rk_live_... or sk_live_... (leave blank to keep current)"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                               <div>
@@ -3831,7 +3808,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("stripe", "webhook_secret", e.target.value)
                                   }
                                   placeholder="whsec_... (leave blank to keep current)"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                             </div>
@@ -3854,7 +3831,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("paypal", "client_id", e.target.value)
                                   }
                                   placeholder="PayPal REST App Client ID"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                               <div>
@@ -3872,7 +3849,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("paypal", "client_secret", e.target.value)
                                   }
                                   placeholder="Encrypted AES-256-GCM secret"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                               <div>
@@ -3890,7 +3867,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("paypal", "webhook_id", e.target.value)
                                   }
                                   placeholder="Instant return capture works automatically"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                             </div>
@@ -3913,7 +3890,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("nowpayments", "api_key", e.target.value)
                                   }
                                   placeholder="From NOWPayments Store Settings → API Keys"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                               <div>
@@ -3931,7 +3908,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("nowpayments", "ipn_secret", e.target.value)
                                   }
                                   placeholder="From NOWPayments Store Settings → IPN Secret"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                             </div>
@@ -3954,7 +3931,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("razorpay", "key_id", e.target.value)
                                   }
                                   placeholder="rzp_live_..."
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                               <div>
@@ -3972,7 +3949,7 @@ export default function AdminDashboard() {
                                     updateGatewayDraft("razorpay", "key_secret", e.target.value)
                                   }
                                   placeholder="Encrypted AES-256-GCM secret"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                               <div>
@@ -3994,7 +3971,7 @@ export default function AdminDashboard() {
                                     )
                                   }
                                   placeholder="Razorpay Webhook HMAC secret"
-                                  className="w-full bg-[#141715] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
+                                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
                                 />
                               </div>
                             </div>
@@ -4005,9 +3982,9 @@ export default function AdminDashboard() {
                               type="button"
                               disabled={actionBusy}
                               onClick={() => handleSaveGateway(gw)}
-                              className="px-4 py-2 rounded-xl bg-[#FE7733] hover:bg-[#e86725] text-white font-bold text-xs cursor-pointer"
+                              className="px-4 py-2 rounded-lg bg-[#FE7733] hover:bg-[#E86522] text-[#09090B] font-semibold text-xs transition-colors cursor-pointer"
                             >
-                              {actionBusy ? "Encrypting & Saving..." : "Save Gateway Credentials"}
+                              {actionBusy ? "Encrypting & saving..." : "Save gateway credentials"}
                             </button>
                           </div>
                         </div>
@@ -4018,14 +3995,14 @@ export default function AdminDashboard() {
               </div>
 
               {/* Recent Multi-Gateway Webhook Ledger */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden">
                 <h3 className="text-base font-bold text-white font-[Outfit] mb-3">
                   Recent Multi-Gateway Webhook Fulfillment Log
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                      <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                         <th className="py-2.5 px-3">Time</th>
                         <th className="py-2.5 px-3">Provider</th>
                         <th className="py-2.5 px-3">Event Type</th>
@@ -4075,7 +4052,7 @@ export default function AdminDashboard() {
           {activeTab === "designs" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               {/* Upload Single Vector Asset */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit space-y-4">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 h-fit space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-bold text-white font-[Outfit]">Add Vector Asset</h3>
                   <button
@@ -4096,7 +4073,7 @@ export default function AdminDashboard() {
                       value={designForm.title}
                       onChange={(e) => setDesignForm({ ...designForm, title: e.target.value })}
                       placeholder="e.g. Montessori Wooden Lantern"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
                     />
                   </div>
@@ -4108,7 +4085,7 @@ export default function AdminDashboard() {
                         type="text"
                         value={designForm.category}
                         onChange={(e) => setDesignForm({ ...designForm, category: e.target.value })}
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                        className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                         required
                       />
                     </div>
@@ -4137,7 +4114,7 @@ export default function AdminDashboard() {
                       value={designForm.file_url}
                       onChange={(e) => setDesignForm({ ...designForm, file_url: e.target.value })}
                       placeholder="https://drive.google.com/..."
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
                     />
                   </div>
@@ -4151,7 +4128,7 @@ export default function AdminDashboard() {
                         setDesignForm({ ...designForm, thumbnail_url: e.target.value })
                       }
                       placeholder="https://..."
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
 
@@ -4164,7 +4141,7 @@ export default function AdminDashboard() {
                       value={designForm.tags}
                       onChange={(e) => setDesignForm({ ...designForm, tags: e.target.value })}
                       placeholder="decor, plywood, free"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
 
@@ -4179,7 +4156,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* Designs Library Directory */}
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden space-y-4">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 lg:col-span-2 overflow-hidden space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
                   <div>
                     <h3 className="text-lg font-bold text-white font-[Outfit]">
@@ -4201,17 +4178,17 @@ export default function AdminDashboard() {
                         value={designSearch}
                         onChange={(e) => setDesignSearch(e.target.value)}
                         placeholder="Search designs..."
-                        className="bg-[#141715] border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                        className="bg-[#18181B] border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                       />
                     </div>
 
                     <select
                       value={designCategoryFilter}
                       onChange={(e) => setDesignCategoryFilter(e.target.value)}
-                      className="bg-[#141715] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
+                      className="bg-[#18181B] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FE7733]"
                     >
                       <option value="all">All Categories</option>
-                      <option value="__free__">★ Free Samples Only</option>
+                      <option value="__free__">Free samples only</option>
                       {designCategories.map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
@@ -4224,7 +4201,7 @@ export default function AdminDashboard() {
                 <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                      <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                         <th className="py-3 px-3">Thumb</th>
                         <th className="py-3 px-3">Title</th>
                         <th className="py-3 px-3">Category</th>
@@ -4252,8 +4229,8 @@ export default function AdminDashboard() {
                                   className="w-10 h-10 object-cover rounded-lg border border-white/10"
                                 />
                               ) : (
-                                <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-lg flex items-center justify-center text-xs">
-                                  📁
+                                <div className="w-10 h-10 bg-[#18181B] border border-white/[0.08] rounded-lg flex items-center justify-center text-[#71717A]">
+                                  <FolderOpen size={16} strokeWidth={1.6} />
                                 </div>
                               )}
                             </td>
@@ -4345,7 +4322,7 @@ export default function AdminDashboard() {
           {/* ========================================== */}
           {activeTab === "blogs" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 h-fit lg:col-span-1">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 h-fit lg:col-span-1">
                 <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Write Blog Post</h3>
                 <form onSubmit={handleAddBlog} className="space-y-4">
                   <div>
@@ -4362,7 +4339,7 @@ export default function AdminDashboard() {
                         setBlogForm({ ...blogForm, title, slug });
                       }}
                       placeholder="How to quote laser cut jobs"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
                     />
                   </div>
@@ -4374,7 +4351,7 @@ export default function AdminDashboard() {
                       value={blogForm.slug}
                       onChange={(e) => setBlogForm({ ...blogForm, slug: e.target.value })}
                       placeholder="how-to-quote-laser-cut-jobs"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                       required
                     />
                   </div>
@@ -4388,7 +4365,7 @@ export default function AdminDashboard() {
                       value={blogForm.cover_image}
                       onChange={(e) => setBlogForm({ ...blogForm, cover_image: e.target.value })}
                       placeholder="https://image-hosting.com/blog-cover.jpg"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
 
@@ -4401,7 +4378,7 @@ export default function AdminDashboard() {
                       value={blogForm.excerpt}
                       onChange={(e) => setBlogForm({ ...blogForm, excerpt: e.target.value })}
                       placeholder="A short summary of the article for search results..."
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs resize-none"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs resize-none"
                     />
                   </div>
 
@@ -4414,7 +4391,7 @@ export default function AdminDashboard() {
                       value={blogForm.content}
                       onChange={(e) => setBlogForm({ ...blogForm, content: e.target.value })}
                       placeholder="Write your article here..."
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs font-mono"
+                      className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs font-mono"
                       required
                     />
                   </div>
@@ -4429,14 +4406,14 @@ export default function AdminDashboard() {
                 </form>
               </div>
 
-              <div className="bg-white/5 border border-white/5 rounded-2xl p-6 lg:col-span-2 overflow-hidden">
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 lg:col-span-2 overflow-hidden">
                 <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">
                   Published Blog Posts
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                      <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                         <th className="py-3 px-4">Title</th>
                         <th className="py-3 px-4">Slug</th>
                         <th className="py-3 px-4">Published Date</th>
@@ -4624,12 +4601,12 @@ export default function AdminDashboard() {
               return (
                 <div className="space-y-8">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 relative overflow-hidden">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 relative overflow-hidden">
                       <div className="flex justify-between items-start mb-2">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-gray-500 font-medium">
                           Live Active Users
                         </span>
-                        <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping mt-1.5" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#B1FA63] mt-2 flex-shrink-0" />
                       </div>
                       <h3 className="text-3xl font-bold text-white font-[Outfit]">
                         {liveSessions}
@@ -4639,9 +4616,9 @@ export default function AdminDashboard() {
                       </p>
                     </div>
 
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
                       <div className="flex justify-between items-start mb-2">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-gray-500 font-medium">
                           Pageviews (90d)
                         </span>
                         <span className="p-1.5 bg-accent-500/10 rounded-lg text-accent-400">
@@ -4652,24 +4629,19 @@ export default function AdminDashboard() {
                       <p className="text-[10px] text-gray-500 mt-2">Total tracked page loads</p>
                     </div>
 
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                          Unique Visitors
-                        </span>
-                        <span className="p-1.5 bg-purple-500/10 rounded-lg text-purple-400">
-                          <Users size={16} />
-                        </span>
-                      </div>
-                      <h3 className="text-3xl font-bold text-white font-[Outfit]">
+                      <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                      <span className="text-xs font-medium text-[#71717A]">
+                        Unique visitors
+                      </span>
+                      <h3 className="text-3xl font-medium text-[#FAFAFA] tabular-nums mt-2">
                         {uniqueVisitors}
                       </h3>
-                      <p className="text-[10px] text-gray-500 mt-2">Unique anonymous device IDs</p>
+                      <p className="text-xs text-[#71717A] mt-1.5">Unique anonymous device IDs</p>
                     </div>
 
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
                       <div className="flex justify-between items-start mb-2">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-gray-500 font-medium">
                           CTA Conversion Rate
                         </span>
                         <span className="p-1.5 bg-blue-500/10 rounded-lg text-blue-400">
@@ -4686,14 +4658,14 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden">
                       <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
                         Top Visited Pages
                       </h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                            <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                               <th className="py-2.5 px-4">Page Path</th>
                               <th className="py-2.5 px-4 text-right">Views</th>
                             </tr>
@@ -4719,14 +4691,14 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden">
                       <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
                         Top Traffic Referrers
                       </h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                            <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                               <th className="py-2.5 px-4">Referrer Source</th>
                               <th className="py-2.5 px-4 text-right">Visits</th>
                             </tr>
@@ -4735,7 +4707,7 @@ export default function AdminDashboard() {
                             {topReferrers.map(([ref, count]) => (
                               <tr key={ref} className="border-b border-white/5 hover:bg-white/[0.02]">
                                 <td className="py-3 px-4 font-semibold text-gray-300">
-                                  {ref === "direct" ? "📥 Direct Traffic" : ref}
+                                  {ref === "direct" ? "Direct traffic" : ref}
                                 </td>
                                 <td className="py-3 px-4 text-right text-white font-bold">
                                   {count}
@@ -4755,14 +4727,14 @@ export default function AdminDashboard() {
                     </div>
                   </div>
 
-                  <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                  <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden">
                     <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
                       CTA Button Click Breakdown
                     </h3>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                          <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                             <th className="py-2.5 px-4">Button Identifier (CTA Target)</th>
                             <th className="py-2.5 px-4 text-right">Click Count</th>
                           </tr>
@@ -4787,7 +4759,7 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden">
                       <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
                         Landing Page Section Engagement
                       </h3>
@@ -4795,7 +4767,7 @@ export default function AdminDashboard() {
                         {Object.entries(sectionViews).map(([secLabel, secCount]) => (
                           <div
                             key={secLabel}
-                            className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-3 rounded-xl"
+                            className="flex items-center justify-between bg-[#18181B]/50 border border-white/[0.08] p-3 rounded-xl"
                           >
                             <span className="text-gray-300 font-medium">{secLabel}</span>
                             <span className="font-mono font-bold text-white">{secCount}</span>
@@ -4804,14 +4776,14 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6 overflow-hidden">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 overflow-hidden">
                       <h3 className="text-base font-bold text-white font-[Outfit] mb-4">
                         UTM Campaign Attribution
                       </h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-white/10 text-gray-500 uppercase tracking-wider font-semibold">
+                            <tr className="border-b border-white/10 text-gray-500 font-medium font-semibold">
                               <th className="py-2.5 px-4">Source / Medium · Campaign</th>
                               <th className="py-2.5 px-4 text-right">Events</th>
                             </tr>
@@ -4923,7 +4895,7 @@ export default function AdminDashboard() {
 
               return (
                 <div className="space-y-8">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white/5 border border-white/5 p-4 rounded-2xl">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[#111113] border border-white/[0.08] p-4 rounded-xl">
                     <div>
                       <h3 className="text-lg font-bold text-white font-[Outfit]">
                         Conversion Funnel &amp; Pixel Analytics
@@ -4945,7 +4917,7 @@ export default function AdminDashboard() {
                           key={f.id}
                           type="button"
                           onClick={() => setFunnelDateFilter(f.id)}
-                          className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
                             funnelDateFilter === f.id
                               ? "bg-accent-500 text-white font-semibold"
                               : "text-gray-400 hover:text-white"
@@ -4958,101 +4930,100 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
-                      <div className="text-[10px] font-semibold text-accent-400 uppercase tracking-wider mb-1">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                      <div className="text-xs font-medium text-[#71717A] mb-2">
                         Step 1 — Signup
                       </div>
-                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                      <h4 className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                         {signupsCount}
                       </h4>
-                      <p className="text-xs text-gray-400 mt-1">Total Registrations</p>
-                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-gray-400">
-                        Signup CTA clicks: <strong className="text-white">{signupStartsCount}</strong>
+                      <p className="text-xs text-[#A1A1AA] mt-1">Total registrations</p>
+                      <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-[#71717A] tabular-nums">
+                        CTA clicks: <span className="text-[#FAFAFA] font-medium">{signupStartsCount}</span>
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
-                      <div className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider mb-1">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                      <div className="text-xs font-medium text-[#71717A] mb-2">
                         Step 2 — Activated
                       </div>
-                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                      <h4 className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                         {activatedCount}
                       </h4>
-                      <p className="text-xs text-gray-400 mt-1">Ran Calculation</p>
-                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-blue-400 font-semibold">
+                      <p className="text-xs text-[#A1A1AA] mt-1">Ran calculation</p>
+                      <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-[#A1A1AA] tabular-nums">
                         {signupToActivated}% conversion
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
-                      <div className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider mb-1">
-                        Step 3 — Pro Viewed
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                      <div className="text-xs font-medium text-[#71717A] mb-2">
+                        Step 3 — Pro viewed
                       </div>
-                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                      <h4 className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                         {proViewsCount}
                       </h4>
-                      <p className="text-xs text-gray-400 mt-1">Opened Pro Tool</p>
-                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-purple-400 font-semibold">
+                      <p className="text-xs text-[#A1A1AA] mt-1">Opened Pro tool</p>
+                      <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-[#A1A1AA] tabular-nums">
                         {activatedToProViewed}% conversion
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
-                      <div className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                      <div className="text-xs font-medium text-[#71717A] mb-2">
                         Step 4 — Checkout
                       </div>
-                      <h4 className="text-3xl font-black text-white font-[Outfit]">
+                      <h4 className="text-3xl font-medium text-[#FAFAFA] tabular-nums">
                         {checkoutsCount}
                       </h4>
-                      <p className="text-xs text-gray-400 mt-1">Clicked Upgrade</p>
-                      <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-amber-400 font-semibold">
+                      <p className="text-xs text-[#A1A1AA] mt-1">Clicked upgrade</p>
+                      <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-[#A1A1AA] tabular-nums">
                         {proViewedToCheckout}% conversion
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-amber-500/30 rounded-2xl p-5 bg-gradient-to-b from-amber-500/10 to-transparent">
-                      <div className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">
+                    <div className="bg-[#111113] border border-[#FE7733]/35 rounded-xl p-5">
+                      <div className="text-xs font-medium text-[#FE7733] mb-2">
                         Step 5 — Paid
                       </div>
-                      <h4 className="text-3xl font-black text-amber-400 font-[Outfit]">
+                      <h4 className="text-3xl font-medium text-[#FE7733] tabular-nums">
                         {paidCount}
                       </h4>
-                      <p className="text-xs text-gray-300 mt-1">Verified Subscribers</p>
-                      <div className="mt-4 pt-3 border-t border-white/10 text-[11px] text-amber-400 font-bold">
-                        {overallSignupToPaid}% overall conv.
+                      <p className="text-xs text-[#A1A1AA] mt-1">Verified subscribers</p>
+                      <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-[#FAFAFA] font-medium tabular-nums">
+                        {overallSignupToPaid}% overall
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                      <h3 className="text-base font-bold text-white font-[Outfit] mb-6 flex items-center gap-2">
-                        <TrendingUp size={18} className="text-accent-400" />
-                        <span>Funnel Conversion Rates</span>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
+                      <h3 className="text-sm font-medium text-[#FAFAFA] mb-5">
+                        Funnel conversion rates
                       </h3>
 
-                      <div className="space-y-5 text-xs">
+                      <div className="space-y-4 text-xs">
                         <div>
-                          <div className="flex justify-between mb-1.5 font-semibold">
-                            <span className="text-gray-300">Signup → Product Activation</span>
-                            <span className="text-blue-400">{signupToActivated}%</span>
+                          <div className="flex justify-between mb-1.5">
+                            <span className="text-[#A1A1AA]">Signup to activation</span>
+                            <span className="text-[#FAFAFA] font-mono tabular-nums">{signupToActivated}%</span>
                           </div>
-                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#18181B] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-blue-500 rounded-full"
+                              className="h-full bg-[#52525B] rounded-full"
                               style={{ width: `${Math.min(parseFloat(signupToActivated), 100)}%` }}
                             />
                           </div>
                         </div>
 
                         <div>
-                          <div className="flex justify-between mb-1.5 font-semibold">
-                            <span className="text-gray-300">Activation → Pro Feature Viewed</span>
-                            <span className="text-purple-400">{activatedToProViewed}%</span>
+                          <div className="flex justify-between mb-1.5">
+                            <span className="text-[#A1A1AA]">Activation to Pro viewed</span>
+                            <span className="text-[#FAFAFA] font-mono tabular-nums">{activatedToProViewed}%</span>
                           </div>
-                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#18181B] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-purple-500 rounded-full"
+                              className="h-full bg-[#52525B] rounded-full"
                               style={{
                                 width: `${Math.min(parseFloat(activatedToProViewed), 100)}%`,
                               }}
@@ -5061,15 +5032,15 @@ export default function AdminDashboard() {
                         </div>
 
                         <div>
-                          <div className="flex justify-between mb-1.5 font-semibold">
-                            <span className="text-gray-300">
-                              Pro Feature Viewed → Checkout Started
+                          <div className="flex justify-between mb-1.5">
+                            <span className="text-[#A1A1AA]">
+                              Pro viewed to checkout
                             </span>
-                            <span className="text-amber-400">{proViewedToCheckout}%</span>
+                            <span className="text-[#FAFAFA] font-mono tabular-nums">{proViewedToCheckout}%</span>
                           </div>
-                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#18181B] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-amber-500 rounded-full"
+                              className="h-full bg-[#71717A] rounded-full"
                               style={{
                                 width: `${Math.min(parseFloat(proViewedToCheckout), 100)}%`,
                               }}
@@ -5078,28 +5049,28 @@ export default function AdminDashboard() {
                         </div>
 
                         <div>
-                          <div className="flex justify-between mb-1.5 font-semibold">
-                            <span className="text-gray-300">
-                              Checkout Started → Paid Subscription
+                          <div className="flex justify-between mb-1.5">
+                            <span className="text-[#A1A1AA]">
+                              Checkout to paid
                             </span>
-                            <span className="text-green-400">{checkoutToPaid}%</span>
+                            <span className="text-[#FAFAFA] font-mono tabular-nums">{checkoutToPaid}%</span>
                           </div>
-                          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#18181B] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-green-500 rounded-full"
+                              className="h-full bg-[#B1FA63] rounded-full"
                               style={{ width: `${Math.min(parseFloat(checkoutToPaid), 100)}%` }}
                             />
                           </div>
                         </div>
 
-                        <div className="pt-3 border-t border-white/10">
-                          <div className="flex justify-between mb-1.5 font-bold text-sm">
-                            <span className="text-white">Overall Signup → Paid Conversion</span>
-                            <span className="text-amber-400">{overallSignupToPaid}%</span>
+                        <div className="pt-3 border-t border-white/[0.08]">
+                          <div className="flex justify-between mb-1.5 text-sm">
+                            <span className="text-[#FAFAFA] font-medium">Overall signup to paid</span>
+                            <span className="text-[#FE7733] font-mono font-medium tabular-nums">{overallSignupToPaid}%</span>
                           </div>
-                          <div className="w-full h-3 bg-white/5 rounded-full overflow-hidden">
+                          <div className="w-full h-2 bg-[#18181B] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-gradient-to-r from-accent-500 to-amber-400 rounded-full"
+                              className="h-full bg-[#FE7733] rounded-full"
                               style={{
                                 width: `${Math.min(parseFloat(overallSignupToPaid), 100)}%`,
                               }}
@@ -5109,70 +5080,69 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
-                      <h3 className="text-base font-bold text-white font-[Outfit] mb-6 flex items-center gap-2">
-                        <Zap size={18} className="text-amber-400" />
-                        <span>Pro Feature Conversion Breakdown</span>
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6">
+                      <h3 className="text-sm font-medium text-[#FAFAFA] mb-5">
+                        Pro feature views
                       </h3>
 
-                      <div className="space-y-4">
-                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                      <div className="space-y-3">
+                        <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-lg p-4 flex items-center justify-between">
                           <div>
-                            <div className="font-bold text-white text-sm">Design Library</div>
-                            <div className="text-gray-400 text-xs mt-0.5">
-                              5,000+ ready-to-cut vector templates
+                            <div className="font-medium text-[#FAFAFA] text-sm">Design library</div>
+                            <div className="text-[#71717A] text-xs mt-0.5">
+                              Cut-ready vector templates
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-lg font-extrabold text-white">
+                          <div className="text-right tabular-nums">
+                            <div className="text-lg font-medium text-[#FAFAFA]">
                               {designLibraryViews}
                             </div>
-                            <div className="text-[10px] text-purple-400 font-semibold">Views</div>
+                            <div className="text-xs text-[#71717A]">Views</div>
                           </div>
                         </div>
 
-                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                        <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-lg p-4 flex items-center justify-between">
                           <div>
-                            <div className="font-bold text-white text-sm">Nesting Tool</div>
-                            <div className="text-gray-400 text-xs mt-0.5">
-                              Sheet layout &amp; material waste optimizer
+                            <div className="font-medium text-[#FAFAFA] text-sm">Nesting tool</div>
+                            <div className="text-[#71717A] text-xs mt-0.5">
+                              Sheet layout and material optimization
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-lg font-extrabold text-white">{nestingViews}</div>
-                            <div className="text-[10px] text-blue-400 font-semibold">Views</div>
+                          <div className="text-right tabular-nums">
+                            <div className="text-lg font-medium text-[#FAFAFA]">{nestingViews}</div>
+                            <div className="text-xs text-[#71717A]">Views</div>
                           </div>
                         </div>
 
-                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                        <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-lg p-4 flex items-center justify-between">
                           <div>
-                            <div className="font-bold text-white text-sm">Invoice Generator</div>
-                            <div className="text-gray-400 text-xs mt-0.5">
-                              Branded custom PDF client invoices
+                            <div className="font-medium text-[#FAFAFA] text-sm">Invoice generator</div>
+                            <div className="text-[#71717A] text-xs mt-0.5">
+                              Client quote and invoice PDFs
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-lg font-extrabold text-white">{invoiceViews}</div>
-                            <div className="text-[10px] text-green-400 font-semibold">Views</div>
+                          <div className="text-right tabular-nums">
+                            <div className="text-lg font-medium text-[#FAFAFA]">{invoiceViews}</div>
+                            <div className="text-xs text-[#71717A]">Views</div>
                           </div>
                         </div>
 
-                        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex items-center justify-between">
+                        <div className="bg-[#18181B]/60 border border-white/[0.08] rounded-lg p-4 flex items-center justify-between">
                           <div>
-                            <div className="font-bold text-white text-sm">
-                              Pricing Plan Intent (Landing Page)
+                            <div className="font-medium text-[#FAFAFA] text-sm">
+                              Pricing plan intent
                             </div>
-                            <div className="text-gray-400 text-xs mt-0.5">
+                            <div className="text-[#71717A] text-xs mt-0.5 tabular-nums">
                               Pro: {proPlanClicks} · Starter: {starterPlanClicks} · Free:{" "}
                               {freePlanClicks}
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-lg font-extrabold text-white">
+                          <div className="text-right tabular-nums">
+                            <div className="text-lg font-medium text-[#FAFAFA]">
                               {pricingPlanClicks.length}
                             </div>
-                            <div className="text-[10px] text-amber-400 font-semibold">
-                              Plan Clicks
+                            <div className="text-xs text-[#A1A1AA]">
+                              Plan clicks
                             </div>
                           </div>
                         </div>
@@ -5189,8 +5159,8 @@ export default function AdminDashboard() {
       {/* MODAL 1: MANAGE USER PLAN & GIFT CREDITS */}
       {/* ========================================== */}
       {managedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="bg-[#121513] border border-white/10 rounded-2xl p-6 w-full max-w-lg space-y-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
+          <div className="bg-[#111113] border border-white/10 rounded-xl p-6 w-full max-w-lg space-y-5">
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-white font-[Outfit]">
@@ -5209,7 +5179,7 @@ export default function AdminDashboard() {
 
             {/* Manual Subscription Override Buttons */}
             <div className="space-y-2.5">
-              <div className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+              <div className="text-xs font-bold text-gray-300 font-medium">
                 Manual Plan Override
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -5217,33 +5187,33 @@ export default function AdminDashboard() {
                   type="button"
                   disabled={actionBusy}
                   onClick={() => handleOverridePlan(managedUser.user_id, "pro", "active", 30)}
-                  className="px-3.5 py-2.5 rounded-xl bg-[#FE7733]/15 hover:bg-[#FE7733]/25 border border-[#FE7733]/35 text-[#FE7733] font-bold text-xs text-left cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-lg bg-[#FE7733]/15 hover:bg-[#FE7733]/25 border border-[#FE7733]/35 text-[#FE7733] font-medium text-xs text-left cursor-pointer"
                 >
-                  ★ Grant Pro (30 Days VIP)
+                  Grant Pro (30 days)
                 </button>
                 <button
                   type="button"
                   disabled={actionBusy}
                   onClick={() => handleOverridePlan(managedUser.user_id, "pro", "trialing", 7)}
-                  className="px-3.5 py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 font-bold text-xs text-left cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-lg bg-[#18181B] hover:bg-[#202024] border border-white/[0.12] text-[#FAFAFA] font-medium text-xs text-left cursor-pointer"
                 >
-                  ⏱ Grant 7-Day Pro Trial
+                  Grant 7-day Pro trial
                 </button>
                 <button
                   type="button"
                   disabled={actionBusy}
                   onClick={() => handleOverridePlan(managedUser.user_id, "pro", "active", null)}
-                  className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-xs text-left cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-lg bg-[#18181B] hover:bg-[#202024] border border-[#B1FA63]/35 text-[#B1FA63] font-medium text-xs text-left cursor-pointer"
                 >
-                  ♾ Grant Unlimited Pro
+                  Grant unlimited Pro
                 </button>
                 <button
                   type="button"
                   disabled={actionBusy}
                   onClick={() => handleOverridePlan(managedUser.user_id, "free", "free", null)}
-                  className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-gray-300 font-bold text-xs text-left cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-lg bg-[#18181B] hover:bg-[#202024] border border-white/[0.08] text-[#A1A1AA] font-medium text-xs text-left cursor-pointer"
                 >
-                  ↺ Reset to Free Tier
+                  Reset to free tier
                 </button>
               </div>
             </div>
@@ -5251,7 +5221,7 @@ export default function AdminDashboard() {
             {/* Quick Gift AI Credits */}
             <div className="pt-4 border-t border-white/10 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                <span className="text-xs font-bold text-gray-300 font-medium">
                   Gift AI Studio Credits
                 </span>
                 <span className="text-xs font-mono text-[#B1FA63]">
@@ -5265,14 +5235,14 @@ export default function AdminDashboard() {
                   max={10000}
                   value={modalCredits}
                   onChange={(e) => setModalCredits(Number(e.target.value))}
-                  className="w-24 bg-[#181C19] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                  className="w-24 bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
                 />
                 <input
                   type="text"
                   value={modalCreditNote}
                   onChange={(e) => setModalCreditNote(e.target.value)}
                   placeholder="Optional note (e.g. Support bonus)"
-                  className="flex-1 bg-[#181C19] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                  className="flex-1 bg-[#18181B] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
                 />
                 <button
                   type="button"
@@ -5280,7 +5250,7 @@ export default function AdminDashboard() {
                   onClick={() =>
                     handleGiftCredits(managedUser.user_id, modalCredits, modalCreditNote)
                   }
-                  className="px-3.5 py-2 rounded-xl bg-[#B1FA63] hover:bg-[#9ee850] text-[#0B0D0C] font-bold text-xs whitespace-nowrap cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-[#B1FA63] hover:bg-[#A0EB52] text-[#09090B] font-bold text-xs whitespace-nowrap cursor-pointer"
                 >
                   + Gift
                 </button>
@@ -5294,10 +5264,10 @@ export default function AdminDashboard() {
       {/* MODAL 2: EDIT DESIGN ASSET */}
       {/* ========================================== */}
       {editingDesign && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
           <form
             onSubmit={handleSaveDesignEdit}
-            className="bg-[#121513] border border-white/10 rounded-2xl p-6 w-full max-w-lg space-y-4 shadow-2xl"
+            className="bg-[#111113] border border-white/10 rounded-xl p-6 w-full max-w-lg space-y-4"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-lg font-bold text-white font-[Outfit]">Edit Vector Asset</h3>
@@ -5316,7 +5286,7 @@ export default function AdminDashboard() {
                 type="text"
                 value={editingDesign.title}
                 onChange={(e) => setEditingDesign({ ...editingDesign, title: e.target.value })}
-                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
                 required
               />
             </div>
@@ -5330,7 +5300,7 @@ export default function AdminDashboard() {
                   onChange={(e) =>
                     setEditingDesign({ ...editingDesign, category: e.target.value })
                   }
-                  className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
                   required
                 />
               </div>
@@ -5341,7 +5311,7 @@ export default function AdminDashboard() {
                   onChange={(e) =>
                     setEditingDesign({ ...editingDesign, file_type: e.target.value })
                   }
-                  className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                  className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
                 >
                   <option value="zip">ZIP Bundle</option>
                   <option value="dxf">DXF Vector</option>
@@ -5356,7 +5326,7 @@ export default function AdminDashboard() {
                 type="url"
                 value={editingDesign.file_url || ""}
                 onChange={(e) => setEditingDesign({ ...editingDesign, file_url: e.target.value })}
-                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
                 required
               />
             </div>
@@ -5369,7 +5339,7 @@ export default function AdminDashboard() {
                 onChange={(e) =>
                   setEditingDesign({ ...editingDesign, thumbnail_url: e.target.value })
                 }
-                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
               />
             </div>
 
@@ -5383,7 +5353,7 @@ export default function AdminDashboard() {
                 onChange={(e) =>
                   setEditingDesign({ ...editingDesign, tagsInput: e.target.value })
                 }
-                className="w-full bg-[#181C19] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
+                className="w-full bg-[#18181B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white"
               />
             </div>
 
@@ -5398,7 +5368,7 @@ export default function AdminDashboard() {
               <button
                 type="submit"
                 disabled={actionBusy}
-                className="px-4 py-2 rounded-xl bg-[#FE7733] hover:bg-[#e56726] text-xs font-bold text-white cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#FE7733] hover:bg-[#E86522] text-xs font-bold text-white cursor-pointer"
               >
                 {actionBusy ? "Saving..." : "Save Changes"}
               </button>
@@ -5411,10 +5381,10 @@ export default function AdminDashboard() {
       {/* MODAL 3: BULK IMPORT DESIGNS (JSON / CSV) */}
       {/* ========================================== */}
       {showBulkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
           <form
             onSubmit={handleBulkImportDesigns}
-            className="bg-[#121513] border border-white/10 rounded-2xl p-6 w-full max-w-2xl space-y-4 shadow-2xl"
+            className="bg-[#111113] border border-white/10 rounded-xl p-6 w-full max-w-2xl space-y-4"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
@@ -5434,7 +5404,7 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            <div className="text-[11px] text-gray-400 bg-white/[0.03] border border-white/5 rounded-xl p-3 font-mono space-y-1">
+            <div className="text-[11px] text-gray-400 bg-[#18181B]/60 border border-white/[0.08] rounded-xl p-3 font-mono space-y-1">
               <div className="text-gray-300 font-bold">Accepted CSV format (one per line):</div>
               <div>title,category,file_url,thumbnail_url,file_type,tags</div>
               <div className="text-gray-500">
@@ -5447,7 +5417,7 @@ export default function AdminDashboard() {
               value={bulkInputText}
               onChange={(e) => setBulkInputText(e.target.value)}
               placeholder={`Oak Wine Box,Boxes,https://drive.google.com/file/1,https://img.com/1.webp,zip,box;gift\nMandala Coaster,Decor,https://drive.google.com/file/2,https://img.com/2.webp,svg,coaster;free`}
-              className="w-full bg-[#181C19] border border-white/10 rounded-xl p-3.5 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
+              className="w-full bg-[#18181B] border border-white/10 rounded-xl p-3.5 text-xs text-white font-mono focus:outline-none focus:border-[#FE7733]"
               required
             />
 
@@ -5466,7 +5436,7 @@ export default function AdminDashboard() {
                 <button
                   type="submit"
                   disabled={actionBusy || parseBulkDesignsText(bulkInputText).length === 0}
-                  className="px-4 py-2 rounded-xl bg-[#B1FA63] hover:bg-[#9ee850] disabled:opacity-50 text-xs font-bold text-[#0B0D0C] cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#B1FA63] hover:bg-[#A0EB52] disabled:opacity-50 text-xs font-bold text-[#09090B] cursor-pointer"
                 >
                   {actionBusy
                     ? "Importing..."
