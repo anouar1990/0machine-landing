@@ -15,13 +15,11 @@ const corsHeaders = {
 
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{8,128}$/;
 const CONFIRMED_4XX_STATUSES = new Set([400, 401, 403, 422]);
-const DEFAULT_OPENROUTER_MODEL = "google/gemini-nano-banana-3";
-const PROVIDER_TIMEOUT_MS = 25000;
+const RECRAFT_V41_FLASH_MODEL = "recraftv4_1_flash_v2";
+const PROVIDER_TIMEOUT_MS = 22000;
 const MAX_TOTAL_PROVIDER_BUDGET_MS = 50000;
 const PROVIDER_TIMEOUT_CAPS_MS = {
   recraft: 22000,
-  openrouter: 25000,
-  gemini: 20000,
 };
 const LEASE_SECONDS = 90;
 const LEASE_RENEW_INTERVAL_MS = 25000;
@@ -287,16 +285,10 @@ function combineAbortSignals(signals) {
 }
 
 async function runSingleProviderAttempt({
-  primaryProvider,
   laserAiPrompt,
-  cleanPrompt,
   mode,
   clampedWidth,
   recraftKey,
-  recraftModel,
-  openrouterKey,
-  openrouterModel,
-  geminiApiKey,
   leaseAbortSignal,
   timeoutMs = PROVIDER_TIMEOUT_MS,
 }) {
@@ -306,268 +298,67 @@ async function runSingleProviderAttempt({
   const stencilStyle = mapModeToStencilStyle(mode);
 
   try {
-    if (primaryProvider === "openrouter") {
-      const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openrouterKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": "https://www.0machine.com",
-          "X-Title": "0Machine LaserAI Studio",
-        },
-        body: JSON.stringify({
-          model: openrouterModel,
-          modalities: ["image", "text"],
-          messages: [{ role: "user", content: laserAiPrompt }],
-        }),
-        signal,
-      });
-
-      if (!orRes.ok) {
-        const errText = await orRes.text().catch(() => "");
-        return {
-          ok: false,
-          providerName: "openrouter",
-          httpStatus: orRes.status,
-          errorMessage: errText.slice(0, 300) || `OpenRouter HTTP ${orRes.status}`,
-          confirmed4xx: CONFIRMED_4XX_STATUSES.has(orRes.status),
-        };
-      }
-
-      const orData = await orRes.json();
-      const msg = orData?.choices?.[0]?.message;
-      let rawImageSource =
-        msg?.images?.[0]?.image_url?.url || msg?.images?.[0]?.url || null;
-
-      if (!rawImageSource && Array.isArray(msg?.content)) {
-        const imgPart = msg.content.find(
-          (p) => p?.type === "image_url" && (p?.image_url?.url || p?.url)
-        );
-        rawImageSource = imgPart?.image_url?.url || imgPart?.url || null;
-      }
-
-      const imgBuffer = await decodeImageToBuffer(rawImageSource, signal);
-      if (!imgBuffer || imgBuffer.length < 256) {
-        return {
-          ok: false,
-          providerName: "openrouter",
-          httpStatus: 200,
-          errorMessage: "OpenRouter returned no synthesized image payload.",
-          confirmed4xx: false,
-        };
-      }
-
-      const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
-        targetWidthMm: clampedWidth,
-        style: stencilStyle,
-      });
-
-      return {
-        ok: true,
-        providerName: "openrouter",
-        svg: vectorized.svg,
-        rawImageUrl: sanitizeStoredImageUrl(rawImageSource),
-        model: openrouterModel,
-        engine: "0machine-laserai-v3",
-        stats: vectorized.stats,
-      };
-    }
-
-    if (primaryProvider === "recraft") {
-      const rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${recraftKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          prompt: laserAiPrompt,
-          model: recraftModel,
-        }),
-        signal,
-      });
-
-      if (!rcRes.ok) {
-        const errText = await rcRes.text().catch(() => "");
-        return {
-          ok: false,
-          providerName: "recraft",
-          httpStatus: rcRes.status,
-          errorMessage: errText.slice(0, 300) || `Recraft HTTP ${rcRes.status}`,
-          confirmed4xx: CONFIRMED_4XX_STATUSES.has(rcRes.status),
-        };
-      }
-
-      const rcData = await rcRes.json();
-      const imageUrl = rcData?.data?.[0]?.url || null;
-      const imgBuffer = await decodeImageToBuffer(imageUrl, signal);
-      if (!imgBuffer || imgBuffer.length < 256) {
-        return {
-          ok: false,
-          providerName: "recraft",
-          httpStatus: 200,
-          errorMessage: "Recraft returned empty image URL payload.",
-          confirmed4xx: false,
-        };
-      }
-
-      const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
-        targetWidthMm: clampedWidth,
-        style: stencilStyle,
-      });
-
-      return {
-        ok: true,
-        providerName: "recraft",
-        svg: vectorized.svg,
-        rawImageUrl: imageUrl,
-        model: recraftModel,
-        engine: "0machine-laserai-v3",
-        stats: vectorized.stats,
-      };
-    }
-
-    // Gemini branch: 1) Nano Banana image generation -> Marching Squares smooth mm SVG;
-    //                2) Fallback to Gemini 2.5 Flash direct millimeter multi-layer SVG.
-    const geminiImgModel = process.env.GEMINI_PHOTO_MODEL || "gemini-2.5-flash-image";
-    const imgEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${geminiImgModel}:generateContent?key=${geminiApiKey}`;
-    const gmImgRes = await fetch(imgEndpoint, {
+    const rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${recraftKey}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: laserAiPrompt }] }],
-        generationConfig: {
-          responseModalities: ["IMAGE"],
-          temperature: 0.25,
-        },
-      }),
-      signal,
-    }).catch(() => null);
-
-    if (gmImgRes && gmImgRes.ok) {
-      const gmImgData = await gmImgRes.json().catch(() => null);
-      const parts = gmImgData?.candidates?.[0]?.content?.parts || [];
-      const imagePart = parts.find(
-        (p) => (p?.inlineData?.data && p.inlineData.data.length > 256) || (p?.inline_data?.data && p.inline_data.data.length > 256)
-      );
-      const b64 = imagePart?.inlineData?.data || imagePart?.inline_data?.data || null;
-      if (b64) {
-        const imgBuffer = Buffer.from(b64, "base64");
-        const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
-          targetWidthMm: clampedWidth,
-          style: stencilStyle,
-        });
-        return {
-          ok: true,
-          providerName: "gemini",
-          svg: vectorized.svg,
-          rawImageUrl: null,
-          model: geminiImgModel,
-          engine: "0machine-laserai-v3",
-          stats: vectorized.stats,
-        };
-      }
-    }
-
-    if (signal.aborted) {
-      return {
-        ok: false,
-        providerName: "gemini",
-        httpStatus: null,
-        errorMessage: "Provider timeout or lease abort (gemini)",
-        confirmed4xx: false,
-        aborted: true,
-      };
-    }
-
-    const systemPrompt = `You are an expert Laser Cutting CAM Engineer and Vector CAD specialist for LightBurn, xTool, and Ruida laser systems.
-Generate a high-precision, production-ready, clean closed-contour SVG for: "${cleanPrompt}" (mode: "${mode}").
-STRICT RULES:
-1. Output valid SVG XML ONLY inside a \`\`\`xml ... \`\`\` block with viewBox="0 0 ${clampedWidth} ${clampedWidth}" width="${clampedWidth}mm" height="${clampedWidth}mm".
-2. Put closed through-cuts in <g id="CUT_C00" data-label="C00 - Cut" stroke="#FF0000" stroke-width="0.2" fill="none">.
-3. Put vector scores in <g id="SCORE_C01" data-label="C01 - Score" stroke="#3B82F6" stroke-width="0.2" fill="none">.
-4. Put solid engravings in <g id="ENGRAVE_C02" data-label="C02 - Engrave" fill="#111111" fill-rule="evenodd" stroke="none">.
-5. Never emit raw <text> elements or background bounding rectangles.`;
-
-    const svgEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
-    const gmRes = await fetch(svgEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: systemPrompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
+        prompt: laserAiPrompt,
+        model: RECRAFT_V41_FLASH_MODEL,
+        size: "1024x1024",
+        response_format: "url",
       }),
       signal,
     });
 
-    if (!gmRes.ok) {
-      const errText = await gmRes.text().catch(() => "");
+    if (!rcRes.ok) {
+      const errText = await rcRes.text().catch(() => "");
       return {
         ok: false,
-        providerName: "gemini",
-        httpStatus: gmRes.status,
-        errorMessage: errText.slice(0, 300) || `Gemini HTTP ${gmRes.status}`,
-        confirmed4xx: false,
+        providerName: "recraft",
+        httpStatus: rcRes.status,
+        errorMessage: errText.slice(0, 300) || `Recraft HTTP ${rcRes.status}`,
+        confirmed4xx: CONFIRMED_4XX_STATUSES.has(rcRes.status),
       };
     }
 
-    const gmData = await gmRes.json();
-    const parts = gmData?.candidates?.[0]?.content?.parts || [];
-    const fullText = parts.map((p) => (typeof p.text === "string" ? p.text : "")).join("").trim();
-    const codeBlockMatch = fullText.match(/```(?:xml|svg)?\s*([\s\S]*?)\s*```/i);
-    const candidateText = codeBlockMatch ? codeBlockMatch[1].trim() : fullText;
-    const svgMatch =
-      candidateText.match(/<svg[\s\S]*?<\/svg>/i) || fullText.match(/<svg[\s\S]*?<\/svg>/i);
-
-    if (!svgMatch) {
+    const rcData = await rcRes.json();
+    const imageUrl = rcData?.data?.[0]?.url || null;
+    const imgBuffer = await decodeImageToBuffer(imageUrl, signal);
+    if (!imgBuffer || imgBuffer.length < 256) {
       return {
         ok: false,
-        providerName: "gemini",
+        providerName: "recraft",
         httpStatus: 200,
-        errorMessage: "Gemini response did not contain a valid <svg> block.",
+        errorMessage: "Recraft returned empty image URL payload.",
         confirmed4xx: false,
       };
     }
 
-    let cleanedSvg = sanitizeLaserSvg(
-      svgMatch[0].trim().replace(
-        /<rect\b[^>]*(?:width\s*=\s*["'](?:500|100%|100)["'][^>]*height\s*=\s*["'](?:500|100%|100)["']|height\s*=\s*["'](?:500|100%|100)["'][^>]*width\s*=\s*["'](?:500|100%|100)["'])[^>]*\/?>/gi,
-        ""
-      )
-    );
-    if (!cleanedSvg) {
-      return {
-        ok: false,
-        providerName: "gemini",
-        httpStatus: 200,
-        errorMessage: "Gemini response did not contain safe <svg> markup.",
-        confirmed4xx: false,
-      };
-    }
-    if (!cleanedSvg.includes("xmlns=")) {
-      cleanedSvg = cleanedSvg.replace(
-        /<svg\b/i,
-        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"'
-      );
-    }
+    const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
+      targetWidthMm: clampedWidth,
+      style: stencilStyle,
+    });
 
     return {
       ok: true,
-      providerName: "gemini",
-      svg: cleanedSvg,
-      rawImageUrl: null,
-      model: "gemini-2.5-flash",
-      engine: "gemini-cad-v2",
-      stats: null,
+      providerName: "recraft",
+      svg: vectorized.svg,
+      rawImageUrl: imageUrl,
+      model: RECRAFT_V41_FLASH_MODEL,
+      engine: "0machine-laserai-v3",
+      stats: vectorized.stats,
     };
   } catch (err) {
     const isAbort = err?.name === "AbortError" || leaseAbortSignal?.aborted;
     return {
       ok: false,
-      providerName: primaryProvider,
+      providerName: "recraft",
       httpStatus: null,
       errorMessage: isAbort
-        ? `Provider timeout or lease abort (${primaryProvider})`
+        ? "Provider timeout or lease abort (recraft)"
         : err?.message || "Upstream network failure",
       confirmed4xx: false,
       aborted: isAbort,
@@ -686,33 +477,12 @@ export async function POST(req) {
       referenceId = `gen_${userId}_auto_${requestHash.slice(0, 24)}_${minuteBucket}`;
     }
 
-    // 4. Build silent background waterfall chain BEFORE debiting user credits:
-    //    Recraft V4.1 Flash -> OpenRouter (Nano Banana 3) -> Direct Gemini
-    const openrouterKey = process.env.OPENROUTER_API_KEY || "";
-    const configuredOrModel = (
-      process.env.OPENROUTER_LASERAI_MODEL ||
-      process.env.OPENROUTER_RECRAFT_MODEL ||
-      ""
-    ).trim();
-    const openrouterModel =
-      configuredOrModel && !configuredOrModel.startsWith("recraft/")
-        ? configuredOrModel
-        : DEFAULT_OPENROUTER_MODEL;
+    // 4. Lock image synthesis strictly to Recraft V4.1 Flash V2 BEFORE debiting user credits
     const geminiApiKey = process.env.GEMINI_API_KEY || "";
-    const recraftKey = process.env.RECRAFT_API_KEY || "";
-    const recraftModel = process.env.RECRAFT_MODEL || "recraftv4_1_flash";
-    const forcedProvider = (process.env.LASERAI_PROVIDER || "").trim().toLowerCase();
+    const recraftKey = (process.env.RECRAFT_API_KEY || "").trim();
+    const primaryProvider = "recraft";
 
-    const availableProviders = [];
-    if (recraftKey) availableProviders.push("recraft");
-    if (openrouterKey) availableProviders.push("openrouter");
-    if (geminiApiKey) availableProviders.push("gemini");
-
-    const providerChain = availableProviders.includes(forcedProvider)
-      ? [forcedProvider, ...availableProviders.filter((p) => p !== forcedProvider)]
-      : availableProviders;
-
-    if (providerChain.length === 0) {
+    if (!recraftKey) {
       return NextResponse.json(
         {
           error: "LaserAI synthesis service is temporarily unconfigured. Zero credits were deducted.",
@@ -721,7 +491,6 @@ export async function POST(req) {
         { status: 503, headers: corsHeaders }
       );
     }
-    const primaryProvider = providerChain[0];
 
     // 5. Gate 1 Atomic Start, Idempotency & Lease Acquisition
     const { data: startRes, error: startErr } = await supabaseAdmin.rpc("start_ai_generation", {
@@ -847,82 +616,44 @@ export async function POST(req) {
       }
     }, LEASE_RENEW_INTERVAL_MS);
 
-    // Stage 1: Translate/optimize prompt (zero user credit impact if skipped)
+    // Stage 1: Translate/optimize text prompt (zero user credit impact if skipped)
     let laserAiPrompt = null;
-    if (geminiApiKey && primaryProvider !== "gemini") {
+    if (geminiApiKey) {
       laserAiPrompt = await enhancePromptWithAi(cleanPrompt, canonicalMode, geminiApiKey);
     }
     if (!laserAiPrompt) {
       laserAiPrompt = transformPromptForLaserAi(cleanPrompt, canonicalMode);
     }
 
-    // Stage 2: Silent background waterfall (Recraft -> OpenRouter -> Gemini) within Vercel budget
-    let attempt = null;
-    const failedAttempts = [];
-
-    for (let i = 0; i < providerChain.length; i += 1) {
-      const providerName = providerChain[i];
-      const remainingBudgetMs = MAX_TOTAL_PROVIDER_BUDGET_MS - (Date.now() - startTime);
-      if (leaseAbortController.signal.aborted || remainingBudgetMs < 4000) {
-        break;
-      }
-
-      const hopTimeoutMs = Math.min(
-        PROVIDER_TIMEOUT_CAPS_MS[providerName] || PROVIDER_TIMEOUT_MS,
-        remainingBudgetMs
-      );
-
-      const hopAttempt = await runSingleProviderAttempt({
-        primaryProvider: providerName,
+    // Stage 2: Recraft V4.1 Flash V2 ONLY (no fallback to other image providers)
+    const remainingBudgetMs = MAX_TOTAL_PROVIDER_BUDGET_MS - (Date.now() - startTime);
+    let attempt;
+    if (leaseAbortController.signal.aborted || remainingBudgetMs < 4000) {
+      attempt = {
+        ok: false,
+        providerName: primaryProvider,
+        httpStatus: null,
+        errorMessage: "Provider execution aborted due to timeout or lease expiry.",
+        confirmed4xx: false,
+        aborted: true,
+      };
+    } else {
+      const hopTimeoutMs = Math.min(PROVIDER_TIMEOUT_CAPS_MS.recraft, remainingBudgetMs);
+      attempt = await runSingleProviderAttempt({
         laserAiPrompt,
-        cleanPrompt,
         mode: canonicalMode,
         clampedWidth,
         recraftKey,
-        recraftModel,
-        openrouterKey,
-        openrouterModel,
-        geminiApiKey,
         leaseAbortSignal: leaseAbortController.signal,
         timeoutMs: hopTimeoutMs,
       });
-
-      if (hopAttempt.ok) {
-        attempt = hopAttempt;
-        break;
-      }
-
-      failedAttempts.push(hopAttempt);
-      if (i < providerChain.length - 1) {
-        console.warn(
-          `[generate-svg] Silent fallback from ${providerName} (HTTP ${hopAttempt.httpStatus || "ERR"}): ${hopAttempt.errorMessage}`
-        );
-      }
-    }
-
-    if (!attempt) {
-      attempt =
-        failedAttempts.find(
-          (f) =>
-            (f.providerName === "recraft" || f.providerName === "openrouter") &&
-            f.confirmed4xx &&
-            CONFIRMED_4XX_STATUSES.has(f.httpStatus)
-        ) ||
-        failedAttempts[failedAttempts.length - 1] || {
-          ok: false,
-          providerName: primaryProvider,
-          httpStatus: null,
-          errorMessage: "Provider execution aborted due to timeout or lease expiry.",
-          confirmed4xx: false,
-          aborted: true,
-        };
     }
 
     if (!attempt.ok) {
-      // Confirmed 4xx rejection from recraft/openrouter (HTTP 400, 401, 403, 422) -> immediate atomic refund
+      // Confirmed 4xx rejection from recraft (HTTP 400, 401, 403, 422) -> immediate atomic refund
       if (
         attempt.confirmed4xx &&
-        (attempt.providerName === "recraft" || attempt.providerName === "openrouter") &&
+        attempt.providerName === "recraft" &&
         CONFIRMED_4XX_STATUSES.has(attempt.httpStatus)
       ) {
         await supabaseAdmin.rpc("mark_ai_generation_failure", {
