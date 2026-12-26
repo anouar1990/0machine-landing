@@ -18,6 +18,10 @@ import {
   isPushoverConfigured,
   sendSaleChaChingPush,
 } from '../../../lib/pushover-alerts';
+import {
+  isBarkConfigured,
+  sendSaleChaChingBark,
+} from '../../../lib/bark-alerts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -1327,9 +1331,38 @@ export async function POST(req) {
       });
     }
 
-    // 18. SEND TEST PUSHOVER IPHONE CHA-CHING PUSH
+    // 18. SEND TEST IPHONE CHA-CHING PUSH (BARK + PUSHOVER)
     if (action === 'test_pushover_chaching') {
-      const pushRes = await sendSaleChaChingPush({
+      const testPayload = {
+        amountUsd: 59,
+        currency: 'USD',
+        productLabel: 'Test Sale (Starter Annual)',
+        customerEmail: adminUser.email,
+        orderId: `test_${Date.now()}`,
+      };
+      const [barkRes, pushRes] = await Promise.all([
+        sendSaleChaChingBark(testPayload),
+        sendSaleChaChingPush(testPayload),
+      ]);
+      const barkConfigured = isBarkConfigured();
+      const pushoverConfigured = isPushoverConfigured();
+      return NextResponse.json({
+        ok: true,
+        configured: barkConfigured || pushoverConfigured,
+        barkConfigured,
+        pushoverConfigured,
+        sent: Boolean(barkRes.sent || pushRes.sent),
+        bark: barkRes,
+        pushover: pushRes,
+        skipped: Boolean(barkRes.skipped && pushRes.skipped),
+        reason: barkRes.sent || pushRes.sent ? null : (barkRes.reason || pushRes.reason || null),
+        error: barkRes.error || pushRes.error || null,
+      });
+    }
+
+    // 19. SEND DIRECT TEST BARK IPHONE CHA-CHING PUSH
+    if (action === 'test_bark_chaching') {
+      const barkRes = await sendSaleChaChingBark({
         amountUsd: 59,
         currency: 'USD',
         productLabel: 'Test Sale (Starter Annual)',
@@ -1338,11 +1371,11 @@ export async function POST(req) {
       });
       return NextResponse.json({
         ok: true,
-        configured: isPushoverConfigured(),
-        sent: Boolean(pushRes.sent),
-        skipped: Boolean(pushRes.skipped),
-        reason: pushRes.reason || null,
-        error: pushRes.error || null,
+        configured: isBarkConfigured(),
+        sent: Boolean(barkRes.sent),
+        skipped: Boolean(barkRes.skipped),
+        reason: barkRes.reason || null,
+        error: barkRes.error || null,
       });
     }
 

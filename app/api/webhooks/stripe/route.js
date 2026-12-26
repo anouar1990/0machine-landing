@@ -9,6 +9,7 @@ import {
 } from '../../../lib/payment-vault';
 import { sendMetaCapiPurchase } from '../../../lib/meta-capi.js';
 import { sendSaleChaChingPush } from '../../../lib/pushover-alerts.js';
+import { sendSaleChaChingBark } from '../../../lib/bark-alerts.js';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -230,6 +231,15 @@ export async function POST(req) {
             }).catch((pushErr) => {
               console.warn('[STRIPE WEBHOOK] Pushover sale alert warning:', pushErr?.message || pushErr);
             });
+            await sendSaleChaChingBark({
+              amountUsd: subAmountUsd,
+              currency: String(session.currency || 'usd').toUpperCase(),
+              productLabel: `${resolvedPlan === 'starter' ? 'Starter' : 'Pro'} (${cycle})`,
+              customerEmail,
+              orderId: txId,
+            }).catch((barkErr) => {
+              console.warn('[STRIPE WEBHOOK] Bark sale alert warning:', barkErr?.message || barkErr);
+            });
           }
 
           // Send confirmation receipt email atomically (at most once across webhook + verify-session)
@@ -316,6 +326,15 @@ export async function POST(req) {
               orderId: paymentRef,
             }).catch((pushErr) => {
               console.warn('[STRIPE WEBHOOK] Pushover recharge alert warning:', pushErr?.message || pushErr);
+            });
+            await sendSaleChaChingBark({
+              amountUsd: rechargeAmountUsd,
+              currency: String(session.currency || 'usd').toUpperCase(),
+              productLabel: `AI Credits (${credits} cr · ${packageId})`,
+              customerEmail,
+              orderId: paymentRef,
+            }).catch((barkErr) => {
+              console.warn('[STRIPE WEBHOOK] Bark recharge alert warning:', barkErr?.message || barkErr);
             });
           }
 
