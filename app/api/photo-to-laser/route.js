@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "../../lib/payment-vault";
 import { vectorizeAiStencilBuffer } from "../../../lib/stencil-vectorizer";
 import { sanitizeLaserSvg } from "../../lib/svg-sanitizer";
+import { checkRecraftBalanceAfterGeneration } from "../../lib/recraft-monitor";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -15,6 +16,7 @@ const corsHeaders = {
 
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{8,128}$/;
 const CONFIRMED_4XX_STATUSES = new Set([400, 401, 403, 422]);
+const RECRAFT_PHOTO_MODEL = "recraftv4_1";
 const PROVIDER_TIMEOUT_MS = 38000;
 const LEASE_SECONDS = 90;
 const LEASE_RENEW_INTERVAL_MS = 25000;
@@ -130,6 +132,11 @@ function buildLayersMeta() {
   };
 }
 
+function mapStyleToRecraftStrength(style) {
+  if (style === "line-art" || style === "engraving") return "0.55";
+  return "0.62";
+}
+
 async function decodeImageFromResponseUrl(imageUrlOrData, signal) {
   if (typeof imageUrlOrData !== "string" || !imageUrlOrData.trim()) {
     return null;
@@ -141,7 +148,13 @@ async function decodeImageFromResponseUrl(imageUrlOrData, signal) {
     return Buffer.from(trimmed.slice(commaIdx + 1), "base64");
   }
   if (/^https?:\/\//.test(trimmed)) {
-    const res = await fetch(trimmed, { signal });
+    const res = await fetch(trimmed, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 0Machine/3.0",
+      },
+      signal,
+    });
     if (!res.ok) {
       throw new Error(`Failed to fetch generated stencil image (HTTP ${res.status})`);
     }
@@ -151,164 +164,63 @@ async function decodeImageFromResponseUrl(imageUrlOrData, signal) {
 }
 
 async function runSinglePhotoAiAttempt({
-  primaryProvider,
-  normalizedJpegBase64,
+  normalizedJpegBuf,
   style,
   targetWidthMm,
-  openrouterKey,
-  openrouterPhotoModel,
-  geminiApiKey,
-  geminiPhotoModel,
+  recraftKey,
   leaseAbortSignal,
 }) {
   const timeoutController = new AbortController();
   const timeoutId = setTimeout(() => timeoutController.abort(), PROVIDER_TIMEOUT_MS);
   const signal = combineAbortSignals([timeoutController.signal, leaseAbortSignal]);
   const prompt = buildPhotoToLaserPrompt(style);
+  const strength = mapStyleToRecraftStrength(style);
 
   try {
-    if (primaryProvider === "openrouter") {
-      const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openrouterKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": "https://www.0machine.com",
-          "X-Title": "0Machine Photo-to-Laser Studio",
-        },
-        body: JSON.stringify({
-          model: openrouterPhotoModel,
-          modalities: ["image", "text"],
-          messages: [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "image_url",
-                  image_url: {
-                    url: `data:image/jpeg;base64,${normalizedJpegBase64}`,
-                  },
-                },
-                {
-                  type: "text",
-                  text: prompt,
-                },
-              ],
-            },
-          ],
-        }),
-        signal,
-      });
+    const formData = new FormData();
+    formData.append(
+      "image",
+      new Blob([normalizedJpegBuf], { type: "image/jpeg" }),
+      "photo.jpg"
+    );
+    formData.append("prompt", prompt);
+    formData.append("strength", strength);
+    formData.append("model", RECRAFT_PHOTO_MODEL);
+    formData.append("response_format", "url");
 
-      if (!orRes.ok) {
-        const errText = await orRes.text().catch(() => "");
-        return {
-          ok: false,
-          providerName: "openrouter",
-          httpStatus: orRes.status,
-          errorMessage: errText.slice(0, 300) || `OpenRouter HTTP ${orRes.status}`,
-          confirmed4xx: CONFIRMED_4XX_STATUSES.has(orRes.status),
-        };
-      }
-
-      const orData = await orRes.json();
-      const msg = orData?.choices?.[0]?.message;
-      let rawImageSource =
-        msg?.images?.[0]?.image_url?.url ||
-        msg?.images?.[0]?.url ||
-        null;
-
-      // Some OpenRouter Gemini adapters return image parts inside content array
-      if (!rawImageSource && Array.isArray(msg?.content)) {
-        const imgPart = msg.content.find(
-          (p) => p?.type === "image_url" && (p?.image_url?.url || p?.url)
-        );
-        rawImageSource = imgPart?.image_url?.url || imgPart?.url || null;
-      }
-
-      const imgBuffer = await decodeImageFromResponseUrl(rawImageSource, signal);
-      if (!imgBuffer || imgBuffer.length < 256) {
-        return {
-          ok: false,
-          providerName: "openrouter",
-          httpStatus: 200,
-          errorMessage: "OpenRouter returned no synthesized stencil image payload.",
-          confirmed4xx: false,
-        };
-      }
-
-      const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
-        targetWidthMm,
-        style,
-      });
-
-      return {
-        ok: true,
-        providerName: "openrouter",
-        svg: vectorized.svg,
-        previewSvg: vectorized.previewSvg,
-        stencilDataUrl: vectorized.stencilDataUrl,
-        stats: vectorized.stats,
-        rawImageUrl: sanitizeStoredImageUrl(rawImageSource),
-        model: openrouterPhotoModel,
-        engine: "0machine-photo-ai-v1",
-      };
-    }
-
-    // Direct Gemini Image-to-Image (requires Pay-as-you-go GEMINI_API_KEY)
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${geminiPhotoModel}:generateContent?key=${geminiApiKey}`;
-    const gmRes = await fetch(endpoint, {
+    const rcRes = await fetch("https://external.api.recraft.ai/v1/images/imageToImage", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                inlineData: {
-                  mimeType: "image/jpeg",
-                  data: normalizedJpegBase64,
-                },
-              },
-              { text: prompt },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ["IMAGE"],
-          temperature: 0.2,
-        },
-      }),
+      headers: {
+        Authorization: `Bearer ${recraftKey}`,
+      },
+      body: formData,
       signal,
     });
 
-    if (!gmRes.ok) {
-      const errText = await gmRes.text().catch(() => "");
+    if (!rcRes.ok) {
+      const errText = await rcRes.text().catch(() => "");
       return {
         ok: false,
-        providerName: "gemini",
-        httpStatus: gmRes.status,
-        errorMessage: errText.slice(0, 300) || `Gemini HTTP ${gmRes.status}`,
-        // Gate 1 SQL restricts provider_http_4xx_rejected to ('recraft', 'openrouter')
-        confirmed4xx: false,
+        providerName: "recraft",
+        httpStatus: rcRes.status,
+        errorMessage: errText.slice(0, 300) || `Recraft HTTP ${rcRes.status}`,
+        confirmed4xx: CONFIRMED_4XX_STATUSES.has(rcRes.status),
       };
     }
 
-    const gmData = await gmRes.json();
-    const parts = gmData?.candidates?.[0]?.content?.parts || [];
-    const imgPart = parts.find((p) => p?.inlineData?.data);
-    if (!imgPart?.inlineData?.data) {
+    const rcData = await rcRes.json();
+    const imageUrl = rcData?.data?.[0]?.url || null;
+    const imgBuffer = await decodeImageFromResponseUrl(imageUrl, signal);
+    if (!imgBuffer || imgBuffer.length < 256) {
       return {
         ok: false,
-        providerName: "gemini",
+        providerName: "recraft",
         httpStatus: 200,
-        errorMessage: "Gemini returned no image payload for photo-to-laser conversion.",
+        errorMessage: "Recraft returned empty image URL payload for photo-to-laser conversion.",
         confirmed4xx: false,
       };
     }
 
-    const imgBuffer = Buffer.from(imgPart.inlineData.data, "base64");
     const vectorized = await vectorizeAiStencilBuffer(imgBuffer, {
       targetWidthMm,
       style,
@@ -316,23 +228,23 @@ async function runSinglePhotoAiAttempt({
 
     return {
       ok: true,
-      providerName: "gemini",
+      providerName: "recraft",
       svg: vectorized.svg,
       previewSvg: vectorized.previewSvg,
       stencilDataUrl: vectorized.stencilDataUrl,
       stats: vectorized.stats,
-      rawImageUrl: null,
-      model: geminiPhotoModel,
+      rawImageUrl: sanitizeStoredImageUrl(imageUrl),
+      model: RECRAFT_PHOTO_MODEL,
       engine: "0machine-photo-ai-v1",
     };
   } catch (err) {
     const isAbort = err?.name === "AbortError" || leaseAbortSignal?.aborted;
     return {
       ok: false,
-      providerName: primaryProvider,
+      providerName: "recraft",
       httpStatus: null,
       errorMessage: isAbort
-        ? `Provider timeout or lease abort (${primaryProvider})`
+        ? "Provider timeout or lease abort (recraft)"
         : err?.message || "Upstream network failure",
       confirmed4xx: false,
       aborted: isAbort,
@@ -442,7 +354,6 @@ export async function POST(req) {
       );
     }
 
-    const normalizedJpegBase64 = normalizedJpegBuf.toString("base64");
     const canonicalStyle = normalizeStyle(style);
     const clampedWidth = Math.max(40, Math.min(1000, Math.round(Number(targetWidthMm) || 180)));
 
@@ -482,24 +393,11 @@ export async function POST(req) {
       referenceId = `p2l_${userId}_auto_${requestHash.slice(0, 24)}_${minuteBucket}`;
     }
 
-    // 4. Verify AI provider configuration BEFORE debiting credits
-    const openrouterKey = process.env.OPENROUTER_API_KEY || "";
-    const openrouterPhotoModel =
-      process.env.OPENROUTER_PHOTO_MODEL || "google/gemini-3.1-flash-lite-image";
-    const geminiApiKey = process.env.GEMINI_API_KEY || "";
-    const geminiPhotoModel = process.env.GEMINI_PHOTO_MODEL || "gemini-2.5-flash-image";
-    const forcedProvider = (process.env.PHOTO_TO_LASER_PROVIDER || "").trim().toLowerCase();
+    // 4. Lock Photo-to-Laser strictly to Recraft API (`imageToImage`) BEFORE debiting credits
+    const recraftKey = (process.env.RECRAFT_API_KEY || "").trim();
+    const primaryProvider = "recraft";
 
-    let primaryProvider = null;
-    if (forcedProvider === "gemini" && geminiApiKey) {
-      primaryProvider = "gemini";
-    } else if (openrouterKey) {
-      primaryProvider = "openrouter";
-    } else if (geminiApiKey) {
-      primaryProvider = "gemini";
-    }
-
-    if (!primaryProvider) {
+    if (!recraftKey) {
       return NextResponse.json(
         {
           error: "AI Photo-to-Laser engine is currently unconfigured. Zero credits were deducted.",
@@ -566,7 +464,7 @@ export async function POST(req) {
             style: canonicalStyle,
             targetWidthMm: clampedWidth,
             remainingCredits: startRes.balance ?? 0,
-            model: primaryProvider === "openrouter" ? openrouterPhotoModel : geminiPhotoModel,
+            model: RECRAFT_PHOTO_MODEL,
             engine: "0machine-photo-ai-v1",
             layers: buildLayersMeta(),
           },
@@ -632,21 +530,20 @@ export async function POST(req) {
     }, LEASE_RENEW_INTERVAL_MS);
 
     const attempt = await runSinglePhotoAiAttempt({
-      primaryProvider,
-      normalizedJpegBase64,
+      normalizedJpegBuf,
       style: canonicalStyle,
       targetWidthMm: clampedWidth,
-      openrouterKey,
-      openrouterPhotoModel,
-      geminiApiKey,
-      geminiPhotoModel,
+      recraftKey,
       leaseAbortSignal: leaseAbortController.signal,
     });
 
     if (!attempt.ok) {
+      if (attempt.httpStatus === 400 || attempt.httpStatus === 402) {
+        void checkRecraftBalanceAfterGeneration(supabaseAdmin, { forceCheck: true });
+      }
       if (
         attempt.confirmed4xx &&
-        attempt.providerName === "openrouter" &&
+        attempt.providerName === "recraft" &&
         CONFIRMED_4XX_STATUSES.has(attempt.httpStatus)
       ) {
         await supabaseAdmin.rpc("mark_ai_generation_failure", {
@@ -799,6 +696,7 @@ export async function POST(req) {
     console.log(
       `[PhotoToLaser] Completed ${referenceId} (${canonicalStyle}, ${cleanedSvg.length} bytes, ${durationMs}ms, remaining=${remainingCredits})`
     );
+    void checkRecraftBalanceAfterGeneration(supabaseAdmin);
 
     return NextResponse.json(
       {

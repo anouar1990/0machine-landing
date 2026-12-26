@@ -10,6 +10,10 @@ import {
   testGatewayConnection,
 } from '../../../lib/payment-vault';
 import { runStaleAiGenerationSweep } from '../../internal/ai-credit-recovery/route';
+import {
+  getFullRecraftMonitorSnapshot,
+  maybeSendRecraftLowBalanceAlert,
+} from '../../../lib/recraft-monitor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -630,6 +634,20 @@ export async function GET(req) {
       });
     }
 
+    if (section === 'recraft_usage') {
+      const recraftStatus = await getFullRecraftMonitorSnapshot(supabaseAdmin);
+      if (recraftStatus?.needsRecharge && recraftStatus?.ok) {
+        void maybeSendRecraftLowBalanceAlert(supabaseAdmin, {
+          snapshot: recraftStatus,
+          trigger: 'admin_refresh',
+        }).catch(() => {});
+      }
+      return NextResponse.json({
+        ok: true,
+        recraftStatus,
+      });
+    }
+
     // Default Bootstrap Payload (Paginated Page 1 Slices + Exact Global Summaries)
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
     let stripe = null;
@@ -655,6 +673,7 @@ export async function GET(req) {
       gatewaysRes,
       webhookEventsRes,
       manualReviewLogsRes,
+      recraftStatusRes,
     ] = await Promise.all([
       getMergedUsersDirectory(supabaseAdmin, true),
       fetchPaginatedDesigns(supabaseAdmin, { page: 1, pageSize: designsPageSize }),
@@ -687,7 +706,24 @@ export async function GET(req) {
         .in('status', ['manual_review', 'debited'])
         .order('created_at', { ascending: false })
         .limit(25),
+      getFullRecraftMonitorSnapshot(supabaseAdmin).catch((err) => ({
+        configured: Boolean(process.env.RECRAFT_API_KEY),
+        ok: false,
+        status: 'empty',
+        needsRecharge: false,
+        creditsUnits: 0,
+        balanceUsd: 0,
+        estimatedImagesRemaining: 0,
+        error: err?.message || 'Failed to read Recraft balance.',
+      })),
     ]);
+
+    if (recraftStatusRes?.needsRecharge && recraftStatusRes?.ok) {
+      void maybeSendRecraftLowBalanceAlert(supabaseAdmin, {
+        snapshot: recraftStatusRes,
+        trigger: 'admin_console_open',
+      }).catch(() => {});
+    }
 
     const allUsers = mergedDir.users;
     const emailByUser = mergedDir.emailByUser;
@@ -735,6 +771,7 @@ export async function GET(req) {
       usersSummary,
       designCategories,
       aiSummary,
+      recraftStatus: recraftStatusRes,
       aiTransactions: txPageRes.items,
       pendingGenerations,
       stripePromos,
@@ -1266,6 +1303,24 @@ export async function POST(req) {
       });
       invalidateAdminMergedUsersCache();
       return NextResponse.json(summary);
+    }
+
+    // 17. SEND TEST RECRAFT LOW-BALANCE ALERT EMAIL
+    if (action === 'test_recraft_alert') {
+      const snapshot = await getFullRecraftMonitorSnapshot(supabaseAdmin);
+      const alertRes = await maybeSendRecraftLowBalanceAlert(supabaseAdmin, {
+        snapshot,
+        force: true,
+        trigger: 'admin_test',
+      });
+      return NextResponse.json({
+        ok: true,
+        sent: Boolean(alertRes.sent),
+        recipient: snapshot.alertRecipient,
+        resendId: alertRes.resendId || null,
+        error: alertRes.error || null,
+        recraftStatus: snapshot,
+      });
     }
 
     return NextResponse.json({ error: `Unknown admin action: ${action}` }, { status: 400 });

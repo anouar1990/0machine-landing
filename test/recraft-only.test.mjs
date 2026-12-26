@@ -50,3 +50,23 @@ test('generate-svg preserves Gate 1 credit safety and SVG sanitization', () => {
   assert.match(src, /refund_ai_credits/);
   assert.match(src, /complete_ai_generation/);
 });
+
+test('photo-to-laser uses Recraft imageToImage (recraftv4_1) exclusively with balance monitoring', () => {
+  const p2lPath = path.resolve(__dirname, '../app/api/photo-to-laser/route.js');
+  const src = fs.readFileSync(p2lPath, 'utf8');
+
+  assert.match(src, /const RECRAFT_PHOTO_MODEL = "recraftv4_1";/);
+  assert.match(src, /https:\/\/external\.api\.recraft\.ai\/v1\/images\/imageToImage/);
+  assert.match(src, /formData\.append\("model",\s*RECRAFT_PHOTO_MODEL\)/);
+  assert.match(src, /checkRecraftBalanceAfterGeneration/);
+  assert.match(src, /sanitizeLaserSvg/);
+  assert.match(src, /attempt\.providerName === "recraft"/);
+  assert.match(src, /refund_ai_credits/);
+
+  assert.doesNotMatch(src, /openrouter\.ai/i);
+  assert.doesNotMatch(src, /OPENROUTER_API_KEY/);
+  assert.doesNotMatch(src, /OPENROUTER_PHOTO_MODEL/);
+  assert.doesNotMatch(src, /generativelanguage\.googleapis\.com/i);
+  assert.doesNotMatch(src, /GEMINI_API_KEY/);
+  assert.doesNotMatch(src, /GEMINI_PHOTO_MODEL/);
+});

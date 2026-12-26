@@ -38,6 +38,7 @@ import {
   CreditCard,
   Copy,
   Lock,
+  Bell,
 } from "lucide-react";
 
 const ADMIN_EMAILS = [
@@ -160,6 +161,9 @@ export default function AdminDashboard() {
   });
   const [aiTransactions, setAiTransactions] = useState([]);
   const [pendingGenerations, setPendingGenerations] = useState([]);
+  const [recraftStatus, setRecraftStatus] = useState(null);
+  const [recraftRefreshing, setRecraftRefreshing] = useState(false);
+  const [recraftAlertBusy, setRecraftAlertBusy] = useState(false);
   const [paginations, setPaginations] = useState({
     users: { page: 1, pageSize: 50, totalCount: 0, totalPages: 1 },
     designs: { page: 1, pageSize: 50, totalCount: 0, totalPages: 1 },
@@ -548,6 +552,9 @@ export default function AdminDashboard() {
         );
         setAiTransactions(json.aiTransactions || []);
         setPendingGenerations(json.pendingGenerations || []);
+        if (json.recraftStatus) {
+          setRecraftStatus(json.recraftStatus);
+        }
         setStripePromos(json.stripePromos || []);
         setStripeError(json.stripeError || null);
         if (Array.isArray(json.paymentGateways) && json.paymentGateways.length > 0) {
@@ -684,6 +691,57 @@ export default function AdminDashboard() {
       showNotification(err.message, "error");
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const handleRefreshRecraftUsage = async () => {
+    if (!session?.access_token) {
+      showNotification("Sign in with your real Admin account to check live Recraft balance.", "error");
+      return;
+    }
+    setRecraftRefreshing(true);
+    try {
+      const res = await fetch("/api/admin/console?section=recraft_usage", {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to refresh Recraft balance");
+      if (json.recraftStatus) {
+        setRecraftStatus(json.recraftStatus);
+        showNotification(
+          json.recraftStatus.ok
+            ? `Recraft balance updated: $${Number(json.recraftStatus.balanceUsd || 0).toFixed(2)} (${Number(json.recraftStatus.creditsUnits || 0).toLocaleString()} units)`
+            : json.recraftStatus.error || "Recraft API balance unavailable",
+          json.recraftStatus.ok ? "success" : "error"
+        );
+      }
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setRecraftRefreshing(false);
+    }
+  };
+
+  const handleSendTestRecraftAlert = async () => {
+    if (!session?.access_token) {
+      showNotification("Sign in with your real Admin account to send a test alert email.", "error");
+      return;
+    }
+    setRecraftAlertBusy(true);
+    try {
+      const res = await callAdminApi({ action: "test_recraft_alert" });
+      if (res.recraftStatus) setRecraftStatus(res.recraftStatus);
+      if (res.sent) {
+        showNotification(`Test recharge alert sent to ${res.recipient}!`);
+      } else {
+        showNotification(res.error || "Alert email could not be sent.", "error");
+      }
+    } catch (err) {
+      showNotification(err.message, "error");
+    } finally {
+      setRecraftAlertBusy(false);
     }
   };
 
@@ -2012,6 +2070,53 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {/* Global Low-Balance Recraft API Alert Banner */}
+        {recraftStatus?.ok && recraftStatus?.needsRecharge && (
+          <div
+            className={`mx-4 sm:mx-8 mt-4 px-4 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+              recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                ? "bg-red-500/15 border-red-500/35 text-red-200"
+                : "bg-amber-500/15 border-amber-500/35 text-amber-200"
+            }`}
+          >
+            <div className="flex items-start sm:items-center gap-2.5">
+              <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 sm:mt-0" />
+              <span>
+                <strong>
+                  {recraftStatus.status === "empty"
+                    ? "Recraft API Exhausted!"
+                    : recraftStatus.status === "critical"
+                      ? "Recraft API Critical Low Balance!"
+                      : "Recraft API Balance Running Low:"}
+                </strong>{" "}
+                ${Number(recraftStatus.balanceUsd || 0).toFixed(2)} remaining (
+                {Number(recraftStatus.creditsUnits || 0).toLocaleString()} units · ~
+                {Number(recraftStatus.estimatedImagesRemaining || 0).toLocaleString()} images left on{" "}
+                <code className="font-mono">{recraftStatus.model || "recraftv4_1_flash_v2"}</code>
+                ).
+              </span>
+            </div>
+            <div className="flex items-center gap-2 self-start sm:self-auto flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab("ai_wallet")}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px] cursor-pointer"
+              >
+                View Usage
+              </button>
+              <a
+                href={recraftStatus.rechargeUrl || "https://www.recraft.ai/profile/api"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FE7733] hover:bg-[#e5682a] text-[#09090B] font-bold text-[11px]"
+              >
+                <span>Recharge Recraft</span>
+                <ExternalLink size={12} />
+              </a>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           {/* ========================================== */}
           {/* 1. OVERVIEW TAB (WITH LIVE ACTIVITY FEED) */}
@@ -2092,6 +2197,77 @@ export default function AdminDashboard() {
                   <p className="text-[10px] text-gray-500 mt-1">Limit: 500 MB</p>
                 </div>
               </div>
+
+              {/* Compact Recraft V4.1 Flash V2 API Balance Strip */}
+              {recraftStatus && (
+                <div
+                  className={`rounded-2xl border px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                    !recraftStatus.ok
+                      ? "bg-white/[0.03] border-white/10"
+                      : recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                        ? "bg-red-500/10 border-red-500/30"
+                        : recraftStatus.status === "low"
+                          ? "bg-amber-500/10 border-amber-500/30"
+                          : "bg-white/[0.03] border-white/10"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] tracking-wider border ${
+                        !recraftStatus.ok
+                          ? "bg-white/5 text-gray-400 border-white/10"
+                          : recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                            ? "bg-red-500/20 text-red-300 border-red-500/40"
+                            : recraftStatus.status === "low"
+                              ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                              : "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35"
+                      }`}
+                    >
+                      {!recraftStatus.ok ? "Offline" : recraftStatus.status}
+                    </span>
+                    <span className="font-bold text-white font-[Outfit] text-sm">
+                      Recraft V4.1 Flash V2
+                    </span>
+                    {recraftStatus.ok ? (
+                      <>
+                        <span className="font-mono text-white font-bold">
+                          ${Number(recraftStatus.balanceUsd || 0).toFixed(2)}
+                        </span>
+                        <span className="text-gray-400 font-mono">
+                          {Number(recraftStatus.creditsUnits || 0).toLocaleString()} units
+                        </span>
+                        <span className="text-gray-400">
+                          ~{Number(recraftStatus.estimatedImagesRemaining || 0).toLocaleString()} images left
+                        </span>
+                        <span className="text-gray-500">·</span>
+                        <span className="text-gray-400 font-mono">
+                          {recraftStatus.generations7d || 0} gen (7d)
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-gray-400">{recraftStatus.error || "Unable to fetch balance"}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("ai_wallet")}
+                      className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      AI Wallet →
+                    </button>
+                    <a
+                      href={recraftStatus.rechargeUrl || "https://www.recraft.ai/profile/api"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FE7733]/15 hover:bg-[#FE7733]/25 border border-[#FE7733]/35 text-xs font-semibold text-[#FE7733]"
+                    >
+                      <span>Recharge</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                </div>
+              )}
 
               {/* SECTION 1 — 🧠 USERS AT RISK */}
               <div className="bg-white/5 border border-white/5 rounded-2xl p-6">
@@ -2735,7 +2911,7 @@ export default function AdminDashboard() {
                     {aiSummary.totalUsed} <span className="text-sm text-gray-400">cr</span>
                   </div>
                   <p className="text-[11px] text-gray-400 mt-1">
-                    Est. AI API cost: ~${(aiSummary.totalUsed * 0.02).toFixed(2)} USD
+                    Est. Recraft API cost: ~${(aiSummary.totalUsed * 0.007).toFixed(2)} USD (V4.1 Flash V2)
                   </p>
                 </div>
 
@@ -2759,6 +2935,207 @@ export default function AdminDashboard() {
                   <p className="text-[11px] text-emerald-400 mt-1.5 font-mono">
                     100 cr / 300 cr / 700 cr (~80% gross margin)
                   </p>
+                </div>
+              </div>
+
+              {/* Recraft V4.1 Flash V2 — Live API Usage & Recharge Alerts */}
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/5 pb-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Zap size={18} className="text-[#FE7733]" />
+                      <h3 className="text-lg font-bold text-white font-[Outfit]">
+                        Recraft V4.1 Flash V2 — Live API Usage &amp; Alerts
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-[10px] font-mono text-gray-300">
+                        {recraftStatus?.model || "recraftv4_1_flash_v2"}
+                      </span>
+                      {recraftStatus && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                            !recraftStatus.ok
+                              ? "bg-white/5 text-gray-400 border-white/10"
+                              : recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                                ? "bg-red-500/20 text-red-300 border-red-500/40"
+                                : recraftStatus.status === "low"
+                                  ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                                  : "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35"
+                          }`}
+                        >
+                          {!recraftStatus.ok ? "Unavailable" : recraftStatus.status}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-400">
+                      {recraftStatus?.accountEmail
+                        ? `Connected account: ${recraftStatus.accountEmail} · $0.007 / image (7 units)`
+                        : "Live prepaid API unit monitor ($0.007 / image · 7 units on Recraft V4.1 Flash V2)"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={recraftRefreshing}
+                      onClick={handleRefreshRecraftUsage}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw size={13} className={recraftRefreshing ? "animate-spin text-[#FE7733]" : ""} />
+                      <span>{recraftRefreshing ? "Checking..." : "Refresh Balance"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recraftAlertBusy}
+                      onClick={handleSendTestRecraftAlert}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      <Bell size={13} className="text-[#B1FA63]" />
+                      <span>{recraftAlertBusy ? "Sending..." : "Send Test Alert"}</span>
+                    </button>
+                    <a
+                      href={recraftStatus?.rechargeUrl || "https://www.recraft.ai/profile/api"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FE7733] hover:bg-[#e5682a] text-[#09090B] text-xs font-bold"
+                    >
+                      <span>Recharge Recraft</span>
+                      <ExternalLink size={13} />
+                    </a>
+                  </div>
+                </div>
+
+                {recraftStatus?.ok ? (
+                  <>
+                    {/* Capacity Progress Bar */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="flex items-baseline gap-2.5">
+                          <span className="text-3xl font-black text-white font-[Outfit]">
+                            ${Number(recraftStatus.balanceUsd || 0).toFixed(2)}
+                          </span>
+                          <span className="text-xs font-mono text-gray-400">
+                            {Number(recraftStatus.creditsUnits || 0).toLocaleString()} API units
+                          </span>
+                        </div>
+                        <span className="text-xs text-gray-400 font-mono">
+                          Scale ref: $10.00 (10,000 units)
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-white/5 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                              ? "bg-red-500"
+                              : recraftStatus.status === "low"
+                                ? "bg-amber-400"
+                                : "bg-[#B1FA63]"
+                          }`}
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                recraftStatus.creditsUnits > 0 ? 2 : 0,
+                                (Number(recraftStatus.creditsUnits || 0) / 10000) * 100
+                              )
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Usage & Burn Rate Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
+                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                          Est. Images Left
+                        </div>
+                        <div className="text-xl font-black text-[#B1FA63] font-[Outfit] mt-1">
+                          ~{Number(recraftStatus.estimatedImagesRemaining || 0).toLocaleString()}
+                        </div>
+                        <div className="text-[10px] text-gray-500 mt-0.5 font-mono">at 7 units/img</div>
+                      </div>
+
+                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
+                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                          24h Usage
+                        </div>
+                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                          {recraftStatus.generations24h || 0}
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                          ~${Number(recraftStatus.spentUsd24h || 0).toFixed(2)}
+                        </div>
+                      </div>
+
+                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
+                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                          7d Usage
+                        </div>
+                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                          {recraftStatus.generations7d || 0}
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                          ~${Number(recraftStatus.spentUsd7d || 0).toFixed(2)}
+                        </div>
+                      </div>
+
+                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5">
+                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                          30d Usage
+                        </div>
+                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                          {recraftStatus.generations30d || 0}
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                          ~${Number(recraftStatus.spentUsd30d || 0).toFixed(2)}
+                        </div>
+                      </div>
+
+                      <div className="bg-white/[0.03] border border-white/5 rounded-xl p-3.5 col-span-2 sm:col-span-1">
+                        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                          Est. Runway
+                        </div>
+                        <div className="text-xl font-black text-white font-[Outfit] mt-1">
+                          {typeof recraftStatus.estimatedDaysRemaining === "number"
+                            ? `${recraftStatus.estimatedDaysRemaining}d`
+                            : "—"}
+                        </div>
+                        <div className="text-[10px] text-gray-500 mt-0.5 font-mono">
+                          {recraftStatus.avgDailyGenerations7d || 0}/day avg
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-xl bg-white/[0.03] border border-white/5 p-4 text-xs text-gray-400">
+                    {isLocalMockSession
+                      ? "Sign in with your real Admin account to inspect the live Recraft V4.1 Flash V2 API balance and usage."
+                      : recraftStatus?.error || "Click Refresh Balance to fetch live Recraft API usage."}
+                  </div>
+                )}
+
+                {/* Automatic Alert Rules Footer */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-white/5 text-[11px] text-gray-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      <strong className="text-amber-400">Low ≤ ${(Number(recraftStatus?.warnUnits ?? 2000) / 1000).toFixed(2)}</strong>
+                      {" · "}
+                      <strong className="text-red-400">Critical ≤ ${(Number(recraftStatus?.criticalUnits ?? 500) / 1000).toFixed(2)}</strong>
+                    </span>
+                    <span>
+                      → Email alerts to{" "}
+                      <code className="text-gray-200 font-mono">
+                        {recraftStatus?.alertRecipient || "anouarkharbache@gmail.com"}
+                      </code>{" "}
+                      (12h cooldown)
+                    </span>
+                  </div>
+                  <div className="font-mono text-gray-500">
+                    Last alert:{" "}
+                    {recraftStatus?.lastAlertSentAt
+                      ? formatRelativeTime(recraftStatus.lastAlertSentAt)
+                      : "None yet"}
+                  </div>
                 </div>
               </div>
 

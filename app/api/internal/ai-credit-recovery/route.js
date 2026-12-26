@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/payment-vault';
+import { maybeSendRecraftLowBalanceAlert } from '../../../lib/recraft-monitor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -178,7 +179,32 @@ async function handleSweepRequest(req) {
     const summary = await runStaleAiGenerationSweep(supabaseAdmin, {
       workerId: `api_${auth.actor.replace(/[^a-z0-9:_-]/gi, '_').slice(0, 80)}`,
     });
-    return NextResponse.json(summary);
+
+    let recraftMonitor = null;
+    try {
+      const alertRes = await maybeSendRecraftLowBalanceAlert(supabaseAdmin, {
+        trigger: 'daily_cron',
+      });
+      recraftMonitor = {
+        ok: Boolean(alertRes?.snapshot?.ok),
+        status: alertRes?.snapshot?.status || null,
+        balanceUsd: alertRes?.snapshot?.balanceUsd ?? null,
+        creditsUnits: alertRes?.snapshot?.creditsUnits ?? null,
+        alertSent: Boolean(alertRes?.sent),
+        skippedReason: alertRes?.skippedReason || null,
+      };
+    } catch (monitorErr) {
+      recraftMonitor = {
+        ok: false,
+        status: null,
+        balanceUsd: null,
+        creditsUnits: null,
+        alertSent: false,
+        error: monitorErr?.message || 'monitor_error',
+      };
+    }
+
+    return NextResponse.json({ ...summary, recraftMonitor });
   } catch (err) {
     console.error('[AI CREDIT RECOVERY ERROR]:', err);
     return NextResponse.json(

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "../../lib/payment-vault";
 import { vectorizeAiStencilBuffer } from "../../../lib/stencil-vectorizer";
 import { sanitizeLaserSvg } from "../../lib/svg-sanitizer";
+import { checkRecraftBalanceAfterGeneration } from "../../lib/recraft-monitor";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -650,6 +651,9 @@ export async function POST(req) {
     }
 
     if (!attempt.ok) {
+      if (attempt.httpStatus === 400 || attempt.httpStatus === 402) {
+        void checkRecraftBalanceAfterGeneration(supabaseAdmin, { forceCheck: true });
+      }
       // Confirmed 4xx rejection from recraft (HTTP 400, 401, 403, 422) -> immediate atomic refund
       if (
         attempt.confirmed4xx &&
@@ -815,6 +819,7 @@ export async function POST(req) {
     console.log(
       `[LaserAI] Completed ${referenceId} via ${attempt.providerName} (${attempt.model}, ${cleanedSvg.length} bytes, ${durationMs}ms, remaining=${remainingCredits})`
     );
+    void checkRecraftBalanceAfterGeneration(supabaseAdmin);
 
     return NextResponse.json(
       {
