@@ -37,6 +37,7 @@ import {
   Copy,
   Lock,
   Bell,
+  Volume2,
 } from "lucide-react";
 
 const ADMIN_EMAILS = [
@@ -680,8 +681,7 @@ export default function AdminDashboard() {
     try {
       const res = await callAdminApi({ action: "run_ai_credit_recovery" });
       showNotification(
-        `Recovery sweep complete: ${res.refundedCount || 0} refunded, ${
-          res.escalatedManualReviewCount || 0
+        `Recovery sweep complete: ${res.refundedCount || 0} refunded, ${res.escalatedManualReviewCount || 0
         } escalated to manual review.`
       );
       await fetchDashboardData();
@@ -754,8 +754,7 @@ export default function AdminDashboard() {
         durationDays,
       });
       showNotification(
-        `User updated to ${plan.toUpperCase()} (${status.toUpperCase()})${
-          durationDays ? ` for ${durationDays} days` : ""
+        `User updated to ${plan.toUpperCase()} (${status.toUpperCase()})${durationDays ? ` for ${durationDays} days` : ""
         }!`
       );
       setManagedUser(null);
@@ -1008,9 +1007,9 @@ export default function AdminDashboard() {
     try {
       const tagsArray = designForm.tags
         ? designForm.tags
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean)
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
         : [];
 
       if (session?.access_token) {
@@ -1463,8 +1462,8 @@ export default function AdminDashboard() {
       byIdEvents.length > 0 && byEmailEvents.length > 0
         ? Array.from(new Set([...byIdEvents, ...byEmailEvents]))
         : byIdEvents.length > 0
-        ? byIdEvents
-        : byEmailEvents;
+          ? byIdEvents
+          : byEmailEvents;
 
     let lastActiveMs = Math.max(
       user.last_sign_in_at ? new Date(user.last_sign_in_at).getTime() : 0,
@@ -1888,11 +1887,10 @@ export default function AdminDashboard() {
                         setActiveTab(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`w-full h-9 flex items-center justify-between gap-2 px-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
-                        isActive
-                          ? "bg-[#18181B] text-[#FAFAFA] border border-white/[0.08]"
-                          : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]/60 border border-transparent"
-                      }`}
+                      className={`w-full h-9 flex items-center justify-between gap-2 px-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${isActive
+                        ? "bg-[#18181B] text-[#FAFAFA] border border-white/[0.08]"
+                        : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]/60 border border-transparent"
+                        }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <Icon
@@ -1913,13 +1911,12 @@ export default function AdminDashboard() {
                             <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
                           )}
                           <span
-                            className={`text-xs font-mono tabular-nums ${
-                              item.badgeAlert
-                                ? "text-[#F59E0B]"
-                                : isActive
+                            className={`text-xs font-mono tabular-nums ${item.badgeAlert
+                              ? "text-[#F59E0B]"
+                              : isActive
                                 ? "text-[#A1A1AA]"
                                 : "text-[#71717A]"
-                            }`}
+                              }`}
                           >
                             {item.badge}
                           </span>
@@ -2015,11 +2012,25 @@ export default function AdminDashboard() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playChaChingSound();
+                showNotification("Sale chime enabled", "success");
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/[0.08] rounded-lg bg-[#18181B] hover:bg-[#202024] text-[#A1A1AA] hover:text-[#FAFAFA] text-xs font-medium transition-colors cursor-pointer"
+              title="Test and enable sale chime"
+              aria-label="Test sale chime"
+            >
+              <Volume2 size={14} strokeWidth={1.6} />
+              <span className="hidden sm:inline">Test sound</span>
+            </button>
+
             <button
               type="button"
               onClick={fetchDashboardData}
-              className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/10 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] text-gray-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/[0.08] rounded-lg bg-[#18181B] hover:bg-[#202024] text-[#A1A1AA] hover:text-[#FAFAFA] text-xs font-medium transition-colors cursor-pointer"
               title="Refresh Data"
             >
               <RefreshCw size={14} className={loading ? "animate-spin text-[#FE7733]" : ""} />
@@ -2063,11 +2074,10 @@ export default function AdminDashboard() {
         {/* Toast Notifications */}
         {notification.text && (
           <div
-            className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl  border  flex items-center gap-2 text-sm transition-colors duration-300 ${
-              notification.type === "error"
-                ? "bg-red-500/20 border-red-500/30 text-red-300"
-                : "bg-green-500/20 border-green-500/30 text-green-300"
-            }`}
+            className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl  border  flex items-center gap-2 text-sm transition-colors duration-300 ${notification.type === "error"
+              ? "bg-red-500/20 border-red-500/30 text-red-300"
+              : "bg-green-500/20 border-green-500/30 text-green-300"
+              }`}
           >
             <CheckCircle2 size={16} />
             <span>{notification.text}</span>
@@ -2077,11 +2087,10 @@ export default function AdminDashboard() {
         {/* Global Low-Balance Recraft API Alert Banner */}
         {recraftStatus?.ok && recraftStatus?.needsRecharge && (
           <div
-            className={`mx-4 sm:mx-8 mt-4 px-4 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
-              recraftStatus.status === "empty" || recraftStatus.status === "critical"
-                ? "bg-red-500/15 border-red-500/35 text-red-200"
-                : "bg-amber-500/15 border-amber-500/35 text-amber-200"
-            }`}
+            className={`mx-4 sm:mx-8 mt-4 px-4 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${recraftStatus.status === "empty" || recraftStatus.status === "critical"
+              ? "bg-red-500/15 border-red-500/35 text-red-200"
+              : "bg-amber-500/15 border-amber-500/35 text-amber-200"
+              }`}
           >
             <div className="flex items-start sm:items-center gap-2.5">
               <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 sm:mt-0" />
@@ -2187,27 +2196,25 @@ export default function AdminDashboard() {
               {/* Compact Recraft V4.1 Flash V2 API Balance Strip */}
               {recraftStatus && (
                 <div
-                  className={`rounded-xl border px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                    !recraftStatus.ok
-                      ? "bg-white/[0.03] border-white/10"
-                      : recraftStatus.status === "empty" || recraftStatus.status === "critical"
-                        ? "bg-red-500/10 border-red-500/30"
-                        : recraftStatus.status === "low"
-                          ? "bg-amber-500/10 border-amber-500/30"
-                          : "bg-white/[0.03] border-white/10"
-                  }`}
+                  className={`rounded-xl border px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${!recraftStatus.ok
+                    ? "bg-white/[0.03] border-white/10"
+                    : recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                      ? "bg-red-500/10 border-red-500/30"
+                      : recraftStatus.status === "low"
+                        ? "bg-amber-500/10 border-amber-500/30"
+                        : "bg-white/[0.03] border-white/10"
+                    }`}
                 >
                   <div className="flex flex-wrap items-center gap-3 text-xs">
                     <span
-                      className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] tracking-wider border ${
-                        !recraftStatus.ok
-                          ? "bg-white/5 text-gray-400 border-white/10"
-                          : recraftStatus.status === "empty" || recraftStatus.status === "critical"
-                            ? "bg-red-500/20 text-red-300 border-red-500/40"
-                            : recraftStatus.status === "low"
-                              ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                              : "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35"
-                      }`}
+                      className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] tracking-wider border ${!recraftStatus.ok
+                        ? "bg-white/5 text-gray-400 border-white/10"
+                        : recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                          ? "bg-red-500/20 text-red-300 border-red-500/40"
+                          : recraftStatus.status === "low"
+                            ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                            : "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35"
+                        }`}
                     >
                       {!recraftStatus.ok ? "Offline" : recraftStatus.status}
                     </span>
@@ -2425,11 +2432,10 @@ export default function AdminDashboard() {
                             key={tf}
                             type="button"
                             onClick={() => setSubDateFilter(tf)}
-                            className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
-                              subDateFilter === tf
-                                ? "bg-[#FE7733] text-white"
-                                : "text-gray-400 hover:text-white"
-                            }`}
+                            className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${subDateFilter === tf
+                              ? "bg-[#FE7733] text-white"
+                              : "text-gray-400 hover:text-white"
+                              }`}
                           >
                             {tf.toUpperCase()}
                           </button>
@@ -2530,11 +2536,10 @@ export default function AdminDashboard() {
                           key={tf.id}
                           type="button"
                           onClick={() => setSubDateFilter(tf.id)}
-                          className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                            subDateFilter === tf.id
-                              ? "bg-accent-500 text-white font-semibold"
-                              : "text-gray-400 hover:text-white"
-                          }`}
+                          className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${subDateFilter === tf.id
+                            ? "bg-accent-500 text-white font-semibold"
+                            : "text-gray-400 hover:text-white"
+                            }`}
                         >
                           {tf.label}
                         </button>
@@ -2610,11 +2615,10 @@ export default function AdminDashboard() {
                         key={pf.id}
                         type="button"
                         onClick={() => setPlanFilter(pf.id)}
-                        className={`px-3 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer ${
-                          planFilter === pf.id
-                            ? "bg-[#FE7733]/20 border-[#FE7733]/50 text-white"
-                            : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
-                        }`}
+                        className={`px-3 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer ${planFilter === pf.id
+                          ? "bg-[#FE7733]/20 border-[#FE7733]/50 text-white"
+                          : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
+                          }`}
                       >
                         {pf.label}
                       </button>
@@ -2644,11 +2648,10 @@ export default function AdminDashboard() {
                       key={f.id}
                       type="button"
                       onClick={() => setRiskFilter(f.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                        riskFilter === f.id
-                          ? "bg-white/15 border-white/30 text-white"
-                          : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
-                      }`}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${riskFilter === f.id
+                        ? "bg-white/15 border-white/30 text-white"
+                        : "bg-white/[0.02] border-white/5 text-gray-400 hover:text-white"
+                        }`}
                     >
                       {f.label}
                     </button>
@@ -2698,15 +2701,14 @@ export default function AdminDashboard() {
                             </td>
                             <td className="py-3.5 px-3">
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  user.subscription_status === "active"
-                                    ? "bg-green-500/15 text-green-400 border border-green-500/25"
-                                    : user.subscription_status === "trialing"
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${user.subscription_status === "active"
+                                  ? "bg-green-500/15 text-green-400 border border-green-500/25"
+                                  : user.subscription_status === "trialing"
                                     ? "bg-blue-500/15 text-blue-300 border border-blue-500/25"
                                     : user.subscription_status === "past_due"
-                                    ? "bg-yellow-500/15 text-yellow-400 border border-yellow-500/25"
-                                    : "bg-white/[0.05] text-gray-400 border border-white/10"
-                                }`}
+                                      ? "bg-yellow-500/15 text-yellow-400 border border-yellow-500/25"
+                                      : "bg-white/[0.05] text-gray-400 border border-white/10"
+                                  }`}
                               >
                                 {statusLabel}
                               </span>
@@ -2800,11 +2802,10 @@ export default function AdminDashboard() {
                   {messages.map((msg) => (
                     <div
                       key={msg.id}
-                      className={`border p-5 rounded-xl  transition-colors ${
-                        msg.status === "unread"
-                          ? "bg-accent-500/[0.03] border-accent-500/25"
-                          : "bg-white/[0.01] border-white/5 opacity-80"
-                      }`}
+                      className={`border p-5 rounded-xl  transition-colors ${msg.status === "unread"
+                        ? "bg-accent-500/[0.03] border-accent-500/25"
+                        : "bg-white/[0.01] border-white/5 opacity-80"
+                        }`}
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                         <div>
@@ -2941,15 +2942,14 @@ export default function AdminDashboard() {
                       </span>
                       {recraftStatus && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-medium border ${
-                            !recraftStatus.ok
-                              ? "bg-white/5 text-gray-400 border-white/10"
-                              : recraftStatus.status === "empty" || recraftStatus.status === "critical"
-                                ? "bg-red-500/20 text-red-300 border-red-500/40"
-                                : recraftStatus.status === "low"
-                                  ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                                  : "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35"
-                          }`}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-medium border ${!recraftStatus.ok
+                            ? "bg-white/5 text-gray-400 border-white/10"
+                            : recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                              ? "bg-red-500/20 text-red-300 border-red-500/40"
+                              : recraftStatus.status === "low"
+                                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                                : "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35"
+                            }`}
                         >
                           {!recraftStatus.ok ? "Unavailable" : recraftStatus.status}
                         </span>
@@ -3012,13 +3012,12 @@ export default function AdminDashboard() {
                       </div>
                       <div className="w-full h-2.5 rounded-full bg-white/5 overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-colors duration-300 ${
-                            recraftStatus.status === "empty" || recraftStatus.status === "critical"
-                              ? "bg-red-500"
-                              : recraftStatus.status === "low"
-                                ? "bg-amber-400"
-                                : "bg-[#B1FA63]"
-                          }`}
+                          className={`h-full rounded-full transition-colors duration-300 ${recraftStatus.status === "empty" || recraftStatus.status === "critical"
+                            ? "bg-red-500"
+                            : recraftStatus.status === "low"
+                              ? "bg-amber-400"
+                              : "bg-[#B1FA63]"
+                            }`}
                           style={{
                             width: `${Math.min(
                               100,
@@ -3169,11 +3168,10 @@ export default function AdminDashboard() {
                             key={preset}
                             type="button"
                             onClick={() => setGiftAmount(preset)}
-                            className={`py-1.5 rounded-lg text-xs font-mono font-bold border cursor-pointer ${
-                              Number(giftAmount) === preset
-                                ? "bg-[#B1FA63]/20 border-[#B1FA63]/50 text-[#B1FA63]"
-                                : "bg-white/[0.03] border-white/10 text-gray-300 hover:text-white"
-                            }`}
+                            className={`py-1.5 rounded-lg text-xs font-mono font-bold border cursor-pointer ${Number(giftAmount) === preset
+                              ? "bg-[#B1FA63]/20 border-[#B1FA63]/50 text-[#B1FA63]"
+                              : "bg-white/[0.03] border-white/10 text-gray-300 hover:text-white"
+                              }`}
                           >
                             +{preset}
                           </button>
@@ -3494,8 +3492,8 @@ export default function AdminDashboard() {
                               {p.percent_off
                                 ? `${p.percent_off}% OFF`
                                 : p.amount_off
-                                ? `$${p.amount_off} ${p.currency} OFF`
-                                : "—"}
+                                  ? `$${p.amount_off} ${p.currency} OFF`
+                                  : "—"}
                             </td>
                             <td className="py-3.5 px-3 text-gray-400 capitalize">
                               {p.duration === "repeating"
@@ -3508,11 +3506,10 @@ export default function AdminDashboard() {
                             </td>
                             <td className="py-3.5 px-3">
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  p.active
-                                    ? "bg-green-500/15 text-green-400 border border-green-500/25"
-                                    : "bg-white/[0.05] text-gray-500 border border-white/10"
-                                }`}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${p.active
+                                  ? "bg-green-500/15 text-green-400 border border-green-500/25"
+                                  : "bg-white/[0.05] text-gray-500 border border-white/10"
+                                  }`}
                               >
                                 {p.active ? "ACTIVE" : "INACTIVE"}
                               </span>
@@ -3619,11 +3616,10 @@ export default function AdminDashboard() {
                   return (
                     <div
                       key={gw.id}
-                      className={`rounded-xl border transition-colors ${
-                        gw.enabled
-                          ? "bg-[#111113] border-white/[0.14]"
-                          : "bg-[#111113] border-white/[0.08]"
-                      }`}
+                      className={`rounded-xl border transition-colors ${gw.enabled
+                        ? "bg-[#111113] border-white/[0.14]"
+                        : "bg-[#111113] border-white/[0.08]"
+                        }`}
                     >
                       {/* Card Header Row */}
                       <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3637,14 +3633,12 @@ export default function AdminDashboard() {
                                 {gw.display_name}
                               </h4>
                               <span
-                                className={`inline-flex items-center gap-1.5 text-xs font-mono ${
-                                  gw.enabled ? "text-[#B1FA63]" : "text-[#71717A]"
-                                }`}
+                                className={`inline-flex items-center gap-1.5 text-xs font-mono ${gw.enabled ? "text-[#B1FA63]" : "text-[#71717A]"
+                                  }`}
                               >
                                 <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
-                                    gw.enabled ? "bg-[#B1FA63]" : "bg-[#52525B]"
-                                  }`}
+                                  className={`w-1.5 h-1.5 rounded-full ${gw.enabled ? "bg-[#B1FA63]" : "bg-[#52525B]"
+                                    }`}
                                 />
                                 {gw.enabled ? "Active" : "Disabled"}
                               </span>
@@ -3652,9 +3646,8 @@ export default function AdminDashboard() {
                                 {gw.mode || "live"}
                               </span>
                               <span
-                                className={`text-xs font-mono ${
-                                  gw.isConfigured ? "text-[#A1A1AA]" : "text-[#F59E0B]"
-                                }`}
+                                className={`text-xs font-mono ${gw.isConfigured ? "text-[#A1A1AA]" : "text-[#F59E0B]"
+                                  }`}
                               >
                                 {gw.isConfigured
                                   ? gw.usingEnvFallback
@@ -3693,11 +3686,10 @@ export default function AdminDashboard() {
                             type="button"
                             disabled={actionBusy}
                             onClick={() => handleToggleGateway(gw)}
-                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                              gw.enabled
-                                ? "bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/25"
-                                : "bg-[#B1FA63] hover:bg-[#A0EB52] text-[#09090B]"
-                            }`}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${gw.enabled
+                              ? "bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/25"
+                              : "bg-[#B1FA63] hover:bg-[#A0EB52] text-[#09090B]"
+                              }`}
                           >
                             {gw.enabled ? "Disable" : "Enable"}
                           </button>
@@ -4254,11 +4246,10 @@ export default function AdminDashboard() {
                                 disabled={actionBusy}
                                 onClick={() => handleToggleDesignFreeSample(d)}
                                 title="Click to toggle Free Sample vs Pro Vault"
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
-                                  isFreeSample
-                                    ? "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35 hover:bg-[#B1FA63]/25"
-                                    : "bg-[#FE7733]/15 text-[#FE7733] border-[#FE7733]/30 hover:bg-[#FE7733]/25"
-                                }`}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border cursor-pointer transition-colors ${isFreeSample
+                                  ? "bg-[#B1FA63]/15 text-[#B1FA63] border-[#B1FA63]/35 hover:bg-[#B1FA63]/25"
+                                  : "bg-[#FE7733]/15 text-[#FE7733] border-[#FE7733]/30 hover:bg-[#FE7733]/25"
+                                  }`}
                               >
                                 {isFreeSample ? "FREE SAMPLE" : "PRO VAULT"}
                               </button>
@@ -4547,21 +4538,17 @@ export default function AdminDashboard() {
                   } else if (e.event_name === "signup_started") {
                     label = `signup_started · ${e.metadata?.source || "direct"}`;
                   } else if (e.event_name === "pricing_plan_click") {
-                    label = `pricing_plan_click · ${e.metadata?.plan || "plan"} (${
-                      e.metadata?.billing_cycle || "cycle"
-                    })`;
+                    label = `pricing_plan_click · ${e.metadata?.plan || "plan"} (${e.metadata?.billing_cycle || "cycle"
+                      })`;
                   } else if (e.event_name === "cad_generator_click") {
-                    label = `cad_generator_click · ${
-                      e.metadata?.generator || e.metadata?.source || "tool"
-                    }`;
+                    label = `cad_generator_click · ${e.metadata?.generator || e.metadata?.source || "tool"
+                      }`;
                   } else if (e.event_name === "ai_studio_click") {
-                    label = `ai_studio_click · ${
-                      e.metadata?.action || e.metadata?.source || "studio"
-                    }`;
+                    label = `ai_studio_click · ${e.metadata?.action || e.metadata?.source || "studio"
+                      }`;
                   } else if (e.event_name === "design_vault_click") {
-                    label = `design_vault_click · ${
-                      e.metadata?.action || e.metadata?.source || "vault"
-                    }`;
+                    label = `design_vault_click · ${e.metadata?.action || e.metadata?.source || "vault"
+                      }`;
                   } else if (e.event_name === "faq_interaction") {
                     label = `faq_interaction · ${e.metadata?.question_id || "item"}`;
                   }
@@ -4588,9 +4575,8 @@ export default function AdminDashboard() {
                 const src = e.metadata?.utm_source;
                 const camp = e.metadata?.utm_campaign;
                 if (src || camp) {
-                  const key = `${src || "unknown"} / ${e.metadata?.utm_medium || "none"} · ${
-                    camp || "no-campaign"
-                  }`;
+                  const key = `${src || "unknown"} / ${e.metadata?.utm_medium || "none"} · ${camp || "no-campaign"
+                    }`;
                   utmCounts[key] = (utmCounts[key] || 0) + 1;
                 }
               });
@@ -4629,7 +4615,7 @@ export default function AdminDashboard() {
                       <p className="text-[10px] text-gray-500 mt-2">Total tracked page loads</p>
                     </div>
 
-                      <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
+                    <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
                       <span className="text-xs font-medium text-[#71717A]">
                         Unique visitors
                       </span>
@@ -4917,11 +4903,10 @@ export default function AdminDashboard() {
                           key={f.id}
                           type="button"
                           onClick={() => setFunnelDateFilter(f.id)}
-                          className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
-                            funnelDateFilter === f.id
-                              ? "bg-accent-500 text-white font-semibold"
-                              : "text-gray-400 hover:text-white"
-                          }`}
+                          className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${funnelDateFilter === f.id
+                            ? "bg-accent-500 text-white font-semibold"
+                            : "text-gray-400 hover:text-white"
+                            }`}
                         >
                           {f.label}
                         </button>
