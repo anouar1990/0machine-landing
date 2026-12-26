@@ -172,6 +172,7 @@ export default function AdminDashboard() {
   });
   const [pageLoadingSection, setPageLoadingSection] = useState(null);
   const bootstrapLoadedRef = useRef(false);
+  const audioCtxRef = useRef(null);
   const [stripePromos, setStripePromos] = useState([]);
   const [stripeError, setStripeError] = useState(null);
   const [paymentGateways, setPaymentGateways] = useState(DEFAULT_GATEWAYS_PREVIEW);
@@ -260,25 +261,100 @@ export default function AdminDashboard() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
 
-      const playTone = (freq, startTime, duration, type = "sine", gainVal = 0.3) => {
+      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.85, now);
+      master.connect(ctx.destination);
+
+      // Layer 1: "KA-" mechanical drawer latch burst & lever click (0 - 65ms)
+      const noiseDuration = 0.055;
+      const noiseBufferSize = Math.max(1, Math.floor(ctx.sampleRate * noiseDuration));
+      const noiseBuffer = ctx.createBuffer(1, noiseBufferSize, ctx.sampleRate);
+      const noiseData = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < noiseBufferSize; i++) {
+        noiseData[i] = Math.random() * 2 - 1;
+      }
+
+      const noiseSource = ctx.createBufferSource();
+      noiseSource.buffer = noiseBuffer;
+      const noiseFilter = ctx.createBiquadFilter();
+      noiseFilter.type = "bandpass";
+      noiseFilter.frequency.setValueAtTime(2600, now);
+      noiseFilter.Q.setValueAtTime(2.2, now);
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.linearRampToValueAtTime(0.38, now + 0.003);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + noiseDuration);
+      noiseSource.connect(noiseFilter);
+      noiseFilter.connect(noiseGain);
+      noiseGain.connect(master);
+      noiseSource.start(now);
+      noiseSource.stop(now + noiseDuration + 0.01);
+
+      const clickOsc = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      clickOsc.type = "triangle";
+      clickOsc.frequency.setValueAtTime(420, now);
+      clickOsc.frequency.exponentialRampToValueAtTime(125, now + 0.042);
+      clickGain.gain.setValueAtTime(0.28, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      clickOsc.connect(clickGain);
+      clickGain.connect(master);
+      clickOsc.start(now);
+      clickOsc.stop(now + 0.05);
+
+      // Layer 2: Coin tray clink / shimmer (55ms - 130ms)
+      const coinHits = [
+        { freq: 3450, start: 0.055, dur: 0.022, gain: 0.12, type: "triangle" },
+        { freq: 4720, start: 0.082, dur: 0.026, gain: 0.14, type: "sine" },
+        { freq: 5980, start: 0.108, dur: 0.03, gain: 0.16, type: "triangle" },
+      ];
+      for (const hit of coinHits) {
         const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, ctx.currentTime + startTime);
-        gain.gain.setValueAtTime(gainVal, ctx.currentTime + startTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + startTime + duration);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + startTime);
-        osc.stop(ctx.currentTime + startTime + duration);
-      };
+        const g = ctx.createGain();
+        osc.type = hit.type;
+        osc.frequency.setValueAtTime(hit.freq, now + hit.start);
+        g.gain.setValueAtTime(0.0001, now + hit.start);
+        g.gain.linearRampToValueAtTime(hit.gain, now + hit.start + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + hit.start + hit.dur);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now + hit.start);
+        osc.stop(now + hit.start + hit.dur + 0.005);
+      }
 
-      playTone(987.77, 0.0, 0.4, "sine", 0.3);
-      playTone(1318.51, 0.07, 0.5, "sine", 0.35);
-      playTone(1567.98, 0.15, 0.7, "sine", 0.4);
-      playTone(2093.0, 0.23, 1.2, "sine", 0.5);
+      // Layer 3: "CHING!" classic brass cash-register bell (75ms - 1.25s)
+      const bellStart = now + 0.075;
+      const bellPartials = [
+        { freq: 2093.0, gain: 0.34, decay: 1.15 }, // C7 fundamental
+        { freq: 2793.8, gain: 0.2, decay: 0.95 },  // F7 bright partial
+        { freq: 4186.0, gain: 0.26, decay: 0.85 }, // C8 octave ring
+        { freq: 5587.7, gain: 0.14, decay: 0.55 }, // F8 brass shimmer
+        { freq: 6271.9, gain: 0.11, decay: 0.45 }, // G8 metallic overtone
+        { freq: 8372.0, gain: 0.08, decay: 0.22 }, // C9 bright strike ping
+      ];
+      for (const partial of bellPartials) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(partial.freq, bellStart);
+        g.gain.setValueAtTime(0.0001, bellStart);
+        g.gain.linearRampToValueAtTime(partial.gain, bellStart + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, bellStart + partial.decay);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(bellStart);
+        osc.stop(bellStart + partial.decay + 0.02);
+      }
     } catch (err) {
       console.warn("Cha-ching sound failed to play:", err);
     }
@@ -2017,7 +2093,21 @@ export default function AdminDashboard() {
               type="button"
               onClick={() => {
                 playChaChingSound();
-                showNotification("Sale chime enabled", "success");
+                if (session?.access_token) {
+                  callAdminApi({ action: "test_pushover_chaching" })
+                    .then((res) => {
+                      if (res?.sent) {
+                        showNotification("Cha-Ching played + iPhone push sent", "success");
+                      } else {
+                        showNotification("Cha-Ching sound enabled", "success");
+                      }
+                    })
+                    .catch(() => {
+                      showNotification("Cha-Ching sound enabled", "success");
+                    });
+                } else {
+                  showNotification("Cha-Ching sound enabled", "success");
+                }
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/[0.08] rounded-lg bg-[#18181B] hover:bg-[#202024] text-[#A1A1AA] hover:text-[#FAFAFA] text-xs font-medium transition-colors cursor-pointer"
               title="Test and enable sale chime"

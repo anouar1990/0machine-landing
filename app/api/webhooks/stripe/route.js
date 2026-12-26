@@ -8,6 +8,7 @@ import {
   sendSubscriptionReceiptOnce,
 } from '../../../lib/payment-vault';
 import { sendMetaCapiPurchase } from '../../../lib/meta-capi.js';
+import { sendSaleChaChingPush } from '../../../lib/pushover-alerts.js';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -220,6 +221,15 @@ export async function POST(req) {
               contentName: `${resolvedPlan}_${cycle}`,
               orderId: txId,
             });
+            await sendSaleChaChingPush({
+              amountUsd: subAmountUsd,
+              currency: String(session.currency || 'usd').toUpperCase(),
+              productLabel: `${resolvedPlan === 'starter' ? 'Starter' : 'Pro'} (${cycle})`,
+              customerEmail,
+              orderId: txId,
+            }).catch((pushErr) => {
+              console.warn('[STRIPE WEBHOOK] Pushover sale alert warning:', pushErr?.message || pushErr);
+            });
           }
 
           // Send confirmation receipt email atomically (at most once across webhook + verify-session)
@@ -297,6 +307,15 @@ export async function POST(req) {
               currency: String(session.currency || 'usd').toUpperCase(),
               contentName: packageId,
               orderId: paymentRef,
+            });
+            await sendSaleChaChingPush({
+              amountUsd: rechargeAmountUsd,
+              currency: String(session.currency || 'usd').toUpperCase(),
+              productLabel: `AI Credits (${credits} cr · ${packageId})`,
+              customerEmail,
+              orderId: paymentRef,
+            }).catch((pushErr) => {
+              console.warn('[STRIPE WEBHOOK] Pushover recharge alert warning:', pushErr?.message || pushErr);
             });
           }
 

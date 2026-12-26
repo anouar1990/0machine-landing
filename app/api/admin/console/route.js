@@ -14,6 +14,10 @@ import {
   getFullRecraftMonitorSnapshot,
   maybeSendRecraftLowBalanceAlert,
 } from '../../../lib/recraft-monitor';
+import {
+  isPushoverConfigured,
+  sendSaleChaChingPush,
+} from '../../../lib/pushover-alerts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -1320,6 +1324,25 @@ export async function POST(req) {
         resendId: alertRes.resendId || null,
         error: alertRes.error || null,
         recraftStatus: snapshot,
+      });
+    }
+
+    // 18. SEND TEST PUSHOVER IPHONE CHA-CHING PUSH
+    if (action === 'test_pushover_chaching') {
+      const pushRes = await sendSaleChaChingPush({
+        amountUsd: 59,
+        currency: 'USD',
+        productLabel: 'Test Sale (Starter Annual)',
+        customerEmail: adminUser.email,
+        orderId: `test_${Date.now()}`,
+      });
+      return NextResponse.json({
+        ok: true,
+        configured: isPushoverConfigured(),
+        sent: Boolean(pushRes.sent),
+        skipped: Boolean(pushRes.skipped),
+        reason: pushRes.reason || null,
+        error: pushRes.error || null,
       });
     }
 
