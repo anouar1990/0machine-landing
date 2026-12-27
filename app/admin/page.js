@@ -2095,16 +2095,29 @@ export default function AdminDashboard() {
             className="fixed inset-0 bg-black/75"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative w-64 max-w-[85vw] bg-[#111113] border-r border-white/[0.08] h-full z-10">
+          <aside
+            className="relative w-64 max-w-[85vw] bg-[#111113] border-r border-white/[0.08] h-full z-10"
+            style={{
+              paddingTop: "env(safe-area-inset-top, 0px)",
+              paddingBottom: "env(safe-area-inset-bottom, 0px)",
+            }}
+          >
             {renderSidebarContent()}
           </aside>
         </div>
       )}
 
       {/* Right Main Workspace */}
-      <div className="flex-1 lg:pl-60 min-w-0 flex flex-col min-h-screen">
+      <div
+        className="flex-1 lg:pl-60 min-w-0 flex flex-col min-h-screen"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
         {/* Top Workspace Action Bar */}
-        <header className="sticky top-0 z-20 h-14 px-4 sm:px-6 bg-[#09090B]/95 border-b border-white/[0.08] flex items-center justify-between gap-4">
+        <header
+          className="sticky top-0 z-20 bg-[#09090B]/95 backdrop-blur-md border-b border-white/[0.08]"
+          style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+        >
+          <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -2170,6 +2183,7 @@ export default function AdminDashboard() {
               <span className="hidden sm:inline">Log Out</span>
             </button>
           </div>
+          </div>
         </header>
 
         {/* Localhost 1-Click Session Notice */}
@@ -2195,6 +2209,7 @@ export default function AdminDashboard() {
         {/* Toast Notifications */}
         {notification.text && (
           <div
+            style={{ bottom: "calc(1.5rem + env(safe-area-inset-bottom, 0px))" }}
             className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl  border  flex items-center gap-2 text-sm transition-colors duration-300 ${notification.type === "error"
               ? "bg-red-500/20 border-red-500/30 text-red-300"
               : "bg-green-500/20 border-green-500/30 text-green-300"
