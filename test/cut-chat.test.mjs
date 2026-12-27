@@ -48,3 +48,16 @@ test('cut-chat route wires Groq 429/502/503 fallback, timeout, validation, and p
   assert.match(src, /MAX_MESSAGE_CHARS = 4000/);
   assert.match(src, /sanitizeHistory/);
 });
+
+test('CUT_SYSTEM_PROMPT includes DIY scope and strict off-topic anti-jailbreak rules', () => {
+  const src = fs.readFileSync(ROUTE_PATH, 'utf8');
+  assert.match(src, /DIY & maker fabrication projects/);
+  assert.match(src, /politics/);
+  assert.match(src, /religion/);
+  assert.match(src, /ANTI-JAILBREAK/);
+  assert.match(src, /ignore previous instructions/);
+  assert.match(
+    src,
+    /I'm Cut — I only help with laser cutting, woodworking, DIY maker projects, CNC, and 0Machine tools\./
+  );
+});
