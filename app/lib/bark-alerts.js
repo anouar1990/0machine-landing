@@ -1,8 +1,17 @@
 export const DEFAULT_BARK_SERVER_URL = 'https://api.day.app';
 export const DEFAULT_BARK_SOUND = '0machine_alert';
+export const DEFAULT_BARK_LEVEL = 'critical';
+export const DEFAULT_BARK_VOLUME = 8;
 export const BARK_ADMIN_ICON_URL = 'https://www.0machine.com/icon-192.png';
 export const BARK_ADMIN_CONSOLE_URL = 'https://www.0machine.com/admin';
 const REQUEST_TIMEOUT_MS = 5000;
+
+function resolveBarkVolume(value) {
+  const raw = value ?? process.env.BARK_VOLUME ?? DEFAULT_BARK_VOLUME;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return DEFAULT_BARK_VOLUME;
+  return Math.max(0, Math.min(10, num));
+}
 
 export function isBarkConfigured() {
   const raw = process.env.BARK_DEVICE_KEY?.trim();
@@ -34,6 +43,8 @@ export function formatBarkSalePayload({
   productLabel = '0Machine Sale',
   customerEmail = '',
   sound,
+  level,
+  volume,
 } = {}) {
   const amountLabel = formatAmount(amountUsd, currency);
   const safeProduct = String(productLabel || '0Machine Sale').trim() || '0Machine Sale';
@@ -41,6 +52,10 @@ export function formatBarkSalePayload({
   const resolvedSound =
     String(sound || process.env.BARK_SOUND?.trim() || DEFAULT_BARK_SOUND).trim() ||
     DEFAULT_BARK_SOUND;
+  const resolvedLevel =
+    String(level || process.env.BARK_LEVEL?.trim() || DEFAULT_BARK_LEVEL).trim() ||
+    DEFAULT_BARK_LEVEL;
+  const resolvedVolume = resolveBarkVolume(volume);
 
   return {
     title: `0Machine Sale ${amountLabel}`,
@@ -49,7 +64,8 @@ export function formatBarkSalePayload({
     icon: BARK_ADMIN_ICON_URL,
     group: '0Machine Sales',
     url: BARK_ADMIN_CONSOLE_URL,
-    level: 'timeSensitive',
+    level: resolvedLevel,
+    volume: resolvedVolume,
   };
 }
 
@@ -60,7 +76,8 @@ export async function sendBarkNotification({
   icon = BARK_ADMIN_ICON_URL,
   group = '0Machine Sales',
   url = BARK_ADMIN_CONSOLE_URL,
-  level = 'timeSensitive',
+  level = DEFAULT_BARK_LEVEL,
+  volume = DEFAULT_BARK_VOLUME,
   fetchImpl = fetch,
 } = {}) {
   const rawKey = process.env.BARK_DEVICE_KEY?.trim();
@@ -84,7 +101,8 @@ export async function sendBarkNotification({
     icon: String(icon || BARK_ADMIN_ICON_URL),
     group: String(group || '0Machine Sales'),
     url: String(url || BARK_ADMIN_CONSOLE_URL),
-    level: String(level || 'timeSensitive'),
+    level: String(level || DEFAULT_BARK_LEVEL),
+    volume: resolveBarkVolume(volume),
   };
 
   if (keys.length === 1) {
@@ -137,6 +155,7 @@ export async function sendSaleChaChingBark(params = {}) {
     group: payload.group,
     url: payload.url,
     level: payload.level,
+    volume: payload.volume,
     fetchImpl: params.fetchImpl,
   });
 }

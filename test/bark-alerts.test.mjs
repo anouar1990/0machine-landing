@@ -5,8 +5,10 @@ import path from 'node:path';
 import {
   BARK_ADMIN_CONSOLE_URL,
   BARK_ADMIN_ICON_URL,
+  DEFAULT_BARK_LEVEL,
   DEFAULT_BARK_SERVER_URL,
   DEFAULT_BARK_SOUND,
+  DEFAULT_BARK_VOLUME,
   formatBarkSalePayload,
   isBarkConfigured,
   resolveBarkPushEndpoint,
@@ -17,7 +19,7 @@ import {
 const ROOT = path.resolve(import.meta.dirname, '..');
 
 function withBarkEnv(envPatch, fn) {
-  const keys = ['BARK_DEVICE_KEY', 'BARK_SERVER_URL', 'BARK_SOUND'];
+  const keys = ['BARK_DEVICE_KEY', 'BARK_SERVER_URL', 'BARK_SOUND', 'BARK_LEVEL', 'BARK_VOLUME'];
   const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   try {
     for (const k of keys) {
@@ -60,8 +62,8 @@ test('resolveBarkPushEndpoint handles default and custom server URLs', () => {
   });
 });
 
-test('formatBarkSalePayload formats USD sale with 0machine_alert sound, icon, group, url, and timeSensitive', () => {
-  withBarkEnv({ BARK_SOUND: undefined }, () => {
+test('formatBarkSalePayload formats USD sale with 0machine_alert sound, icon, group, url, critical level, and volume', () => {
+  withBarkEnv({ BARK_SOUND: undefined, BARK_LEVEL: undefined, BARK_VOLUME: undefined }, () => {
     const payload = formatBarkSalePayload({
       amountUsd: 59,
       currency: 'USD',
@@ -76,7 +78,10 @@ test('formatBarkSalePayload formats USD sale with 0machine_alert sound, icon, gr
     assert.equal(payload.icon, BARK_ADMIN_ICON_URL);
     assert.equal(payload.group, '0Machine Sales');
     assert.equal(payload.url, BARK_ADMIN_CONSOLE_URL);
-    assert.equal(payload.level, 'timeSensitive');
+    assert.equal(payload.level, DEFAULT_BARK_LEVEL);
+    assert.equal(payload.level, 'critical');
+    assert.equal(payload.volume, DEFAULT_BARK_VOLUME);
+    assert.equal(payload.volume, 8);
   });
 });
 
@@ -130,7 +135,8 @@ test('sendSaleChaChingBark sends JSON POST to Bark endpoint for single and multi
   assert.equal(parsed.icon, BARK_ADMIN_ICON_URL);
   assert.equal(parsed.group, '0Machine Sales');
   assert.equal(parsed.url, BARK_ADMIN_CONSOLE_URL);
-  assert.equal(parsed.level, 'timeSensitive');
+  assert.equal(parsed.level, 'critical');
+  assert.equal(parsed.volume, 8);
   assert.equal(parsed.title, '0Machine Sale +$59.00');
   assert.equal(parsed.body, 'Starter (annual) · buyer@example.com');
 
