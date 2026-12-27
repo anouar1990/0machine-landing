@@ -103,8 +103,8 @@ export default function RootLayout({ children }) {
   };
 
   return (
-    <html lang="en" className={`${inter.variable} ${outfit.variable}`}>
-      <head>
+    <html lang="en" className={`${inter.variable} ${outfit.variable}`} suppressHydrationWarning>
+      <body className="antialiased" suppressHydrationWarning>
         <script
           dangerouslySetInnerHTML={{
             __html: `try{if(new URLSearchParams(window.location.search).get("embed")==="1"){document.documentElement.dataset.embed="true";}}catch(e){}`,
@@ -114,8 +114,6 @@ export default function RootLayout({ children }) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
         />
-      </head>
-      <body className="antialiased">
         <LanguageProvider>
           <AnalyticsTracker />
           <PixelScripts />
