@@ -2,35 +2,50 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Send,
-  Sparkles,
+  PenLine,
   Upload,
   CheckCircle2,
   AlertTriangle,
-  RefreshCw,
   Mail,
-  Users,
-  Layers,
-  Clock,
-  Server,
   Trash2,
   Play,
-  Eye,
   Lock,
-  ShieldCheck,
   Search,
   Save,
   ChevronDown,
   ChevronUp,
-  ShoppingCart,
 } from "lucide-react";
 
+const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
 const SUB_TABS = [
-  { id: "overview", label: "Overview & Queue", icon: Layers },
-  { id: "flows", label: "Flows (3 Ready)", icon: Clock },
-  { id: "campaigns", label: "Campaigns & AI Writer", icon: Sparkles },
-  { id: "contacts", label: "Contacts (CSV)", icon: Users },
-  { id: "providers", label: "Providers (6)", icon: Server },
+  { id: "overview", label: "Overview & queue" },
+  { id: "flows", label: "Flows", countKey: "flows" },
+  { id: "campaigns", label: "Campaigns & AI" },
+  { id: "contacts", label: "Contacts" },
+  { id: "providers", label: "Providers", countKey: "providers" },
 ];
+
+const INPUT_CLASS =
+  "w-full h-9 rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none px-3 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] transition-colors duration-150";
+
+const TEXTAREA_CLASS =
+  "w-full rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none p-3 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] leading-relaxed transition-colors duration-150";
+
+const LABEL_CLASS = "block text-[12px] text-[#A1A1A6] mb-1.5";
+
+const BTN_PRIMARY =
+  "h-9 px-4 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] active:scale-[0.98] disabled:bg-[#232326] disabled:text-[#6B6B73] disabled:border disabled:border-white/[0.06] disabled:pointer-events-none text-[#111113] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
+const BTN_OFFWHITE =
+  "h-9 px-4 rounded-lg bg-[#EDEDED] hover:bg-white active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none text-[#111113] text-[13px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-2 cursor-pointer transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
+const BTN_SECONDARY =
+  "h-9 px-3.5 rounded-lg bg-[#18181B] hover:bg-[#232326] border border-white/[0.08] hover:border-white/[0.16] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none text-[#EDEDED] text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
+function personalizePreview(value) {
+  return String(value ?? "").replace(/\{\{\s*first_name\s*\}\}/gi, "Alex");
+}
 
 function buildPreviewHtml(draft) {
   const esc = (s) =>
@@ -39,7 +54,7 @@ function buildPreviewHtml(draft) {
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
-  const pers = (s) => String(s ?? "").replace(/\{\{\s*first_name\s*\}\}/gi, "Alex");
+  const pers = personalizePreview;
   const paragraphs = Array.isArray(draft?.bodyParagraphs)
     ? draft.bodyParagraphs
     : String(draft?.bodyParagraphs ?? "")
@@ -52,20 +67,20 @@ function buildPreviewHtml(draft) {
         `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#CBD5E1;">${esc(pers(p)).replace(/\n/g, "<br/>")}</p>`
     )
     .join("");
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body style="margin:0;padding:18px;background:#111113;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F8FAFC;">
-  <div style="max-width:540px;margin:0 auto;background:#18181B;border:1px solid #27272A;border-radius:14px;overflow:hidden;">
-    <div style="padding:18px 22px;border-bottom:1px solid #27272A;display:flex;justify-content:space-between;align-items:center;">
-      <span style="font-size:16px;font-weight:900;color:#fff;"><span style="color:#FE7733;">0</span>MACHINE</span>
-      <span style="font-size:9px;font-weight:700;letter-spacing:.08em;color:#FE7733;background:rgba(254,119,51,.14);border:1px solid rgba(254,119,51,.35);padding:3px 8px;border-radius:999px;text-transform:uppercase;">${esc(pers(draft?.badge || "0MACHINE"))}</span>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body style="margin:0;padding:20px;background:#0F0F11;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F8FAFC;">
+  <div style="max-width:540px;margin:0 auto;background:#18181B;border:1px solid rgba(255,255,255,0.08);border-radius:12px;overflow:hidden;">
+    <div style="padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-size:15px;font-weight:700;letter-spacing:0.04em;color:#FFFFFF;"><span style="color:#FE7733;">0</span>MACHINE</span>
+      <span style="font-size:10px;font-weight:600;letter-spacing:0.06em;color:#FE7733;background:rgba(254,119,51,0.12);border:1px solid rgba(254,119,51,0.28);padding:3px 8px;border-radius:6px;text-transform:uppercase;">${esc(pers(draft?.badge || "0Machine"))}</span>
     </div>
-    <div style="padding:22px;">
-      <h2 style="margin:0 0 14px;font-size:20px;line-height:1.25;font-weight:800;color:#fff;">${esc(pers(draft?.headline || draft?.subject || "Preview Headline"))}</h2>
-      ${pHtml || '<p style="color:#71717A;font-size:13px;">Write body paragraphs to preview here.</p>'}
-      <div style="margin-top:20px;">
-        <span style="display:inline-block;padding:11px 20px;background:#FE7733;color:#111113;font-weight:700;font-size:13px;border-radius:10px;">${esc(pers(draft?.ctaLabel || "Open 0Machine →"))}</span>
+    <div style="padding:24px 22px;">
+      <h2 style="margin:0 0 14px;font-size:20px;line-height:1.25;font-weight:600;color:#FFFFFF;">${esc(pers(draft?.headline || draft?.subject || "Preview headline"))}</h2>
+      ${pHtml || '<p style="color:#85858B;font-size:13px;">Write body paragraphs to preview them here</p>'}
+      <div style="margin-top:22px;">
+        <span style="display:inline-block;padding:11px 20px;background:#FE7733;color:#111113;font-weight:600;font-size:13px;border-radius:8px;">${esc(pers(draft?.ctaLabel || "Open 0Machine →"))}</span>
       </div>
     </div>
-    <div style="padding:14px 20px;background:#111113;border-top:1px solid #27272A;text-align:center;font-size:11px;color:#71717A;">
+    <div style="padding:14px 22px;background:#111113;border-top:1px solid rgba(255,255,255,0.08);text-align:center;font-size:11px;color:#85858B;">
       Cut the Beaver · 0Machine Workshop OS · <span style="text-decoration:underline;">Unsubscribe in 1 click</span>
     </div>
   </div></body></html>`;
@@ -84,6 +99,94 @@ function parseQuickCsvStats(raw) {
     if (match) set.add(match[0].toLowerCase());
   }
   return { lines: lines.length, emails: set.size };
+}
+
+function StatusDot({ color = "muted" }) {
+  const bg =
+    color === "green"
+      ? "bg-[#4CC38A]"
+      : color === "orange"
+      ? "bg-[#FE7733]"
+      : color === "red"
+      ? "bg-[#E5484D]"
+      : "bg-[#6B6B73]";
+  return <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${bg}`} aria-hidden="true" />;
+}
+
+function ToggleSwitch({ id, checked, onChange, label, accent = "orange" }) {
+  const activeBg = accent === "orange" ? "bg-[#FE7733]" : "bg-[#EDEDED]";
+  return (
+    <label htmlFor={id} className="inline-flex items-center gap-2.5 text-[13px] text-[#EDEDED] cursor-pointer select-none">
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={Boolean(checked)}
+        onClick={() => onChange(!checked)}
+        className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border border-white/[0.08] ${
+          checked ? activeBg : "bg-[#27272A]"
+        } transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/60 cursor-pointer`}
+      >
+        <span
+          className={`pointer-events-none inline-block h-3.5 w-3.5 rounded-full mt-0.5 ${
+            checked ? "translate-x-4 bg-[#111113]" : "translate-x-0.5 bg-[#A1A1A6]"
+          } transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]`}
+        />
+      </button>
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function QuotaBar({ sent = 0, limit = 1000 }) {
+  const pct = Math.min(100, Math.max(0, limit > 0 ? (sent / limit) * 100 : 0));
+  return (
+    <div className="h-[2px] w-full bg-white/[0.08] rounded-full overflow-hidden">
+      <div
+        className="h-full bg-[#FE7733] rounded-full"
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
+
+function InboxPreviewFrame({ fromName, fromEmail, draft, title, heightClass = "h-[460px]" }) {
+  const subjectText = personalizePreview(draft?.subject || "Preview subject");
+  const previewText = personalizePreview(draft?.previewText || "");
+  const htmlDoc = useMemo(() => buildPreviewHtml(draft), [draft]);
+
+  return (
+    <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#0F0F11] flex flex-col">
+      <div className="px-4 py-3 bg-[#141416] border-b border-white/[0.08] space-y-1.5 text-[12px]">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span className="text-[#85858B] w-14 flex-shrink-0">From</span>
+          <span className="text-[#EDEDED] truncate">
+            {fromName || "0Machine · Cut"}{" "}
+            <span className="text-[#85858B] font-mono">&lt;{fromEmail || "0machine@cooldelo.com"}&gt;</span>
+          </span>
+        </div>
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span className="text-[#85858B] w-14 flex-shrink-0">To</span>
+          <span className="text-[#A1A1A6] font-mono truncate">alex@woodshop.com</span>
+        </div>
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span className="text-[#85858B] w-14 flex-shrink-0">Subject</span>
+          <span className="text-[#EDEDED] font-medium truncate">{subjectText}</span>
+        </div>
+        {previewText && (
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="text-[#85858B] w-14 flex-shrink-0">Preview</span>
+            <span className="text-[#85858B] truncate">{previewText}</span>
+          </div>
+        )}
+      </div>
+      <iframe
+        title={title}
+        srcDoc={htmlDoc}
+        className={`w-full ${heightClass} border-0 bg-[#0F0F11] flex-1`}
+      />
+    </div>
+  );
 }
 
 export default function EmailStudioPanel({ accessToken, adminEmail, showNotification }) {
@@ -112,21 +215,17 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     },
   });
 
-  // Preview mode fallback flag
   const isLocalPreview = !accessToken;
 
-  // Dispatch progress
   const [autoDispatching, setAutoDispatching] = useState(false);
   const [dispatchStatus, setDispatchStatus] = useState("");
 
-  // Flows UI
   const [expandedFlowId, setExpandedFlowId] = useState("past_buyers_launch");
   const [activeStepIdxByFlow, setActiveStepIdxByFlow] = useState({});
   const [enrollTag, setEnrollTag] = useState("past_buyer");
   const [enrollDailyCap, setEnrollDailyCap] = useState(500);
   const [flowAiPrompt, setFlowAiPrompt] = useState("");
 
-  // Campaigns & Groq AI Writer
   const [aiGoal, setAiGoal] = useState("Past-Buyer Launch Offer");
   const [aiLanguage, setAiLanguage] = useState("English");
   const [aiPrompt, setAiPrompt] = useState(
@@ -136,7 +235,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     name: "Past Buyers VIP Offer",
     targetTag: "past_buyer",
     dailyCap: 500,
-    badge: "VIP OFFER",
+    badge: "VIP offer",
     subject: "A special thank-you gift for your workshop, {{first_name}}",
     previewText: "Make your own laser designs, nest plywood tight, and quote jobs fast.",
     headline: "We built 0Machine for makers like you",
@@ -147,18 +246,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   });
   const [testEmailTarget, setTestEmailTarget] = useState(adminEmail || "");
 
-  // Contacts CSV Import
   const [csvText, setCsvText] = useState("");
   const [importTag, setImportTag] = useState("past_buyer");
   const [contactSearch, setContactSearch] = useState("");
   const [contactTagFilter, setContactTagFilter] = useState("all");
 
-  // Providers drafts
   const [providerDrafts, setProviderDrafts] = useState({});
   const [expandedProviderId, setExpandedProviderId] = useState("aws_ses");
 
   const csvPreviewStats = useMemo(() => parseQuickCsvStats(csvText), [csvText]);
-
   const effectiveTestEmail = testEmailTarget || adminEmail || "";
 
   const notify = useCallback(
@@ -183,7 +279,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "Failed to load Email Studio.");
+        if (!res.ok) throw new Error(json.error || "Failed to load Email Studio");
         setData(json);
         const drafts = {};
         for (const p of json.providers || []) {
@@ -220,7 +316,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     })
       .then(async (res) => {
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "Failed to load Email Studio.");
+        if (!res.ok) throw new Error(json.error || "Failed to load Email Studio");
         return json;
       })
       .then((json) => {
@@ -255,7 +351,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
   const apiPost = async (url, payload) => {
     if (!accessToken) {
-      notify("Sign in with your real Admin account to execute live email actions.", "error");
+      notify("Sign in with your real Admin account to run live email actions", "error");
       return null;
     }
     const res = await fetch(url, {
@@ -279,7 +375,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       const res = await apiPost("/api/admin/email", { action: "dispatch_batch", batchSize: 40 });
       if (!res) return;
       notify(
-        `Dispatched: ${res.sent} sent, ${res.failed} failed, ${res.skipped} skipped (${res.remainingDue} due remaining).`
+        `Dispatched: ${res.sent} sent, ${res.failed} failed, ${res.skipped} skipped (${res.remainingDue} due remaining)`
       );
       await loadData();
     } catch (err) {
@@ -291,7 +387,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
   const handleAutoSendAllDue = async () => {
     if (!accessToken) {
-      notify("Sign in with your real Admin account to auto-send.", "error");
+      notify("Sign in with your real Admin account to auto-send", "error");
       return;
     }
     setAutoDispatching(true);
@@ -310,7 +406,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         );
         if (!res.processed || res.remainingDue === 0) break;
       }
-      notify(`Auto-send finished: ${totalSent} sent, ${totalFailed} failed, ${totalSkipped} skipped.`);
+      notify(`Auto-send finished: ${totalSent} sent, ${totalFailed} failed, ${totalSkipped} skipped`);
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -330,7 +426,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         ...draft,
       });
       if (!res) return;
-      notify(`${res.provider.displayName} settings saved & encrypted.`);
+      notify(`${res.provider.displayName} settings saved and encrypted`);
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -348,7 +444,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         toEmail: effectiveTestEmail,
       });
       if (!res) return;
-      notify(`Test email sent via ${res.provider} to ${res.toEmail}.`);
+      notify(`Test email sent via ${res.provider} to ${res.toEmail}`);
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -367,7 +463,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
   const handleImportContacts = async () => {
     if (!csvText.trim()) {
-      notify("Upload a CSV file or paste email rows first.", "error");
+      notify("Upload a CSV file or paste email rows first", "error");
       return;
     }
     setBusyAction("import");
@@ -379,7 +475,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       });
       if (!res) return;
       notify(
-        `Imported ${res.importedCount} contacts (tag: ${res.tag}). Skipped ${res.duplicateCount} duplicates, ${res.invalidCount} invalid.`
+        `Imported ${res.importedCount} contacts (tag: ${res.tag}) · skipped ${res.duplicateCount} duplicates, ${res.invalidCount} invalid`
       );
       setCsvText("");
       await loadData();
@@ -399,7 +495,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         enabled: !flow.enabled,
       });
       if (!res) return;
-      notify(`${flow.name} is now ${!flow.enabled ? "ACTIVE" : "PAUSED"}.`);
+      notify(`${flow.name} is now ${!flow.enabled ? "active" : "paused"}`);
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -417,7 +513,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         steps: flow.steps,
       });
       if (!res) return;
-      notify(`Saved edits for ${flow.name}.`);
+      notify(`Saved edits for ${flow.name}`);
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -437,7 +533,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       });
       if (!res) return;
       notify(
-        `Enrolled ${res.contactsCount} contacts (${res.queuedRows} emails queued over ~${res.estimatedDays} days at ${res.dailyCap}/day).`
+        `Enrolled ${res.contactsCount} contacts (${res.queuedRows} emails queued over ~${res.estimatedDays} days at ${res.dailyCap}/day)`
       );
       await loadData();
     } catch (err) {
@@ -449,7 +545,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
   const handleAiRewriteFlowStep = async (flow, stepIdx) => {
     if (!flowAiPrompt.trim()) {
-      notify("Type instructions for Groq AI first.", "error");
+      notify("Enter rewrite instructions for Groq first", "error");
       return;
     }
     setBusyAction(`ai_step_${flow.id}_${stepIdx}`);
@@ -463,15 +559,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       const nextFlows = data.flows.map((f) => {
         if (f.id !== flow.id) return f;
         const nextSteps = [...(f.steps || [])];
-        nextSteps[stepIdx] = {
-          ...nextSteps[stepIdx],
-          ...res.draft,
-        };
+        nextSteps[stepIdx] = { ...nextSteps[stepIdx], ...res.draft };
         return { ...f, steps: nextSteps };
       });
       setData((prev) => ({ ...prev, flows: nextFlows }));
       setFlowAiPrompt("");
-      notify(`Groq AI (${res.model}) rewrote Step ${stepIdx + 1}. Click "Save Flow" to keep it.`);
+      notify(`Draft updated via ${res.model} — save flow to keep changes`);
     } catch (err) {
       notify(err.message, "error");
     } finally {
@@ -481,7 +574,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
   const handleGenerateCampaignWithGroq = async () => {
     if (!aiPrompt.trim()) {
-      notify("Describe the email offer first.", "error");
+      notify("Describe the email offer first", "error");
       return;
     }
     setBusyAction("ai_campaign");
@@ -503,7 +596,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         ctaLabel: res.draft.ctaLabel,
         ctaUrl: res.draft.ctaUrl,
       }));
-      notify(`Groq AI (${res.model}) generated your email draft!`);
+      notify(`Email draft generated via ${res.model}`);
     } catch (err) {
       notify(err.message, "error");
     } finally {
@@ -526,7 +619,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         draft: { ...draftObj, bodyParagraphs: paragraphs },
       });
       if (!res) return;
-      notify(`Test email sent via ${res.provider} to ${res.toEmail}.`);
+      notify(`Test email sent via ${res.provider} to ${res.toEmail}`);
     } catch (err) {
       notify(err.message, "error");
     } finally {
@@ -562,7 +655,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       });
       if (!queued) return;
       notify(
-        `Campaign queued for ${queued.totalRecipients} contacts (~${queued.estimatedDays} days at ${queued.dailyCap}/day).`
+        `Campaign queued for ${queued.totalRecipients} contacts (~${queued.estimatedDays} days at ${queued.dailyCap}/day)`
       );
       await loadData();
     } catch (err) {
@@ -576,7 +669,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     try {
       const res = await apiPost("/api/admin/email", { action: "update_contact_status", id, status });
       if (!res) return;
-      notify(`Contact marked ${status}.`);
+      notify(`Contact marked ${status}`);
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -587,7 +680,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     try {
       const res = await apiPost("/api/admin/email", { action: "delete_contact", id });
       if (!res) return;
-      notify("Contact deleted.");
+      notify("Contact deleted");
       await loadData();
     } catch (err) {
       notify(err.message, "error");
@@ -599,190 +692,229 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     [data.providers]
   );
 
-  const campaignPreviewHtml = useMemo(
-    () =>
-      buildPreviewHtml({
-        badge: campaignDraft.badge,
-        headline: campaignDraft.headline,
-        subject: campaignDraft.subject,
-        bodyParagraphs: campaignDraft.bodyText,
-        ctaLabel: campaignDraft.ctaLabel,
-      }),
+  const senderConfiguredCount = useMemo(
+    () => data.providers.filter((p) => p.isConfigured).length,
+    [data.providers]
+  );
+
+  const campaignPreviewDraft = useMemo(
+    () => ({
+      badge: campaignDraft.badge,
+      subject: campaignDraft.subject,
+      previewText: campaignDraft.previewText,
+      headline: campaignDraft.headline,
+      bodyParagraphs: campaignDraft.bodyText,
+      ctaLabel: campaignDraft.ctaLabel,
+    }),
     [campaignDraft]
   );
 
+  const activeFromName = activeProvider?.fromName || "0Machine · Cut";
+  const activeFromEmail = activeProvider?.fromEmail || "0machine@cooldelo.com";
+  const sentToday = activeProvider?.sentToday ?? 0;
+  const dailyLimit = activeProvider?.dailyLimit ?? 50000;
+
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-xl font-bold text-white font-[Outfit] flex items-center gap-2.5">
-            <Send size={20} className="text-[#FE7733]" />
-            <span>0Machine Email Studio</span>
-          </h3>
-          <p className="text-xs text-gray-400 mt-1 max-w-2xl leading-relaxed">
-            Built-in mini email sender for your 4,000+ past buyers with automatic warm-up throttling,
-            Stripe abandoned checkout recovery, <strong className="text-[#B1FA63]">6 provider failover</strong>{" "}
-            (AWS SES, Resend, Brevo, SendGrid, Postmark, Mailgun), and{" "}
-            <strong className="text-white">Groq AI</strong> offer writing.
-          </p>
+      {/* Compact Studio Status Bar (no duplicate title or Refresh button) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
+        <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#A1A1A6]">
+          <StatusDot color={activeProvider?.isConfigured ? "green" : "orange"} />
+          <span className="text-[#EDEDED] font-medium">
+            {activeProvider ? activeProvider.displayName : "AWS SES"}
+          </span>
+          <span className="text-[#6B6B73]">·</span>
+          <span className="font-mono text-[12px] text-[#85858B] tabular-nums">
+            {activeProvider?.isConfigured ? "Active sender" : "Not configured"}
+          </span>
+          <span className="text-[#6B6B73]">·</span>
+          <span className="font-mono text-[12px] text-[#85858B] tabular-nums">
+            {senderConfiguredCount} of {data.providers.length || 6} providers ready
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="px-3 py-1.5 rounded-lg bg-[#18181B] border border-white/[0.08] text-xs font-mono text-gray-300 flex items-center gap-2">
-            <Server size={13} className="text-[#B1FA63]" />
-            <span>{activeProvider ? `${activeProvider.displayName} (${activeProvider.sentToday}/${activeProvider.dailyLimit})` : "AWS SES (default)"}</span>
+        <div className="w-full md:w-64 space-y-1.5">
+          <div className="flex items-center justify-between text-[12px] font-mono tabular-nums">
+            <span className="text-[#85858B]">Daily quota</span>
+            <span className="text-[#EDEDED]">
+              {sentToday.toLocaleString()} / {dailyLimit.toLocaleString()}
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => loadData()}
-            disabled={loading}
-            className="px-3 py-1.5 rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/20 text-xs text-gray-200 flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-            Refresh
-          </button>
+          <QuotaBar sent={sentToday} limit={dailyLimit} />
         </div>
       </div>
 
       {isLocalPreview && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-xs text-amber-200 flex items-center gap-2">
-          <AlertTriangle size={14} className="flex-shrink-0" />
+        <div className="bg-[#18181B] border border-white/[0.08] rounded-xl px-4 py-3 text-[13px] text-[#A1A1A6] flex items-center gap-2.5">
+          <AlertTriangle size={16} strokeWidth={1.5} className="text-[#FE7733] flex-shrink-0" />
           <span>
-            Localhost preview mode detected — sign in with your real Admin account to load live Supabase
-            contacts, save encrypted API keys, run Groq AI, or send emails.
+            Preview mode — sign in with your Admin account to load live contacts, save encrypted API keys, run Groq, or send emails
           </span>
         </div>
       )}
 
-      {/* Sub-tab Navigation */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-3">
+      {/* Quiet Underline Sub-tab Bar */}
+      <nav aria-label="Email Studio sections" className="flex flex-wrap items-center gap-6 border-b border-white/[0.08]">
         {SUB_TABS.map((t) => {
-          const Icon = t.icon;
           const active = subTab === t.id;
+          const count =
+            t.countKey === "flows"
+              ? data.flows.length || 3
+              : t.countKey === "providers"
+              ? data.providers.length || 6
+              : null;
           return (
             <button
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer ${
-                active
-                  ? "bg-[#FE7733] text-[#111113] font-semibold"
-                  : "bg-[#111113] border border-white/[0.08] text-gray-300 hover:text-white hover:border-white/20"
+              className={`relative pb-3 text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer ${EASE_CLASS} ${
+                active ? "text-[#EDEDED]" : "text-[#85858B] hover:text-[#A1A1A6]"
               }`}
             >
-              <Icon size={14} />
               <span>{t.label}</span>
+              {count !== null && (
+                <span className="font-mono text-[12px] text-[#6B6B73] tabular-nums">{count}</span>
+              )}
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#FE7733] rounded-full"
+                />
+              )}
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {/* ==================================== */}
       {/* 1. OVERVIEW & QUEUE                  */}
       {/* ==================================== */}
       {subTab === "overview" && (
         <div className="space-y-6">
+          {/* Numbers-only KPI row */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4">
-              <div className="text-[11px] uppercase tracking-wider text-gray-400">Subscribed Contacts</div>
-              <div className="text-2xl font-bold text-white mt-1">{data.stats.subscribedContacts.toLocaleString()}</div>
-              <div className="text-[11px] text-gray-500 mt-1">{data.stats.unsubscribedContacts} unsubscribed / suppressed</div>
-            </div>
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4">
-              <div className="text-[11px] uppercase tracking-wider text-gray-400">Queued / Due Now</div>
-              <div className="text-2xl font-bold text-[#FE7733] mt-1">{data.stats.dueQueueCount.toLocaleString()}</div>
-              <div className="text-[11px] text-gray-500 mt-1">{data.stats.pendingQueueCount.toLocaleString()} total pending</div>
-            </div>
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4">
-              <div className="text-[11px] uppercase tracking-wider text-gray-400">Sent Total</div>
-              <div className="text-2xl font-bold text-[#B1FA63] mt-1">{data.stats.sentQueueCount.toLocaleString()}</div>
-              <div className="text-[11px] text-gray-500 mt-1">{data.stats.failedQueueCount} failed</div>
-            </div>
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4">
-              <div className="text-[11px] uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                <ShoppingCart size={12} /> Recovered Checkouts
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
+              <div className="text-[12px] text-[#85858B]">Subscribed contacts</div>
+              <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
+                {data.stats.subscribedContacts.toLocaleString()}
               </div>
-              <div className="text-2xl font-bold text-white mt-1">${data.stats.recoveredRevenueUsd.toFixed(2)}</div>
-              <div className="text-[11px] text-gray-500 mt-1">{data.stats.recoveredCount} recovered · {data.stats.openCheckoutsCount} open</div>
+              <div className="text-[12px] text-[#85858B] tabular-nums">
+                {data.stats.unsubscribedContacts.toLocaleString()} unsubscribed or suppressed
+              </div>
+            </div>
+
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
+              <div className="text-[12px] text-[#85858B]">Queued &amp; due</div>
+              <div className="text-[28px] leading-none font-medium tabular-nums text-[#FE7733]">
+                {data.stats.dueQueueCount.toLocaleString()}
+              </div>
+              <div className="text-[12px] text-[#85858B] tabular-nums">
+                {data.stats.pendingQueueCount.toLocaleString()} total pending
+              </div>
+            </div>
+
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
+              <div className="text-[12px] text-[#85858B]">Sent total</div>
+              <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
+                {data.stats.sentQueueCount.toLocaleString()}
+              </div>
+              <div className="text-[12px] text-[#85858B] tabular-nums">
+                {data.stats.failedQueueCount.toLocaleString()} failed
+              </div>
+            </div>
+
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
+              <div className="text-[12px] text-[#85858B]">Recovered checkouts</div>
+              <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
+                ${data.stats.recoveredRevenueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="text-[12px] text-[#85858B] tabular-nums">
+                {data.stats.recoveredCount} recovered · {data.stats.openCheckoutsCount} open
+              </div>
             </div>
           </div>
 
-          {/* Queue Controls */}
+          {/* Send Engine Control Row */}
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h4 className="text-sm font-semibold text-white">Send Engine &amp; Daily Cron</h4>
-              <p className="text-xs text-gray-400 mt-1">
-                Automated cron runs daily at <code className="text-gray-200">14:00 UTC</code> via{" "}
-                <code className="text-gray-200">/api/internal/email-dispatch</code>. You can also drain due emails immediately below.
+            <div className="space-y-1">
+              <h4 className="text-[15px] font-medium text-[#EDEDED]">Send engine &amp; daily cron</h4>
+              <p className="text-[13px] text-[#A1A1A6]">
+                Runs automatically at <span className="font-mono text-[#EDEDED]">14:00 UTC</span> via{" "}
+                <span className="font-mono text-[#A1A1A6]">/api/internal/email-dispatch</span> · Send due queue items immediately
               </p>
               {dispatchStatus && (
-                <p className="text-xs font-mono text-[#B1FA63] mt-2">{dispatchStatus}</p>
+                <p className="text-[12px] font-mono text-[#4CC38A] pt-1 tabular-nums">{dispatchStatus}</p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={handleDispatchBatch}
                 disabled={busyAction === "dispatch" || autoDispatching}
-                className="px-4 py-2 rounded-lg bg-[#18181B] border border-white/15 hover:border-white/30 text-xs font-semibold text-white flex items-center gap-2 cursor-pointer"
+                className={BTN_SECONDARY}
               >
-                <Send size={13} />
-                {busyAction === "dispatch" ? "Sending..." : "Dispatch Batch (40)"}
+                <Send size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                {busyAction === "dispatch" ? "Sending..." : "Dispatch batch (40)"}
               </button>
               <button
                 type="button"
                 onClick={handleAutoSendAllDue}
                 disabled={autoDispatching}
-                className="px-4 py-2 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] text-xs font-bold text-[#111113] flex items-center gap-2 cursor-pointer"
+                className={BTN_PRIMARY}
               >
-                <Play size={13} />
-                {autoDispatching ? "Auto-Sending..." : "Auto-Send All Due"}
+                <Play size={16} strokeWidth={1.5} />
+                {autoDispatching ? "Sending..." : "Auto-send all due"}
               </button>
             </div>
           </div>
 
-          {/* Recent Abandoned Checkouts */}
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
-            <h4 className="text-sm font-semibold text-white mb-3">Recent Abandoned Checkouts</h4>
+          {/* Abandoned Checkouts Table */}
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+            <h4 className="text-[15px] font-medium text-[#EDEDED]">Recent abandoned checkouts</h4>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-white/[0.08] text-gray-400">
-                    <th className="py-2 pr-4">Email</th>
-                    <th className="py-2 pr-4">Plan</th>
-                    <th className="py-2 pr-4">Value</th>
-                    <th className="py-2 pr-4">Status</th>
-                    <th className="py-2">Created</th>
+                  <tr className="border-b border-white/[0.08] text-[12px] text-[#85858B]">
+                    <th className="py-2 pr-4 font-normal">Email</th>
+                    <th className="py-2 pr-4 font-normal">Plan</th>
+                    <th className="py-2 pr-4 font-normal text-right">Value</th>
+                    <th className="py-2 pr-4 font-normal">Status</th>
+                    <th className="py-2 font-normal text-right">Created</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.05]">
+                <tbody className="divide-y divide-white/[0.06]">
                   {data.abandonedCheckouts.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-6 text-center text-gray-500">
-                        No abandoned Stripe checkouts recorded yet. New checkouts are tracked automatically.
+                      <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
+                        No abandoned Stripe checkouts recorded yet. New attempts are tracked automatically.
                       </td>
                     </tr>
                   ) : (
                     data.abandonedCheckouts.map((ch) => (
-                      <tr key={ch.id} className="text-gray-300">
-                        <td className="py-2.5 pr-4 font-mono">{ch.email}</td>
-                        <td className="py-2.5 pr-4">{ch.plan_key}</td>
-                        <td className="py-2.5 pr-4 font-mono">${Number(ch.amount_usd || 0).toFixed(2)}</td>
-                        <td className="py-2.5 pr-4">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                              ch.status === "recovered"
-                                ? "bg-[#B1FA63]/15 text-[#B1FA63]"
-                                : ch.status === "open"
-                                ? "bg-[#FE7733]/15 text-[#FE7733]"
-                                : "bg-white/10 text-gray-300"
-                            }`}
-                          >
+                      <tr key={ch.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
+                        <td className="py-3 pr-4 font-mono text-[12px]">{ch.email}</td>
+                        <td className="py-3 pr-4 text-[#A1A1A6]">{ch.plan_key}</td>
+                        <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums">
+                          ${Number(ch.amount_usd || 0).toFixed(2)}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
+                            <StatusDot
+                              color={
+                                ch.status === "recovered"
+                                  ? "green"
+                                  : ch.status === "open"
+                                  ? "orange"
+                                  : "muted"
+                              }
+                            />
                             {ch.status}
                           </span>
                         </td>
-                        <td className="py-2.5 text-gray-500">{new Date(ch.created_at).toLocaleString()}</td>
+                        <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
+                          {new Date(ch.created_at).toLocaleString()}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -791,51 +923,54 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             </div>
           </div>
 
-          {/* Recent Send Queue Log */}
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
-            <h4 className="text-sm font-semibold text-white mb-3">Recent Send Queue Activity</h4>
+          {/* Send Queue Activity Table */}
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+            <h4 className="text-[15px] font-medium text-[#EDEDED]">Recent send queue activity</h4>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-white/[0.08] text-gray-400">
-                    <th className="py-2 pr-4">Recipient</th>
-                    <th className="py-2 pr-4">Source</th>
-                    <th className="py-2 pr-4">Subject</th>
-                    <th className="py-2 pr-4">Provider</th>
-                    <th className="py-2 pr-4">Status</th>
-                    <th className="py-2">Scheduled</th>
+                  <tr className="border-b border-white/[0.08] text-[12px] text-[#85858B]">
+                    <th className="py-2 pr-4 font-normal">Recipient</th>
+                    <th className="py-2 pr-4 font-normal">Source</th>
+                    <th className="py-2 pr-4 font-normal">Subject</th>
+                    <th className="py-2 pr-4 font-normal">Provider</th>
+                    <th className="py-2 pr-4 font-normal">Status</th>
+                    <th className="py-2 font-normal text-right">Scheduled</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.05]">
+                <tbody className="divide-y divide-white/[0.06]">
                   {data.recentLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center text-gray-500">
-                        Queue is empty. Import your 4,000 contacts and enroll them in a flow or campaign.
+                      <td colSpan={6} className="py-8 text-center text-[13px] text-[#85858B]">
+                        Queue is empty. Import your contacts and enroll them in a flow or campaign.
                       </td>
                     </tr>
                   ) : (
                     data.recentLogs.map((log) => (
-                      <tr key={log.id} className="text-gray-300">
-                        <td className="py-2.5 pr-4 font-mono">{log.to_email}</td>
-                        <td className="py-2.5 pr-4 text-gray-400">{log.source_type}</td>
-                        <td className="py-2.5 pr-4 max-w-[240px] truncate">{log.subject}</td>
-                        <td className="py-2.5 pr-4 font-mono text-gray-400">{log.provider_used || "—"}</td>
-                        <td className="py-2.5 pr-4">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                              log.status === "sent"
-                                ? "bg-[#B1FA63]/15 text-[#B1FA63]"
-                                : log.status === "failed"
-                                ? "bg-red-500/15 text-red-400"
-                                : log.status === "cancelled"
-                                ? "bg-white/10 text-gray-400"
-                                : "bg-[#FE7733]/15 text-[#FE7733]"
-                            }`}
-                          >
+                      <tr key={log.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
+                        <td className="py-3 pr-4 font-mono text-[12px]">{log.to_email}</td>
+                        <td className="py-3 pr-4 text-[#A1A1A6] text-[12px]">{log.source_type}</td>
+                        <td className="py-3 pr-4 max-w-[260px] truncate text-[#A1A1A6]">{log.subject}</td>
+                        <td className="py-3 pr-4 font-mono text-[12px] text-[#85858B]">{log.provider_used || "—"}</td>
+                        <td className="py-3 pr-4">
+                          <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
+                            <StatusDot
+                              color={
+                                log.status === "sent"
+                                  ? "green"
+                                  : log.status === "failed"
+                                  ? "red"
+                                  : log.status === "cancelled"
+                                  ? "muted"
+                                  : "orange"
+                              }
+                            />
                             {log.status}
                           </span>
                         </td>
-                        <td className="py-2.5 text-gray-500">{new Date(log.scheduled_for).toLocaleString()}</td>
+                        <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
+                          {new Date(log.scheduled_for).toLocaleString()}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -851,47 +986,56 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       {/* ==================================== */}
       {subTab === "flows" && (
         <div className="space-y-4">
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="text-gray-400">Enroll Tag:</span>
-              <select
-                value={enrollTag}
-                onChange={(e) => setEnrollTag(e.target.value)}
-                className="bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white"
-              >
-                <option value="all">All Subscribed</option>
-                {data.tags.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-              <span className="text-gray-400">Warm-up Daily Cap:</span>
-              <input
-                type="number"
-                min={10}
-                max={50000}
-                value={enrollDailyCap}
-                onChange={(e) => setEnrollDailyCap(Number(e.target.value) || 500)}
-                className="w-24 bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
-              />
-              <span className="text-gray-500">(4,000 @ {enrollDailyCap}/day ≈ {Math.ceil(4000 / Math.max(10, enrollDailyCap))} days)</span>
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="w-40">
+                <label htmlFor="flow-enroll-tag" className={LABEL_CLASS}>Enroll tag</label>
+                <select
+                  id="flow-enroll-tag"
+                  value={enrollTag}
+                  onChange={(e) => setEnrollTag(e.target.value)}
+                  className={INPUT_CLASS}
+                >
+                  <option value="all">All subscribed</option>
+                  {data.tags.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="w-32">
+                <label htmlFor="flow-daily-cap" className={LABEL_CLASS}>Daily cap</label>
+                <input
+                  id="flow-daily-cap"
+                  type="number"
+                  min={10}
+                  max={50000}
+                  value={enrollDailyCap}
+                  onChange={(e) => setEnrollDailyCap(Number(e.target.value) || 500)}
+                  className={`${INPUT_CLASS} font-mono tabular-nums`}
+                />
+              </div>
+              <div className="h-9 flex items-center text-[12px] font-mono text-[#85858B] tabular-nums">
+                4,000 @ {enrollDailyCap.toLocaleString()}/day ≈ {Math.ceil(4000 / Math.max(10, enrollDailyCap))} days
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-gray-400">Test email:</span>
+            <div className="w-full sm:w-64">
+              <label htmlFor="flow-test-email" className={LABEL_CLASS}>Test recipient</label>
               <input
+                id="flow-test-email"
                 type="email"
                 value={testEmailTarget}
                 onChange={(e) => setTestEmailTarget(e.target.value)}
                 placeholder="you@domain.com"
-                className="w-48 bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white"
+                className={`${INPUT_CLASS} font-mono`}
               />
             </div>
           </div>
 
           {data.flows.length === 0 && !loading && (
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-xs text-gray-400">
-              Sign in as Admin to view and edit the 3 seeded flows (Past Buyers Launch, Abandoned Checkout Recovery, Welcome Onboarding).
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-[13px] text-[#85858B]">
+              Sign in as Admin to inspect and edit the 3 seeded flows (Past Buyers Launch, Abandoned Checkout Recovery, Welcome Onboarding).
             </div>
           )}
 
@@ -904,32 +1048,22 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             return (
               <div key={flow.id} className="bg-[#111113] border border-white/[0.08] rounded-xl overflow-hidden">
                 <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-base font-bold text-white">{flow.name}</h4>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          flow.enabled ? "bg-[#B1FA63]/15 text-[#B1FA63]" : "bg-white/10 text-gray-400"
-                        }`}
-                      >
-                        {flow.enabled ? "ACTIVE" : "PAUSED"}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#18181B] border border-white/10 text-gray-400">
-                        {flow.trigger_type} · {steps.length} emails
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <StatusDot color={flow.enabled ? "green" : "muted"} />
+                      <h4 className="text-[15px] font-medium text-[#EDEDED]">{flow.name}</h4>
+                      <span className="text-[12px] font-mono text-[#85858B] tabular-nums">
+                        {flow.enabled ? "Active" : "Paused"} · {steps.length} emails · {flow.trigger_type}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-400 max-w-2xl">{flow.description}</p>
+                    <p className="text-[13px] text-[#A1A1A6] max-w-2xl pl-4">{flow.description}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() => handleToggleFlow(flow)}
                       disabled={busyAction === `flow_toggle_${flow.id}`}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                        flow.enabled
-                          ? "bg-white/10 text-white hover:bg-white/15"
-                          : "bg-[#B1FA63] text-[#111113]"
-                      }`}
+                      className={flow.enabled ? BTN_SECONDARY : BTN_OFFWHITE}
                     >
                       {flow.enabled ? "Pause" : "Enable"}
                     </button>
@@ -938,66 +1072,76 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                         type="button"
                         onClick={() => handleEnrollFlow(flow.id)}
                         disabled={busyAction === `enroll_${flow.id}`}
-                        className="px-3 py-1.5 rounded-lg bg-[#FE7733] text-[#111113] text-xs font-bold cursor-pointer"
+                        className={BTN_PRIMARY}
                       >
-                        {busyAction === `enroll_${flow.id}` ? "Enrolling..." : `Enroll "${enrollTag}"`}
+                        {busyAction === `enroll_${flow.id}` ? "Enrolling..." : `Enroll ${enrollTag}`}
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => setExpandedFlowId(expanded ? "" : flow.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#18181B] border border-white/10 text-xs text-gray-300 cursor-pointer flex items-center gap-1"
+                      aria-label={expanded ? `Collapse ${flow.name}` : `Expand ${flow.name}`}
+                      aria-expanded={expanded}
+                      className={`${BTN_SECONDARY} px-2.5`}
                     >
-                      <Eye size={13} />
-                      {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      {expanded ? (
+                        <ChevronUp size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
+                      ) : (
+                        <ChevronDown size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
+                      )}
                     </button>
                   </div>
                 </div>
 
                 {expanded && steps.length > 0 && (
-                  <div className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-4">
-                    <div className="flex flex-wrap gap-2">
+                  <div className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {steps.map((s, idx) => (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => setActiveStepIdxByFlow((p) => ({ ...p, [flow.id]: idx }))}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                          className={`h-8 px-3 rounded-lg text-[12px] font-mono tabular-nums cursor-pointer ${EASE_CLASS} ${
                             idx === activeStepIdx
-                              ? "bg-[#FE7733]/20 border border-[#FE7733]/50 text-[#FE7733]"
-                              : "bg-[#18181B] border border-white/10 text-gray-400"
+                              ? "bg-[#232326] border border-[#FE7733]/50 text-[#EDEDED]"
+                              : "bg-[#18181B] border border-white/[0.08] text-[#85858B] hover:text-[#EDEDED]"
                           }`}
                         >
-                          Email {idx + 1} (+{s.delayHours}h)
+                          Email {idx + 1} · +{s.delayHours}h
                         </button>
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                      <div className="space-y-3">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      <div className="space-y-4">
                         <div className="flex gap-2">
+                          <label htmlFor={`ai-rewrite-${flow.id}`} className="sr-only">
+                            Groq rewrite prompt
+                          </label>
                           <input
+                            id={`ai-rewrite-${flow.id}`}
                             type="text"
                             value={flowAiPrompt}
                             onChange={(e) => setFlowAiPrompt(e.target.value)}
-                            placeholder="Tell Groq AI how to rewrite this step (e.g. add 25% discount)..."
-                            className="flex-1 bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
+                            placeholder="Describe how to rewrite this step"
+                            className={INPUT_CLASS}
                           />
                           <button
                             type="button"
                             onClick={() => handleAiRewriteFlowStep(flow, activeStepIdx)}
                             disabled={busyAction === `ai_step_${flow.id}_${activeStepIdx}`}
-                            className="px-3 py-2 rounded-lg bg-[#B1FA63] text-[#111113] text-xs font-bold flex items-center gap-1.5 cursor-pointer flex-shrink-0"
+                            className={`${BTN_OFFWHITE} flex-shrink-0`}
                           >
-                            <Sparkles size={13} />
+                            <PenLine size={16} strokeWidth={1.5} />
                             Rewrite
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-[10px] text-gray-400 mb-1">Delay (hours)</label>
+                            <label htmlFor={`delay-${flow.id}`} className={LABEL_CLASS}>Delay (hours)</label>
                             <input
+                              id={`delay-${flow.id}`}
                               type="number"
                               min={0}
                               value={activeStep.delayHours ?? 0}
@@ -1012,12 +1156,13 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                   ),
                                 }));
                               }}
-                              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                              className={`${INPUT_CLASS} font-mono tabular-nums`}
                             />
                           </div>
                           <div className="col-span-2">
-                            <label className="block text-[10px] text-gray-400 mb-1">Badge</label>
+                            <label htmlFor={`badge-${flow.id}`} className={LABEL_CLASS}>Badge</label>
                             <input
+                              id={`badge-${flow.id}`}
                               type="text"
                               value={activeStep.badge || ""}
                               onChange={(e) => {
@@ -1031,14 +1176,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                   ),
                                 }));
                               }}
-                              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                              className={INPUT_CLASS}
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[10px] text-gray-400 mb-1">Subject</label>
+                          <label htmlFor={`subject-${flow.id}`} className={LABEL_CLASS}>Subject</label>
                           <input
+                            id={`subject-${flow.id}`}
                             type="text"
                             value={activeStep.subject || ""}
                             onChange={(e) => {
@@ -1052,13 +1198,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                 ),
                               }));
                             }}
-                            className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                            className={INPUT_CLASS}
                           />
                         </div>
 
                         <div>
-                          <label className="block text-[10px] text-gray-400 mb-1">Headline</label>
+                          <label htmlFor={`headline-${flow.id}`} className={LABEL_CLASS}>Headline</label>
                           <input
+                            id={`headline-${flow.id}`}
                             type="text"
                             value={activeStep.headline || ""}
                             onChange={(e) => {
@@ -1072,14 +1219,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                 ),
                               }));
                             }}
-                            className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                            className={INPUT_CLASS}
                           />
                         </div>
 
                         <div>
-                          <label className="block text-[10px] text-gray-400 mb-1">Body (blank line between paragraphs)</label>
+                          <label htmlFor={`body-${flow.id}`} className={LABEL_CLASS}>Body paragraphs</label>
                           <textarea
-                            rows={6}
+                            id={`body-${flow.id}`}
+                            rows={7}
                             value={(activeStep.bodyParagraphs || []).join("\n\n")}
                             onChange={(e) => {
                               const paras = e.target.value.split(/\n{2,}/);
@@ -1092,14 +1240,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                 ),
                               }));
                             }}
-                            className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-white leading-relaxed"
+                            className={TEXTAREA_CLASS}
                           />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-3">
                           <div>
-                            <label className="block text-[10px] text-gray-400 mb-1">CTA Label</label>
+                            <label htmlFor={`ctalabel-${flow.id}`} className={LABEL_CLASS}>CTA label</label>
                             <input
+                              id={`ctalabel-${flow.id}`}
                               type="text"
                               value={activeStep.ctaLabel || ""}
                               onChange={(e) => {
@@ -1113,12 +1262,13 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                   ),
                                 }));
                               }}
-                              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                              className={INPUT_CLASS}
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] text-gray-400 mb-1">CTA URL</label>
+                            <label htmlFor={`ctaurl-${flow.id}`} className={LABEL_CLASS}>CTA URL</label>
                             <input
+                              id={`ctaurl-${flow.id}`}
                               type="url"
                               value={activeStep.ctaUrl || ""}
                               onChange={(e) => {
@@ -1132,7 +1282,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                   ),
                                 }));
                               }}
-                              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                              className={`${INPUT_CLASS} font-mono`}
                             />
                           </div>
                         </div>
@@ -1142,31 +1292,28 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                             type="button"
                             onClick={() => handleSaveFlowSteps(flow)}
                             disabled={busyAction === `flow_save_${flow.id}`}
-                            className="px-3.5 py-2 rounded-lg bg-[#FE7733] text-[#111113] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                            className={BTN_PRIMARY}
                           >
-                            <Save size={13} /> Save Flow
+                            <Save size={16} strokeWidth={1.5} /> Save flow
                           </button>
                           <button
                             type="button"
                             onClick={() => handleSendDraftTest(activeStep)}
                             disabled={busyAction === "send_test"}
-                            className="px-3.5 py-2 rounded-lg bg-[#18181B] border border-white/15 text-xs text-white flex items-center gap-1.5 cursor-pointer"
+                            className={BTN_SECONDARY}
                           >
-                            <Mail size={13} /> Send Test Email
+                            <Mail size={16} strokeWidth={1.5} className="text-[#85858B]" /> Send test
                           </button>
                         </div>
                       </div>
 
-                      <div className="rounded-xl overflow-hidden border border-white/10 bg-[#111113]">
-                        <div className="px-3 py-2 bg-[#18181B] border-b border-white/10 text-[11px] text-gray-400">
-                          Live Preview — Subject: <strong className="text-white">{activeStep.subject}</strong>
-                        </div>
-                        <iframe
-                          title={`Preview ${flow.id} step ${activeStepIdx}`}
-                          srcDoc={buildPreviewHtml(activeStep)}
-                          className="w-full h-[460px] border-0 bg-[#111113]"
-                        />
-                      </div>
+                      <InboxPreviewFrame
+                        fromName={activeFromName}
+                        fromEmail={activeFromEmail}
+                        draft={activeStep}
+                        title={`Preview ${flow.id} step ${activeStepIdx}`}
+                        heightClass="h-[480px]"
+                      />
                     </div>
                   </div>
                 )}
@@ -1181,21 +1328,23 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       {/* ==================================== */}
       {subTab === "campaigns" && (
         <div className="space-y-6">
-          <div className="bg-[#111113] border border-[#B1FA63]/25 rounded-xl p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Sparkles size={18} className="text-[#B1FA63]" />
-              <h4 className="text-sm font-bold text-white">Groq AI Email &amp; Offer Writer</h4>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#B1FA63]/10 text-[#B1FA63]">
-                qwen3.8-27b + fallback
-              </span>
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <PenLine size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                <h4 className="text-[15px] font-medium text-[#EDEDED]">Groq email writer</h4>
+              </div>
+              <span className="font-mono text-[12px] text-[#85858B]">qwen3.8-27b · gpt-oss-20b fallback</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Campaign Goal</label>
+                <label htmlFor="ai-goal" className={LABEL_CLASS}>Goal</label>
                 <select
+                  id="ai-goal"
                   value={aiGoal}
                   onChange={(e) => setAiGoal(e.target.value)}
-                  className="w-full bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
+                  className={INPUT_CLASS}
                 >
                   <option>Past-Buyer Launch Offer</option>
                   <option>48-Hour Flash Discount</option>
@@ -1206,11 +1355,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Output Language</label>
+                <label htmlFor="ai-lang" className={LABEL_CLASS}>Output language</label>
                 <select
+                  id="ai-lang"
                   value={aiLanguage}
                   onChange={(e) => setAiLanguage(e.target.value)}
-                  className="w-full bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
+                  className={INPUT_CLASS}
                 >
                   <option>English</option>
                   <option>French</option>
@@ -1220,57 +1370,66 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Send Test To</label>
+                <label htmlFor="camp-test-email" className={LABEL_CLASS}>Test recipient</label>
                 <input
+                  id="camp-test-email"
                   type="email"
                   value={testEmailTarget}
                   onChange={(e) => setTestEmailTarget(e.target.value)}
                   placeholder="you@domain.com"
-                  className="w-full bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
+                  className={`${INPUT_CLASS} font-mono`}
                 />
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <textarea
-                rows={2}
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Write in Darija, English, or French: e.g. dir offer dial 30% off l'annual plan l 4000 clients lli chraw mn 3andi..."
-                className="flex-1 bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
-              />
+
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+              <div className="flex-1">
+                <label htmlFor="ai-prompt" className={LABEL_CLASS}>Brief (Darija, English, French, or Arabic)</label>
+                <textarea
+                  id="ai-prompt"
+                  rows={2}
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="Describe the offer or announcement"
+                  className={TEXTAREA_CLASS}
+                />
+              </div>
               <button
                 type="button"
                 onClick={handleGenerateCampaignWithGroq}
                 disabled={busyAction === "ai_campaign"}
-                className="px-5 py-2.5 rounded-lg bg-[#B1FA63] hover:bg-[#c0ff7a] text-[#111113] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer flex-shrink-0"
+                className={`${BTN_OFFWHITE} flex-shrink-0 sm:mb-0.5`}
               >
-                <Sparkles size={14} />
-                {busyAction === "ai_campaign" ? "Writing..." : "Generate Email with Groq"}
+                <PenLine size={16} strokeWidth={1.5} />
+                {busyAction === "ai_campaign" ? "Writing..." : "Generate draft"}
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <h4 className="text-sm font-bold text-white">Campaign Editor</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="sm:col-span-1">
-                  <label className="block text-[10px] text-gray-400 mb-1">Campaign Name</label>
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+              <h4 className="text-[15px] font-medium text-[#EDEDED]">Campaign editor</h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="camp-name" className={LABEL_CLASS}>Campaign name</label>
                   <input
+                    id="camp-name"
                     type="text"
                     value={campaignDraft.name}
                     onChange={(e) => setCampaignDraft((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-gray-400 mb-1">Target Tag</label>
+                  <label htmlFor="camp-tag" className={LABEL_CLASS}>Target tag</label>
                   <select
+                    id="camp-tag"
                     value={campaignDraft.targetTag}
                     onChange={(e) => setCampaignDraft((p) => ({ ...p, targetTag: e.target.value }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    className={INPUT_CLASS}
                   >
-                    <option value="all">All Subscribed</option>
+                    <option value="all">All subscribed</option>
                     {data.tags.map((t) => (
                       <option key={t} value={t}>
                         {t}
@@ -1279,135 +1438,154 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-gray-400 mb-1">Daily Cap</label>
+                  <label htmlFor="camp-cap" className={LABEL_CLASS}>Daily cap</label>
                   <input
+                    id="camp-cap"
                     type="number"
                     min={10}
                     max={50000}
                     value={campaignDraft.dailyCap}
                     onChange={(e) => setCampaignDraft((p) => ({ ...p, dailyCap: Number(e.target.value) || 500 }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
                   />
                 </div>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] text-gray-400 mb-1">Badge</label>
+                  <label htmlFor="camp-badge" className={LABEL_CLASS}>Badge</label>
                   <input
+                    id="camp-badge"
                     type="text"
                     value={campaignDraft.badge}
                     onChange={(e) => setCampaignDraft((p) => ({ ...p, badge: e.target.value }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-[10px] text-gray-400 mb-1">Subject</label>
-                  <input
-                    type="text"
-                    value={campaignDraft.subject}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, subject: e.target.value }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
+
+              {/* Full-width Subject so template tags never clip at 1440px */}
               <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Headline</label>
+                <label htmlFor="camp-subject" className={LABEL_CLASS}>Subject</label>
                 <input
+                  id="camp-subject"
+                  type="text"
+                  value={campaignDraft.subject}
+                  onChange={(e) => setCampaignDraft((p) => ({ ...p, subject: e.target.value }))}
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="camp-headline" className={LABEL_CLASS}>Headline</label>
+                <input
+                  id="camp-headline"
                   type="text"
                   value={campaignDraft.headline}
                   onChange={(e) => setCampaignDraft((p) => ({ ...p, headline: e.target.value }))}
-                  className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  className={INPUT_CLASS}
                 />
               </div>
+
               <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Body Paragraphs</label>
+                <label htmlFor="camp-body" className={LABEL_CLASS}>Body paragraphs</label>
                 <textarea
-                  rows={7}
+                  id="camp-body"
+                  rows={9}
                   value={campaignDraft.bodyText}
                   onChange={(e) => setCampaignDraft((p) => ({ ...p, bodyText: e.target.value }))}
-                  className="w-full bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white leading-relaxed"
+                  className={TEXTAREA_CLASS}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+
+              {/* Stacked CTA label and full-width CTA URL so URLs never clip */}
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-[10px] text-gray-400 mb-1">CTA Label</label>
+                  <label htmlFor="camp-cta-label" className={LABEL_CLASS}>CTA label</label>
                   <input
+                    id="camp-cta-label"
                     type="text"
                     value={campaignDraft.ctaLabel}
                     onChange={(e) => setCampaignDraft((p) => ({ ...p, ctaLabel: e.target.value }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-gray-400 mb-1">CTA URL</label>
+                  <label htmlFor="camp-cta-url" className={LABEL_CLASS}>CTA URL</label>
                   <input
+                    id="camp-cta-url"
                     type="url"
                     value={campaignDraft.ctaUrl}
                     onChange={(e) => setCampaignDraft((p) => ({ ...p, ctaUrl: e.target.value }))}
-                    className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                    className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 pt-2">
+
+              <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => handleSendDraftTest(campaignDraft)}
                   disabled={busyAction === "send_test"}
-                  className="px-4 py-2 rounded-lg bg-[#18181B] border border-white/15 text-xs text-white flex items-center gap-1.5 cursor-pointer"
+                  className={BTN_SECONDARY}
                 >
-                  <Mail size={13} /> Send Test to Me
+                  <Mail size={16} strokeWidth={1.5} className="text-[#85858B]" /> Send test
                 </button>
                 <button
                   type="button"
                   onClick={handleCreateAndQueueCampaign}
                   disabled={busyAction === "create_campaign"}
-                  className="px-4 py-2 rounded-lg bg-[#FE7733] text-[#111113] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className={BTN_PRIMARY}
                 >
-                  <Send size={13} />
-                  {busyAction === "create_campaign" ? "Queueing..." : "Queue Campaign Blast"}
+                  <Send size={16} strokeWidth={1.5} />
+                  {busyAction === "create_campaign" ? "Queueing..." : "Queue campaign blast"}
                 </button>
               </div>
             </div>
 
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col">
-              <div className="px-4 py-2.5 bg-[#18181B] border-b border-white/[0.08] text-xs text-gray-400">
-                Live Branded Email Preview
-              </div>
-              <iframe
-                title="Campaign Email Preview"
-                srcDoc={campaignPreviewHtml}
-                className="w-full flex-1 min-h-[470px] border-0 bg-[#111113]"
-              />
-            </div>
+            <InboxPreviewFrame
+              fromName={activeFromName}
+              fromEmail={activeFromEmail}
+              draft={campaignPreviewDraft}
+              title="Campaign Email Preview"
+              heightClass="h-[520px]"
+            />
           </div>
 
-          {/* Past Campaigns */}
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5">
-            <h4 className="text-sm font-semibold text-white mb-3">Campaign History</h4>
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+            <h4 className="text-[15px] font-medium text-[#EDEDED]">Campaign history</h4>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-white/[0.08] text-gray-400">
-                    <th className="py-2 pr-4">Name</th>
-                    <th className="py-2 pr-4">Tag</th>
-                    <th className="py-2 pr-4">Status</th>
-                    <th className="py-2 pr-4">Progress</th>
-                    <th className="py-2">Created</th>
+                  <tr className="border-b border-white/[0.08] text-[12px] text-[#85858B]">
+                    <th className="py-2 pr-4 font-normal">Name</th>
+                    <th className="py-2 pr-4 font-normal">Tag</th>
+                    <th className="py-2 pr-4 font-normal">Status</th>
+                    <th className="py-2 pr-4 font-normal text-right">Progress</th>
+                    <th className="py-2 font-normal text-right">Created</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.05]">
+                <tbody className="divide-y divide-white/[0.06]">
                   {data.campaigns.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-6 text-center text-gray-500">No campaigns created yet.</td>
+                      <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
+                        No campaigns created yet.
+                      </td>
                     </tr>
                   ) : (
                     data.campaigns.map((c) => (
-                      <tr key={c.id} className="text-gray-300">
-                        <td className="py-2.5 pr-4 font-medium text-white">{c.name}</td>
-                        <td className="py-2.5 pr-4 font-mono text-gray-400">{c.target_tag}</td>
-                        <td className="py-2.5 pr-4 uppercase text-[10px] font-bold text-[#FE7733]">{c.status}</td>
-                        <td className="py-2.5 pr-4 font-mono">{c.sent_count}/{c.total_recipients} sent ({c.failed_count} fail)</td>
-                        <td className="py-2.5 text-gray-500">{new Date(c.created_at).toLocaleString()}</td>
+                      <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
+                        <td className="py-3 pr-4 font-medium">{c.name}</td>
+                        <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1A6]">{c.target_tag}</td>
+                        <td className="py-3 pr-4">
+                          <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
+                            <StatusDot color={c.status === "completed" ? "green" : c.status === "paused" ? "muted" : "orange"} />
+                            {c.status}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#A1A1A6]">
+                          {c.sent_count}/{c.total_recipients} sent · {c.failed_count} failed
+                        </td>
+                        <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
+                          {new Date(c.created_at).toLocaleString()}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -1425,125 +1603,139 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         <div className="space-y-6">
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Upload size={15} className="text-[#FE7733]" /> Import 4,000+ Past Buyers CSV
-                </h4>
-                <p className="text-xs text-gray-400 mt-1">
-                  Accepts CSV with headers (<code className="text-gray-200">email,first_name,full_name</code>) or one email per line. Deduplicates automatically and preserves unsubscribes.
+              <div className="space-y-1">
+                <h4 className="text-[15px] font-medium text-[#EDEDED]">Import past buyers CSV</h4>
+                <p className="text-[13px] text-[#A1A1A6]">
+                  Accepts headers (<span className="font-mono text-[#EDEDED]">email,first_name,full_name</span>) or one email per line. Deduplicates automatically and keeps unsubscribes.
                 </p>
               </div>
-              <label className="px-3.5 py-2 rounded-lg bg-[#18181B] border border-white/15 text-xs text-white cursor-pointer flex items-center gap-1.5 flex-shrink-0">
-                <Upload size={13} /> Choose .CSV File
+              <label className={`${BTN_SECONDARY} flex-shrink-0`}>
+                <Upload size={16} strokeWidth={1.5} className="text-[#85858B]" /> Choose CSV
                 <input type="file" accept=".csv,.txt" onChange={handleCsvFileUpload} className="hidden" />
               </label>
             </div>
-            <textarea
-              rows={5}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              placeholder={"email,first_name\njohn@example.com,John\nsarah@woodshop.com,Sarah"}
-              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="text-gray-400">Tag:</span>
-                <input
-                  type="text"
-                  value={importTag}
-                  onChange={(e) => setImportTag(e.target.value)}
-                  className="w-36 bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
-                />
+
+            <div>
+              <label htmlFor="csv-paste" className="sr-only">CSV contact rows</label>
+              <textarea
+                id="csv-paste"
+                rows={5}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                placeholder={"email,first_name\njohn@example.com,John\nsarah@woodshop.com,Sarah"}
+                className={`${TEXTAREA_CLASS} font-mono text-[12px]`}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex flex-wrap items-end gap-4">
+                <div className="w-40">
+                  <label htmlFor="import-tag" className={LABEL_CLASS}>Tag</label>
+                  <input
+                    id="import-tag"
+                    type="text"
+                    value={importTag}
+                    onChange={(e) => setImportTag(e.target.value)}
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
                 {csvPreviewStats.lines > 0 && (
-                  <span className="text-[#B1FA63] font-mono">
-                    Detected ~{csvPreviewStats.emails.toLocaleString()} unique emails across {csvPreviewStats.lines.toLocaleString()} lines
-                  </span>
+                  <div className="h-9 flex items-center text-[12px] font-mono text-[#4CC38A] tabular-nums">
+                    {csvPreviewStats.emails.toLocaleString()} unique emails across {csvPreviewStats.lines.toLocaleString()} lines
+                  </div>
                 )}
               </div>
               <button
                 type="button"
                 onClick={handleImportContacts}
                 disabled={busyAction === "import" || csvPreviewStats.emails === 0}
-                className="px-4 py-2 rounded-lg bg-[#FE7733] disabled:opacity-50 text-[#111113] text-xs font-bold cursor-pointer"
+                className={BTN_PRIMARY}
               >
-                {busyAction === "import" ? "Importing..." : `Import Contacts`}
+                <Upload size={16} strokeWidth={1.5} />
+                {busyAction === "import" ? "Importing..." : "Import contacts"}
               </button>
             </div>
           </div>
 
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h4 className="text-sm font-bold text-white">Contacts Directory (showing up to 100)</h4>
+              <h4 className="text-[15px] font-medium text-[#EDEDED]">
+                Contacts directory <span className="font-mono text-[12px] text-[#85858B] font-normal ml-1">max 100</span>
+              </h4>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search size={13} className="absolute left-2.5 top-2 text-gray-500" />
+                <div className="relative w-52">
+                  <label htmlFor="contact-search" className="sr-only">Search email</label>
+                  <Search size={16} strokeWidth={1.5} className="absolute left-3 top-2.5 text-[#85858B] pointer-events-none" />
                   <input
+                    id="contact-search"
                     type="text"
                     value={contactSearch}
                     onChange={(e) => setContactSearch(e.target.value)}
-                    placeholder="Search email..."
-                    className="pl-8 pr-3 py-1.5 bg-[#18181B] border border-white/10 rounded-lg text-xs text-white"
+                    placeholder="Search email"
+                    className={`${INPUT_CLASS} pl-9`}
                   />
                 </div>
-                <select
-                  value={contactTagFilter}
-                  onChange={(e) => setContactTagFilter(e.target.value)}
-                  className="bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                >
-                  <option value="all">All Tags</option>
-                  {data.tags.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-36">
+                  <label htmlFor="contact-tag-filter" className="sr-only">Filter by tag</label>
+                  <select
+                    id="contact-tag-filter"
+                    value={contactTagFilter}
+                    onChange={(e) => setContactTagFilter(e.target.value)}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="all">All tags</option>
+                    {data.tags.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <button
                   type="button"
                   onClick={() => loadData({ q: contactSearch, tag: contactTagFilter })}
-                  className="px-3 py-1.5 rounded-lg bg-[#18181B] border border-white/10 text-xs text-white cursor-pointer"
+                  className={BTN_SECONDARY}
                 >
                   Filter
                 </button>
               </div>
             </div>
+
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-white/[0.08] text-gray-400">
-                    <th className="py-2 pr-4">Email</th>
-                    <th className="py-2 pr-4">Name</th>
-                    <th className="py-2 pr-4">Tags</th>
-                    <th className="py-2 pr-4">Status</th>
-                    <th className="py-2 text-right">Actions</th>
+                  <tr className="border-b border-white/[0.08] text-[12px] text-[#85858B]">
+                    <th className="py-2 pr-4 font-normal">Email</th>
+                    <th className="py-2 pr-4 font-normal">Name</th>
+                    <th className="py-2 pr-4 font-normal">Tags</th>
+                    <th className="py-2 pr-4 font-normal">Status</th>
+                    <th className="py-2 font-normal text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.05]">
+                <tbody className="divide-y divide-white/[0.06]">
                   {data.contacts.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-6 text-center text-gray-500">No contacts yet. Import your CSV above!</td>
+                      <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
+                        No contacts yet. Import a CSV above to populate your audience.
+                      </td>
                     </tr>
                   ) : (
                     data.contacts.map((c) => (
-                      <tr key={c.id} className="text-gray-300">
-                        <td className="py-2.5 pr-4 font-mono">{c.email}</td>
-                        <td className="py-2.5 pr-4">{c.full_name || c.first_name || "—"}</td>
-                        <td className="py-2.5 pr-4">
-                          {(c.tags || []).map((t) => (
-                            <span key={t} className="inline-block mr-1 px-1.5 py-0.5 rounded bg-white/5 text-[10px] font-mono text-gray-300">
-                              {t}
-                            </span>
-                          ))}
+                      <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
+                        <td className="py-3 pr-4 font-mono text-[12px]">{c.email}</td>
+                        <td className="py-3 pr-4 text-[#A1A1A6]">{c.full_name || c.first_name || "—"}</td>
+                        <td className="py-3 pr-4">
+                          <span className="font-mono text-[12px] text-[#85858B]">
+                            {(c.tags || []).join(", ") || "—"}
+                          </span>
                         </td>
-                        <td className="py-2.5 pr-4">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                              c.status === "subscribed" ? "bg-[#B1FA63]/15 text-[#B1FA63]" : "bg-red-500/15 text-red-400"
-                            }`}
-                          >
+                        <td className="py-3 pr-4">
+                          <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
+                            <StatusDot color={c.status === "subscribed" ? "green" : "red"} />
                             {c.status}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right space-x-2">
+                        <td className="py-3 text-right space-x-3">
                           <button
                             type="button"
                             onClick={() =>
@@ -1552,17 +1744,17 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                 c.status === "subscribed" ? "unsubscribed" : "subscribed"
                               )
                             }
-                            className="text-[11px] text-gray-300 hover:text-white underline cursor-pointer"
+                            className="text-[12px] text-[#A1A1A6] hover:text-[#EDEDED] underline cursor-pointer"
                           >
                             {c.status === "subscribed" ? "Unsubscribe" : "Resubscribe"}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteContact(c.id)}
-                            className="text-red-400 hover:text-red-300 cursor-pointer align-middle"
-                            title="Delete contact"
+                            className="text-[#85858B] hover:text-[#E5484D] cursor-pointer align-middle"
+                            aria-label={`Delete ${c.email}`}
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={16} strokeWidth={1.5} />
                           </button>
                         </td>
                       </tr>
@@ -1580,26 +1772,28 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       {/* ==================================== */}
       {subTab === "providers" && (
         <div className="space-y-4">
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-gray-300">
-              <Lock size={14} className="text-[#B1FA63]" />
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="flex items-center gap-2.5 text-[13px] text-[#A1A1A6] h-9">
+              <Lock size={16} strokeWidth={1.5} className="text-[#85858B] flex-shrink-0" />
               <span>
-                All API keys are encrypted at rest with <strong className="text-[#B1FA63]">AES-256-GCM</strong>. Failover runs automatically by priority if a provider hits 429/5xx or its daily limit.
+                API keys are encrypted at rest with <span className="text-[#EDEDED] font-medium">AES-256-GCM</span>. Failover follows priority order on 429, 5xx, or daily limit.
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-gray-400">Test email:</span>
+            <div className="w-full sm:w-64 flex-shrink-0">
+              <label htmlFor="prov-test-email" className={LABEL_CLASS}>Test recipient</label>
               <input
+                id="prov-test-email"
                 type="email"
                 value={testEmailTarget}
                 onChange={(e) => setTestEmailTarget(e.target.value)}
-                className="w-48 bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white"
+                placeholder="you@domain.com"
+                className={`${INPUT_CLASS} font-mono`}
               />
             </div>
           </div>
 
           {data.providers.length === 0 && !loading && (
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-xs text-gray-400">
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-[13px] text-[#85858B]">
               Sign in as Admin to configure AWS SES, Resend, Brevo, SendGrid, Postmark, and Mailgun.
             </div>
           )}
@@ -1617,120 +1811,144 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               publicConfig: p.publicConfig || {},
               secrets: {},
             };
+            const publicFields = p.publicFields || [];
+            const secretFields = p.secretFields || [];
 
             return (
-              <div key={p.id} className={`rounded-xl border bg-[#111113] ${p.isActive ? "border-[#B1FA63]/40" : "border-white/[0.08]"}`}>
+              <div
+                key={p.id}
+                className={`rounded-xl border bg-[#111113] overflow-hidden ${
+                  p.isActive ? "border-[#FE7733]/35" : "border-white/[0.08]"
+                }`}
+              >
                 <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-sm font-bold text-white">{p.displayName}</h4>
-                      {p.isActive && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#B1FA63]/15 text-[#B1FA63] text-[10px] font-bold uppercase">
-                          Primary Active
-                        </span>
-                      )}
-                      {p.enabled && !p.isActive && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#FE7733]/15 text-[#FE7733] text-[10px] font-bold uppercase">
-                          Failover Enabled
-                        </span>
-                      )}
-                      {p.isConfigured ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold flex items-center gap-1">
-                          <ShieldCheck size={11} />
-                          {p.envFallbackReady ? "Ready (Env Keys)" : "Ready (Vault Keys)"}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-white/5 text-gray-400 text-[10px]">Not Configured</span>
-                      )}
-                      <span className="text-[11px] font-mono text-gray-500">
-                        {p.sentToday}/{p.dailyLimit} today · P{p.priority}
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <StatusDot
+                        color={p.isConfigured ? "green" : p.isActive ? "orange" : "muted"}
+                      />
+                      <h4 className="text-[15px] font-medium text-[#EDEDED]">{p.displayName}</h4>
+                      <span className="text-[12px] font-mono text-[#85858B] tabular-nums">
+                        {p.isActive ? "Primary" : p.enabled ? "Failover" : "Off"} ·{" "}
+                        {p.isConfigured
+                          ? p.envFallbackReady
+                            ? "Env keys ready"
+                            : "Vault keys"
+                          : "Not configured"}{" "}
+                        · P{p.priority} · {p.sentToday.toLocaleString()}/{p.dailyLimit.toLocaleString()} today
                       </span>
                     </div>
-                    <p className="text-xs text-gray-400 mt-1">{p.description}</p>
+                    <p className="text-[13px] text-[#A1A1A6] pl-4">{p.description}</p>
+                    <div className="pl-4 max-w-xs">
+                      <QuotaBar sent={p.sentToday} limit={p.dailyLimit} />
+                    </div>
                     {p.lastError && (
-                      <p className="text-[11px] text-red-400 mt-1 font-mono">Last error: {p.lastError}</p>
+                      <p className="text-[12px] text-[#E5484D] pl-4 font-mono">Last error: {p.lastError}</p>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setExpandedProviderId(expanded ? "" : p.id)}
-                    className="px-3 py-1.5 rounded-lg bg-[#18181B] border border-white/10 text-xs text-gray-200 cursor-pointer flex items-center gap-1.5 flex-shrink-0"
+                    aria-label={expanded ? `Collapse ${p.displayName} settings` : `Configure ${p.displayName}`}
+                    aria-expanded={expanded}
+                    className={`${BTN_SECONDARY} flex-shrink-0`}
                   >
-                    Configure {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    Configure
+                    {expanded ? (
+                      <ChevronUp size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                    ) : (
+                      <ChevronDown size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                    )}
                   </button>
                 </div>
 
                 {expanded && (
-                  <div className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-4 text-xs">
-                    <div className="flex flex-wrap items-center gap-4">
-                      <label className="flex items-center gap-2 text-gray-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={draft.enabled}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({
-                              ...prev,
-                              [p.id]: { ...draft, enabled: e.target.checked },
-                            }))
-                          }
-                        />
-                        Enabled for sending/failover
-                      </label>
-                      <label className="flex items-center gap-2 text-[#B1FA63] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={draft.isActive}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({
-                              ...prev,
-                              [p.id]: { ...draft, isActive: e.target.checked, enabled: e.target.checked ? true : draft.enabled },
-                            }))
-                          }
-                        />
-                        Set as Primary Active Sender
-                      </label>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSaveProvider(p.id);
+                    }}
+                    className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-5"
+                  >
+                    <div className="flex flex-wrap items-center gap-6">
+                      <ToggleSwitch
+                        id={`enabled-${p.id}`}
+                        checked={draft.enabled}
+                        onChange={(val) =>
+                          setProviderDrafts((prev) => ({
+                            ...prev,
+                            [p.id]: { ...draft, enabled: val },
+                          }))
+                        }
+                        label="Enabled for sending and failover"
+                        accent="offwhite"
+                      />
+                      <ToggleSwitch
+                        id={`primary-${p.id}`}
+                        checked={draft.isActive}
+                        onChange={(val) =>
+                          setProviderDrafts((prev) => ({
+                            ...prev,
+                            [p.id]: {
+                              ...draft,
+                              isActive: val,
+                              enabled: val ? true : draft.enabled,
+                            },
+                          }))
+                        }
+                        label="Primary active sender"
+                        accent="orange"
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-[10px] text-gray-400 mb-1">From Name</label>
+                        <label htmlFor={`fromName-${p.id}`} className={LABEL_CLASS}>From name</label>
                         <input
+                          id={`fromName-${p.id}`}
+                          name={`fromName-${p.id}`}
                           type="text"
                           value={draft.fromName}
                           onChange={(e) =>
                             setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, fromName: e.target.value } }))
                           }
-                          className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white"
+                          className={INPUT_CLASS}
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-gray-400 mb-1">From Email</label>
+                        <label htmlFor={`fromEmail-${p.id}`} className={LABEL_CLASS}>From email</label>
                         <input
+                          id={`fromEmail-${p.id}`}
+                          name={`fromEmail-${p.id}`}
                           type="email"
                           value={draft.fromEmail}
                           onChange={(e) =>
                             setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, fromEmail: e.target.value } }))
                           }
-                          className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                          className={`${INPUT_CLASS} font-mono`}
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-gray-400 mb-1">Reply-To (optional)</label>
+                        <label htmlFor={`replyTo-${p.id}`} className={LABEL_CLASS}>Reply-to (optional)</label>
                         <input
+                          id={`replyTo-${p.id}`}
+                          name={`replyTo-${p.id}`}
                           type="email"
                           value={draft.replyTo}
                           onChange={(e) =>
                             setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, replyTo: e.target.value } }))
                           }
-                          className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                          className={`${INPUT_CLASS} font-mono`}
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] text-gray-400 mb-1">Daily Limit (max 50,000)</label>
+                        <label htmlFor={`dailyLimit-${p.id}`} className={LABEL_CLASS}>Daily limit (max 50,000)</label>
                         <input
+                          id={`dailyLimit-${p.id}`}
+                          name={`dailyLimit-${p.id}`}
                           type="number"
                           min={1}
                           max={50000}
@@ -1741,12 +1959,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                               [p.id]: { ...draft, dailyLimit: Number(e.target.value) || 1000 },
                             }))
                           }
-                          className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                          className={`${INPUT_CLASS} font-mono tabular-nums`}
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-gray-400 mb-1">Failover Priority (1 = highest)</label>
+                        <label htmlFor={`priority-${p.id}`} className={LABEL_CLASS}>Failover priority (1 = highest)</label>
                         <input
+                          id={`priority-${p.id}`}
+                          name={`priority-${p.id}`}
                           type="number"
                           min={1}
                           max={99}
@@ -1757,17 +1977,21 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                               [p.id]: { ...draft, priority: Number(e.target.value) || 10 },
                             }))
                           }
-                          className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                          className={`${INPUT_CLASS} font-mono tabular-nums`}
                         />
                       </div>
                     </div>
 
-                    {(p.publicFields || []).length > 0 && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {p.publicFields.map((field) => (
+                    {publicFields.length > 0 && (
+                      <div className={`grid grid-cols-1 ${publicFields.length > 1 ? "md:grid-cols-2" : ""} gap-3`}>
+                        {publicFields.map((field) => (
                           <div key={field.key}>
-                            <label className="block text-[10px] text-gray-400 mb-1">{field.label}</label>
+                            <label htmlFor={`pub-${p.id}-${field.key}`} className={LABEL_CLASS}>
+                              {field.label}
+                            </label>
                             <input
+                              id={`pub-${p.id}-${field.key}`}
+                              name={`pub-${p.id}-${field.key}`}
                               type="text"
                               placeholder={field.placeholder}
                               value={draft.publicConfig?.[field.key] || ""}
@@ -1780,25 +2004,30 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                   },
                                 }))
                               }
-                              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                              className={`${INPUT_CLASS} font-mono`}
                             />
                           </div>
                         ))}
                       </div>
                     )}
 
-                    {(p.secretFields || []).length > 0 && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {p.secretFields.map((field) => (
+                    {secretFields.length > 0 && (
+                      <div className={`grid grid-cols-1 ${secretFields.length > 1 ? "md:grid-cols-2" : ""} gap-3`}>
+                        {secretFields.map((field) => (
                           <div key={field.key}>
-                            <label className="block text-[10px] text-gray-400 mb-1">
-                              {field.label}{" "}
+                            <label htmlFor={`sec-${p.id}-${field.key}`} className={LABEL_CLASS}>
+                              {field.label}
                               {p.secretMasks?.[field.key] && (
-                                <span className="text-[#B1FA63] font-mono">(saved: {p.secretMasks[field.key]})</span>
+                                <span className="text-[#4CC38A] font-mono ml-2">
+                                  saved {p.secretMasks[field.key]}
+                                </span>
                               )}
                             </label>
                             <input
+                              id={`sec-${p.id}-${field.key}`}
+                              name={`sec-${p.id}-${field.key}`}
                               type="password"
+                              autoComplete="new-password"
                               placeholder={p.secretMasks?.[field.key] ? "Leave blank to keep saved key" : field.placeholder}
                               value={draft.secrets?.[field.key] || ""}
                               onChange={(e) =>
@@ -1810,35 +2039,34 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                   },
                                 }))
                               }
-                              className="w-full bg-[#18181B] border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                              className={`${INPUT_CLASS} font-mono`}
                             />
                           </div>
                         ))}
                       </div>
                     )}
 
-                    <p className="text-[11px] text-gray-500">{p.docsHint}</p>
+                    <p className="text-[12px] text-[#85858B]">{p.docsHint}</p>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
-                        type="button"
-                        onClick={() => handleSaveProvider(p.id)}
+                        type="submit"
                         disabled={busyAction === `save_${p.id}`}
-                        className="px-4 py-2 rounded-lg bg-[#FE7733] text-[#111113] font-bold flex items-center gap-1.5 cursor-pointer"
+                        className={BTN_PRIMARY}
                       >
-                        <Save size={13} /> Save Provider
+                        <Save size={16} strokeWidth={1.5} /> Save provider
                       </button>
                       <button
                         type="button"
                         onClick={() => handleTestProvider(p.id)}
                         disabled={busyAction === `test_${p.id}`}
-                        className="px-4 py-2 rounded-lg bg-[#18181B] border border-white/15 text-white flex items-center gap-1.5 cursor-pointer"
+                        className={BTN_SECONDARY}
                       >
-                        <CheckCircle2 size={13} />
-                        {busyAction === `test_${p.id}` ? "Sending..." : "Send Test Email"}
+                        <CheckCircle2 size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                        {busyAction === `test_${p.id}` ? "Sending..." : "Send test email"}
                       </button>
                     </div>
-                  </div>
+                  </form>
                 )}
               </div>
             );
