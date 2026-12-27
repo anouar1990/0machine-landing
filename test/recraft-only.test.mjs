@@ -70,3 +70,33 @@ test('photo-to-laser uses Recraft imageToImage (recraftv4_1) exclusively with ba
   assert.doesNotMatch(src, /GEMINI_API_KEY/);
   assert.doesNotMatch(src, /GEMINI_PHOTO_MODEL/);
 });
+
+test('generate-svg wires Groq CAM prompt architect, positive-only fallback, and Recraft color controls', () => {
+  const src = fs.readFileSync(routePath, 'utf8');
+
+  assert.match(src, /GROQ_API_URL\s*=\s*"https:\/\/api\.groq\.com\/openai\/v1\/chat\/completions"/);
+  assert.match(src, /GROQ_PRIMARY_MODEL\s*=\s*"qwen\/qwen3\.8-27b"/);
+  assert.match(src, /GROQ_FALLBACK_MODEL\s*=\s*"openai\/gpt-oss-20b"/);
+  assert.match(src, /async function enhancePromptWithGroq/);
+  assert.match(src, /image_format:\s*"png"/);
+  assert.match(src, /colors:\s*\[\{\s*rgb:\s*\[0,\s*0,\s*0\]\s*\}\]/);
+  assert.match(src, /background_color:\s*\{\s*rgb:\s*\[255,\s*255,\s*255\]\s*\}/);
+
+  // Ensure deterministic fallback no longer contains negative-word poisoning phrases
+  assert.doesNotMatch(src, /no photographic textures/i);
+  assert.doesNotMatch(src, /no 3D shading/i);
+});
+
+test('stencil-vectorizer computes adaptive Otsu threshold for dark-on-light artwork', async () => {
+  const { computeOtsuThreshold } = await import('../lib/stencil-vectorizer.js');
+  const w = 20;
+  const h = 20;
+  const gray = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      gray[y * w + x] = x >= 6 && x <= 13 && y >= 6 && y <= 13 ? 15 : 242;
+    }
+  }
+  const threshold = computeOtsuThreshold(gray, w, h, false);
+  assert.ok(threshold >= 105 && threshold <= 210, `expected clamped threshold, got ${threshold}`);
+});

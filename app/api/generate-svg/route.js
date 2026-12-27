@@ -17,6 +17,10 @@ const corsHeaders = {
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{8,128}$/;
 const CONFIRMED_4XX_STATUSES = new Set([400, 401, 403, 422]);
 const RECRAFT_V41_FLASH_MODEL = "recraftv4_1_flash_v2";
+const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_PRIMARY_MODEL = "qwen/qwen3.8-27b";
+const GROQ_FALLBACK_MODEL = "openai/gpt-oss-20b";
+const GROQ_PROMPT_TIMEOUT_MS = 3500;
 const PROVIDER_TIMEOUT_MS = 22000;
 const MAX_TOTAL_PROVIDER_BUDGET_MS = 50000;
 const PROVIDER_TIMEOUT_CAPS_MS = {
@@ -119,7 +123,88 @@ async function decodeImageToBuffer(rawSource, signal) {
 }
 
 /**
- * Stage 1 CAM Prompt Enhancer (Optional ~1.8s translation/refinement; falls back to deterministic CAM rules).
+ * Stage 1A Primary: Groq Laser CAM Prompt Architect (~150ms, free tier).
+ * Converts any raw prompt (Darija, Arabic, French, Spanish, English) into a concise
+ * positive-only black-on-white stencil prompt optimized for Recraft V4.1 Flash V2,
+ * xTool Creative Space, and LightBurn.
+ */
+async function enhancePromptWithGroq(userPrompt, mode = "cut-engrave", apiKey) {
+  if (!apiKey || !userPrompt) return null;
+
+  const modeGuidance =
+    mode === "stencil"
+      ? "Single-piece connected stencil where every inner island attaches via clean solid bridge tabs."
+      : mode === "keychain"
+      ? "Compact medallion silhouette with a solid integrated circular eyelet hole at the top center."
+      : mode === "layered"
+      ? "Bold layered geometric silhouette built from distinct flat stacked planes with crisp cutouts."
+      : mode === "intricate"
+      ? "Detailed symmetrical laser-cut filigree and geometric window cutouts with uniform sturdy ribs connected to the outer rim."
+      : "Bold centered single-subject graphic with clean closed outer contours and crisp balanced inner cutouts.";
+
+  const systemPrompt = `You are a Laser Cutting CAM Prompt Architect for 0Machine (LightBurn & xTool Creative Space).
+Rewrite the user's request (any language: Moroccan Darija, Arabic, French, Spanish, English) into ONE concise 35-to-65-word POSITIVE-ONLY visual prompt for a flat black-and-white raster-to-vector model.
+
+STRICT RULES:
+- Output ONLY the final prompt sentence. No quotes around the whole response, no markdown, no explanation.
+- Describe ONLY what MUST appear visually. NEVER use negative phrasing or banned words such as: wood, wooden, plaque, 3D, photographic, realistic, gray, grey, gradient, shadow, blur, texture, scenery, backdrop, border, frame (unless the user explicitly asked for a frame).
+- Always enforce: flat 2D solid jet-black ink vector stencil illustration centered on pure plain white background, bold clean continuous shapes, sharp smooth edges, high-contrast black-and-white papercut silhouette, generous empty white margin on all four sides.
+- Mode rule: ${modeGuidance}
+- If the user asks for text, a name, or a quote, keep that exact text uppercase in quotes rendered in bold clean connected stencil lettering.`;
+
+  const callModel = async (model) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), GROQ_PROMPT_TIMEOUT_MS);
+    try {
+      const res = await fetch(GROQ_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `User request: ${userPrompt}\nTarget mode: ${mode}` },
+          ],
+          temperature: 0.25,
+          max_tokens: 180,
+          stream: false,
+        }),
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => null);
+      return { ok: res.ok, status: res.status, data };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  try {
+    let result = await callModel(GROQ_PRIMARY_MODEL);
+    if (!result.ok && (result.status === 429 || result.status === 502 || result.status === 503)) {
+      result = await callModel(GROQ_FALLBACK_MODEL);
+    }
+    if (!result.ok) return null;
+    const raw = result.data?.choices?.[0]?.message?.content || "";
+    const cleaned = raw
+      .replace(/^```(?:\w+)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleaned.length >= 18) {
+      return cleaned;
+    }
+  } catch (err) {
+    console.warn("[LaserAI Optimizer] Groq prompt architect skipped:", err?.message || err);
+  }
+  return null;
+}
+
+/**
+ * Stage 1B Fallback: Gemini CAM Prompt Enhancer (~1.8s translation/refinement).
  */
 async function enhancePromptWithAi(userPrompt, mode = "cut-engrave", apiKey) {
   if (!apiKey || !userPrompt) return null;
@@ -130,18 +215,17 @@ Convert any raw user prompt (Moroccan Darija, French, English, Arabic, slang, ty
 CORE GUIDELINES:
 1. Output ONLY the optimized prompt text. Never include conversational filler, explanations, quotes, or markdown backticks.
 2. If text, quotes, or writing are requested (e.g. "I love you mom", custom names, dates, quotes, phrases):
-   - Translate intent into a decorative wooden sign plaque, heart sign, or connected cursive script plaque.
    - Enforce exact uppercase text in quotes (e.g. "I LOVE YOU MOM").
-   - For stencil mode: specify "stencil font typography with visible 2mm bridge tabs connecting all letter counter islands".
-   - For cut-engrave/keychain: specify "decorative wooden plaque sign with bold engraved lettering and decorative border".
+   - For stencil mode: specify "bold uppercase stencil lettering with sturdy solid bridge tabs connecting every inner letter island".
+   - For cut-engrave/keychain: specify "bold clean connected lettering welded into a single continuous silhouette".
 3. For physical laser modes:
-   - "stencil": enforce "single-piece laser cut stencil, all interior counter islands connected with visible 2mm bridge tabs, zero loose falling pieces".
-   - "keychain": enforce "compact keychain medallion pendant silhouette with integrated circular mounting eyelet hole at the top".
-   - "layered": enforce "multi-layer laser cut shadowbox silhouette with cleanly separated depth planes".
-   - "intricate": enforce "intricate precision laser-cut mechanical/filigree artwork with crisp open interior window cutouts, uniform 2mm structural ribs, symmetrical panel struts, and every interior web cleanly connected to the main frame — explicitly NOT a solid featureless black blob".
-   - "cut-engrave": enforce "clean closed perimeter boundary contour, high-contrast solid silhouette".
-4. Strict 2-tone visual triggers:
-   "Pure solid black silhouette (#000000) on isolated pure clean white background (#FFFFFF), ultra-sharp crisp edges, clean closed boundary cut paths, high contrast, flat 2D graphic. Strictly no color, zero gray tones, no gradients, no photorealism, no 3D shading, no background square frames."`;
+   - "stencil": enforce "single-piece connected stencil where every inner island attaches via clean solid bridge tabs".
+   - "keychain": enforce "compact medallion silhouette with a solid integrated circular eyelet hole at the top center".
+   - "layered": enforce "bold layered geometric silhouette built from distinct flat stacked planes with crisp cutouts".
+   - "intricate": enforce "detailed symmetrical laser-cut filigree and geometric window cutouts with uniform sturdy ribs connected to the outer rim".
+   - "cut-engrave": enforce "bold centered single-subject graphic with clean closed outer contours and crisp balanced inner cutouts".
+4. Positive-only visual phrasing (never include negative words like wood, plaque, 3D, photographic, realistic, gray, gradient, shadow, blur, texture, scenery, border, or frame):
+   "Flat 2D solid jet-black ink vector stencil illustration centered on pure plain white background, bold clean continuous shapes, sharp smooth edges, high-contrast black-and-white papercut silhouette, generous empty white margin on all four sides."`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 1800);
@@ -217,31 +301,31 @@ function transformPromptForLaserAi(userPrompt, mode = "cut-engrave") {
   if (detectedText) {
     const textUpper = detectedText.toUpperCase();
     if (mode === "stencil") {
-      typographyDirective = ` Laser cut typography sign plaque featuring the exact legible text quote "${textUpper}". Solid stencil font lettering with visible 2mm bridge tabs connecting all letter counter islands so no loose parts fall out when cut from wood.`;
+      typographyDirective = ` Featuring bold uppercase stencil lettering "${textUpper}" with sturdy solid bridge tabs connecting every inner letter island.`;
     } else if (mode === "keychain") {
-      typographyDirective = ` Laser cut wooden keychain medallion plaque featuring the bold legible text quote "${textUpper}" inside a clean circular, oval, or heart silhouette boundary with an integrated top mounting hole.`;
+      typographyDirective = ` Compact medallion emblem featuring bold legible lettering "${textUpper}" inside a clean oval silhouette with a circular top hanging hole.`;
     } else {
-      typographyDirective = ` Laser cut decorative wooden plaque sign or connected cursive script lettering featuring the exact text quote "${textUpper}". Clean bold stencil typography or connected script letters welded into a single solid wooden piece, inside a decorative wooden plaque, heart, or frame.`;
+      typographyDirective = ` Featuring bold clean connected script lettering "${textUpper}" welded into a single continuous silhouette.`;
     }
-    subjectDescription = `decorative wooden plaque sign with quote "${textUpper}"`;
+    subjectDescription = `clean graphic emblem with the lettering "${textUpper}"`;
   }
 
-  let modeDirective = "Clean closed contour silhouette, solid vector shape, 2D flat artwork.";
+  let modeDirective = "Bold clean closed outer contour and balanced crisp inner cutouts.";
   if (mode === "stencil") {
     modeDirective =
-      "Single-piece laser cut stencil. All interior counter islands connected with solid bridges, zero loose falling pieces.";
+      "Single-piece connected stencil where every inner shape attaches via solid bridge tabs.";
   } else if (mode === "keychain") {
     modeDirective =
-      "Compact medallion silhouette emblem with an integrated circular mounting eyelet hole at the top, unified closed perimeter boundary contour, laser cut keychain ready.";
+      "Compact medallion emblem with an integrated circular mounting eyelet hole at the top center.";
   } else if (mode === "layered") {
     modeDirective =
-      "Multi-layer laser cut shadowbox silhouette, cleanly separated depth planes, distinct contours.";
+      "Multi-plane geometric papercut silhouette composed of crisp stacked layers.";
   } else if (mode === "intricate") {
     modeDirective =
-      "Intricate precision laser-cut mechanical & filigree vector artwork with crisp open interior window cutouts, uniform 2mm structural ribs, symmetrical panel struts, and all interior webs cleanly connected to the outer frame — explicitly NOT a solid featureless black blob.";
+      "Detailed symmetrical filigree and geometric window cutouts with uniform sturdy connecting ribs attached to the outer rim.";
   }
 
-  return `Ultra-sharp solid monochrome stencil vector line art of ${subjectDescription}.${typographyDirective} ${modeDirective} High contrast pure solid black shapes (#000000) on an isolated, completely pure clean white background (#FFFFFF). Background completely removed, zero background scenery, zero borders, zero bounding square frames, no rectangular backdrop. Crisp smooth edges, clean closed boundary cut paths. Strictly no colors, zero shades of gray, no soft gradients, no photographic textures, no 3D shading, no blur, no drop shadows. Laser cut CAD/CAM ready.`;
+  return `Flat 2D solid jet-black ink vector stencil illustration of ${subjectDescription}.${typographyDirective} ${modeDirective} Centered on a pure plain white background, bold clean continuous shapes, sharp smooth edges, high-contrast black-and-white papercut silhouette, generous empty white margin on all four sides.`;
 }
 
 function checkRateLimit(userKey) {
@@ -298,21 +382,83 @@ async function runSingleProviderAttempt({
   const signal = combineAbortSignals([timeoutController.signal, leaseAbortSignal]);
   const stencilStyle = mapModeToStencilStyle(mode);
 
+  const buildRecraftBody = (controlsMode) => {
+    const payload = {
+      prompt: laserAiPrompt,
+      model: RECRAFT_V41_FLASH_MODEL,
+      size: "1024x1024",
+      image_format: "png",
+      response_format: "url",
+    };
+    if (controlsMode === "full") {
+      payload.controls = {
+        colors: [{ rgb: [0, 0, 0] }],
+        background_color: { rgb: [255, 255, 255] },
+      };
+    } else if (controlsMode === "colors_only") {
+      payload.controls = {
+        colors: [{ rgb: [0, 0, 0] }],
+      };
+    }
+    return payload;
+  };
+
   try {
-    const rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
+    let rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${recraftKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        prompt: laserAiPrompt,
-        model: RECRAFT_V41_FLASH_MODEL,
-        size: "1024x1024",
-        response_format: "url",
-      }),
+      body: JSON.stringify(buildRecraftBody("full")),
       signal,
     });
+
+    if (!rcRes.ok && rcRes.status === 400) {
+      const errPeek = await rcRes.text().catch(() => "");
+      if (/background_color|controls/i.test(errPeek)) {
+        const retryMode = /background_color/i.test(errPeek) ? "colors_only" : "none";
+        rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${recraftKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(buildRecraftBody(retryMode)),
+          signal,
+        });
+        if (!rcRes.ok && retryMode === "colors_only" && rcRes.status === 400) {
+          const errPeek2 = await rcRes.text().catch(() => "");
+          if (/controls/i.test(errPeek2)) {
+            rcRes = await fetch("https://external.api.recraft.ai/v1/images/generations", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${recraftKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(buildRecraftBody("none")),
+              signal,
+            });
+          } else {
+            return {
+              ok: false,
+              providerName: "recraft",
+              httpStatus: rcRes.status,
+              errorMessage: errPeek2.slice(0, 300) || `Recraft HTTP ${rcRes.status}`,
+              confirmed4xx: CONFIRMED_4XX_STATUSES.has(rcRes.status),
+            };
+          }
+        }
+      } else {
+        return {
+          ok: false,
+          providerName: "recraft",
+          httpStatus: rcRes.status,
+          errorMessage: errPeek.slice(0, 300) || `Recraft HTTP ${rcRes.status}`,
+          confirmed4xx: CONFIRMED_4XX_STATUSES.has(rcRes.status),
+        };
+      }
+    }
 
     if (!rcRes.ok) {
       const errText = await rcRes.text().catch(() => "");
@@ -617,9 +763,13 @@ export async function POST(req) {
       }
     }, LEASE_RENEW_INTERVAL_MS);
 
-    // Stage 1: Translate/optimize text prompt (zero user credit impact if skipped)
+    // Stage 1: Translate/optimize text prompt (Groq primary -> Gemini fallback -> deterministic positive rules)
+    const groqApiKey = (process.env.GROQ_API_KEY || "").trim();
     let laserAiPrompt = null;
-    if (geminiApiKey) {
+    if (groqApiKey) {
+      laserAiPrompt = await enhancePromptWithGroq(cleanPrompt, canonicalMode, groqApiKey);
+    }
+    if (!laserAiPrompt && geminiApiKey) {
       laserAiPrompt = await enhancePromptWithAi(cleanPrompt, canonicalMode, geminiApiKey);
     }
     if (!laserAiPrompt) {
