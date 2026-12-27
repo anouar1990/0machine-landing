@@ -299,7 +299,7 @@ test('DEFAULT_EMAIL_BRAND and normalizeBrandProfile cover company details and sa
   assert.equal(fromSnake.loveLine, 'With love');
 });
 
-test('renderBrandedEmail renders official logo, compact team signature, WhatsApp CTA, love line, CAN-SPAM footer, and escapes XSS', () => {
+test('renderBrandedEmail renders official logo, compact team signature, love line, CAN-SPAM footer without WhatsApp CTA, and escapes XSS', () => {
   const rendered = renderBrandedEmail({
     subject: 'Launch update',
     headline: 'Hello {{first_name}}',
@@ -313,15 +313,16 @@ test('renderBrandedEmail renders official logo, compact team signature, WhatsApp
   assert.doesNotMatch(rendered.html, /Anouar Kharbache/i);
   assert.doesNotMatch(rendered.html, />\s*AK\s*</);
   assert.match(rendered.html, /Sent with love from 0Machine/);
-  assert.match(rendered.html, /https:\/\/wa\.me\/19178143657/);
-  assert.match(rendered.html, /Contact us via WhatsApp/);
+  assert.doesNotMatch(rendered.html, /Contact us via WhatsApp/i);
+  assert.doesNotMatch(rendered.html, /wa\.me/i);
   assert.match(rendered.html, /COOLDELO LABS LLC/);
   assert.match(rendered.html, /1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States/);
   assert.match(rendered.html, /support@0machine\.com/);
   assert.match(rendered.html, /\/privacy/);
   assert.match(rendered.html, /\/terms/);
   assert.match(rendered.text, /The 0Machine Team/);
-  assert.match(rendered.text, /WhatsApp: https:\/\/wa\.me\/19178143657/);
+  assert.doesNotMatch(rendered.text, /WhatsApp:/i);
+  assert.doesNotMatch(rendered.text, /wa\.me/i);
   assert.match(rendered.text, /Sent with love from 0Machine/);
   assert.match(rendered.text, /COOLDELO LABS LLC/);
   assert.match(rendered.text, /1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States/);
@@ -363,4 +364,26 @@ test('brand settings save action and loader are wired in API and queue dispatche
   const flowsLib = fs.readFileSync(path.join(ROOT, 'app/lib/email-flows.js'), 'utf8');
   assert.match(flowsLib, /export async function loadEmailBrandSettings/);
   assert.match(flowsLib, /email_brand_settings/);
+
+  const emailLib = fs.readFileSync(path.join(ROOT, 'app/lib/email.js'), 'utf8');
+  assert.match(emailLib, /sendWithProviderFailover/);
+  assert.match(emailLib, /RESEND_API_KEY/);
+
+  const vaultLib = fs.readFileSync(path.join(ROOT, 'app/lib/payment-vault.js'), 'utf8');
+  assert.match(vaultLib, /sendSubscriptionReceiptEmail\(\{ \.\.\.emailPayload, supabaseAdmin \}\)/);
+});
+
+test('parseProviderCredentialsCsv parses AWS Mail Manager 6-column SMTP CSV without picking Base64 columns', () => {
+  const mmCsv = [
+    'SMTP Endpoint,Port,Username,Username (Base64),Password,Password (Base64)',
+    'example.mail-manager-smtp.amazonaws.com,587,inp-dummyuser,ZHVtbXl1c2Vy,dummyPass123,ZHVtbXlQYXNzMTIz',
+  ].join('\n');
+  const parsed = parseProviderCredentialsCsv(mmCsv, 'aws_ses', 'us-east-1');
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.detectedKind, 'smtp');
+  assert.equal(parsed.publicConfig.transport, 'smtp');
+  assert.equal(parsed.publicConfig.smtpHost, 'example.mail-manager-smtp.amazonaws.com');
+  assert.equal(parsed.publicConfig.smtpPort, 587);
+  assert.equal(parsed.secrets.smtpUsername, 'inp-dummyuser');
+  assert.equal(parsed.secrets.smtpPassword, 'dummyPass123');
 });

@@ -242,19 +242,6 @@ export function renderBrandedEmail({
               </p>`
     : '';
 
-  const whatsappButtonHtml = b.whatsappUrl
-    ? `
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:10px auto 12px;">
-                <tr>
-                  <td style="border-radius:8px;background-color:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.35);">
-                    <a href="${escapeHtml(b.whatsappUrl)}" target="_blank" style="display:inline-block;padding:7px 14px;font-size:11px;font-weight:600;color:#4ADE80;text-decoration:none;border-radius:8px;">
-                      ${escapeHtml(b.whatsappLabel || 'Contact us via WhatsApp')} &rarr;
-                    </a>
-                  </td>
-                </tr>
-              </table>`
-    : '';
-
   const addressHtml = `${escapeHtml(b.addressLine1)}${b.addressLine2 ? `, ${escapeHtml(b.addressLine2)}` : ''}`;
   const phoneHtml = b.supportPhone ? ` &middot; ${escapeHtml(b.supportPhone)}` : '';
 
@@ -306,9 +293,9 @@ export function renderBrandedEmail({
           </tr>
           <tr>
             <td style="padding:18px 26px 20px;background-color:#111113;border-top:1px solid #27272A;text-align:center;">
-              <p style="margin:0 0 6px;font-size:11px;font-weight:600;color:#E4E4E7;">
+              <p style="margin:0 0 8px;font-size:11px;font-weight:600;color:#E4E4E7;">
                 <span style="color:#FE7733;">&#9829;</span> ${escapeHtml(b.loveLine)}
-              </p>${whatsappButtonHtml}
+              </p>
               <p style="margin:0 0 5px;font-size:10px;line-height:1.5;color:#71717A;">
                 <strong style="color:#A1A1A6;">${escapeHtml(b.companyName)}</strong> &middot; ${addressHtml}
               </p>
@@ -354,7 +341,6 @@ export function renderBrandedEmail({
     '',
     '---',
     b.loveLine,
-    ...(b.whatsappUrl ? [`WhatsApp: ${b.whatsappUrl}`] : []),
     `${b.companyName} · ${textAddress}`,
     `Support: ${textSupport}`,
     `Website: ${b.websiteUrl}`,

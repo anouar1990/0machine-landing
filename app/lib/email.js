@@ -26,7 +26,8 @@ export async function sendSubscriptionReceiptEmail({
   billingCycle = 'annual',
   amountPaid = '$149.00',
   nextBillingDate,
-  invoiceId = ''
+  invoiceId = '',
+  supabaseAdmin = null,
 }) {
   if (!userEmail) return;
 
@@ -98,13 +99,8 @@ export async function sendSubscriptionReceiptEmail({
     <a href="https://app.0machine.com" class="btn">Launch Workshop Dashboard →</a>
 
     <div class="footer">
-      <div style="font-size:11px;font-weight:600;color:#E4E4E7;margin-bottom:6px;">
+      <div style="font-size:11px;font-weight:600;color:#E4E4E7;margin-bottom:8px;">
         <span style="color:#FE7733;">&#9829;</span> Sent with love from 0Machine
-      </div>
-      <div style="margin:8px 0 10px;">
-        <a href="https://wa.me/19178143657" target="_blank" style="display:inline-block;padding:6px 14px;border-radius:8px;background-color:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.35);color:#4ADE80;font-size:11px;font-weight:600;text-decoration:none;">
-          Contact us via WhatsApp &rarr;
-        </a>
       </div>
       <div style="font-size:10px;color:#64748B;line-height:1.5;">
         COOLDELO LABS LLC · 1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States<br/>
@@ -118,35 +114,108 @@ export async function sendSubscriptionReceiptEmail({
 
   const fromEmail = process.env.SES_FROM_EMAIL || "0machine@cooldelo.com";
   const fromName = process.env.SES_FROM_NAME || "0Machine";
-  const subject = `🎉 Welcome to ${planName} — Subscription Receipt & Next Renewal Date`;
+  const subject = `Welcome to ${planName} — Subscription Receipt & Next Renewal Date`;
+  const textContent = [
+    `Welcome to ${planName}!`,
+    '',
+    `Plan Name: ${planName}`,
+    `Billing Cycle: ${formattedCycle}`,
+    ...(amountPaid ? [`Amount Paid: ${amountPaid}`] : []),
+    ...(invoiceId ? [`Invoice ID: ${invoiceId}`] : []),
+    `Next Billing Date: ${formattedDate}`,
+    'Subscription Status: Active',
+    '',
+    'Launch Workshop Dashboard: https://app.0machine.com',
+    'Support: support@0machine.com',
+    '',
+    '---',
+    'Sent with love from 0Machine',
+    'COOLDELO LABS LLC · 1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States',
+  ].join('\n');
 
+  // 1. Primary path: Email Studio provider failover engine (AWS SES SMTP/API -> Resend -> others)
+  if (supabaseAdmin) {
+    try {
+      const { sendWithProviderFailover } = await import('./email-providers.js');
+      const failoverRes = await sendWithProviderFailover(supabaseAdmin, {
+        toEmail: userEmail,
+        subject,
+        html: htmlContent,
+        text: textContent,
+      });
+      if (failoverRes?.ok) {
+        console.log(`[EMAIL RECEIPT] Sent via ${failoverRes.provider} to ${userEmail}`);
+        return { success: true, provider: failoverRes.provider, messageId: failoverRes.messageId };
+      }
+      console.warn(`[EMAIL RECEIPT] Failover returned non-ok (${failoverRes?.error || 'unknown'}); trying env fallback.`);
+    } catch (err) {
+      console.warn('[EMAIL RECEIPT] Failover engine error; trying env fallback:', err?.message || err);
+    }
+  }
+
+  // 2. Direct AWS SES SDK fallback (when AWS env keys are present)
   const client = getSesClient();
-  if (!client) {
-    console.warn(`[EMAIL SES] Skipping subscription receipt for ${userEmail}: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY not configured.`);
-    return { success: false, skipped: true, reason: "AWS SES credentials not configured" };
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-  try {
-    const command = new SendEmailCommand({
-      Source: `${fromName} <${fromEmail}>`,
-      Destination: { ToAddresses: [userEmail] },
-      Message: {
-        Subject: { Data: subject, Charset: "UTF-8" },
-        Body: {
-          Html: { Data: htmlContent, Charset: "UTF-8" },
+  if (client) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    try {
+      const command = new SendEmailCommand({
+        Source: `${fromName} <${fromEmail}>`,
+        Destination: { ToAddresses: [userEmail] },
+        Message: {
+          Subject: { Data: subject, Charset: "UTF-8" },
+          Body: {
+            Html: { Data: htmlContent, Charset: "UTF-8" },
+            Text: { Data: textContent, Charset: "UTF-8" },
+          },
         },
-      },
-    });
-    const response = await client.send(command, { abortSignal: controller.signal });
-    console.log(`[EMAIL SES] Sent subscription receipt to ${userEmail} (MessageId: ${response.MessageId})`);
-    return { success: true, provider: "aws_ses", messageId: response.MessageId };
-  } catch (err) {
-    console.error(`[EMAIL SES] Failed to send subscription receipt to ${userEmail}:`, err?.message || err);
-    return { success: false, provider: "aws_ses", error: err?.message || "SES send failed" };
-  } finally {
-    clearTimeout(timeoutId);
+      });
+      const response = await client.send(command, { abortSignal: controller.signal });
+      console.log(`[EMAIL SES] Sent subscription receipt to ${userEmail} (MessageId: ${response.MessageId})`);
+      return { success: true, provider: "aws_ses", messageId: response.MessageId };
+    } catch (err) {
+      console.error(`[EMAIL SES] Failed to send subscription receipt to ${userEmail}:`, err?.message || err);
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
+
+  // 3. Direct Resend env fallback (ensures receipts never silently drop on Vercel)
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: `${fromName} <${fromEmail}>`,
+          to: [userEmail],
+          subject,
+          html: htmlContent,
+          text: textContent,
+        }),
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        console.log(`[EMAIL RESEND] Sent subscription receipt to ${userEmail} (id: ${data?.id || 'ok'})`);
+        return { success: true, provider: 'resend', messageId: data?.id || null };
+      }
+      console.error(`[EMAIL RESEND] Failed to send receipt (${res.status}):`, data?.message || 'error');
+      return { success: false, provider: 'resend', error: data?.message || `HTTP ${res.status}` };
+    } catch (err) {
+      console.error('[EMAIL RESEND] Error sending receipt:', err?.message || err);
+      return { success: false, provider: 'resend', error: err?.message || 'Resend send failed' };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  console.warn(`[EMAIL RECEIPT] Skipping subscription receipt for ${userEmail}: no provider configured.`);
+  return { success: false, skipped: true, reason: "No email provider configured" };
 }

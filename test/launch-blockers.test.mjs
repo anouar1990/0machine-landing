@@ -139,7 +139,10 @@ test('photo-to-laser sanitizes SVG; verify-session hides userId and err.message;
   assert.match(verify, /sendMetaCapiPurchase\(/);
 
   const admin = read('app/api/admin/console/route.js');
-  assert.match(admin, /Boolean\(user\.email_confirmed_at\) && ADMIN_EMAILS\.has/);
+  const adminRoles = fs.readFileSync(path.join(ROOT, 'app/lib/admin-roles.js'), 'utf8');
+  assert.match(admin, /requireAdminAccess/);
+  assert.match(adminRoles, /Boolean\(user\.email_confirmed_at\)/);
+  assert.match(adminRoles, /isOwnerEmail\(email\)/);
   assert.doesNotMatch(admin, /error:\s*err\.message/);
 
   const recovery = read('app/api/internal/ai-credit-recovery/route.js');

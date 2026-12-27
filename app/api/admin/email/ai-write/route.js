@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdminClient } from '../../../../lib/payment-vault.js';
+import { requireAdminAccess } from '../../../../lib/admin-auth.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,43 +22,12 @@ const ADMIN_EMAILS = new Set([
 ]);
 
 async function requireAdmin(req) {
-  const authHeader = req.headers.get('authorization') || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-
-  if (!token) {
-    return {
-      errorResponse: NextResponse.json({ error: 'Unauthorized: Missing Bearer access token.' }, { status: 401 }),
-    };
-  }
-
-  let supabaseAdmin;
-  try {
-    supabaseAdmin = getSupabaseAdminClient();
-  } catch (err) {
-    console.error('[EMAIL AI CONFIG ERROR]:', err?.message || err);
-    return {
-      errorResponse: NextResponse.json({ error: 'Server configuration error.' }, { status: 500 }),
-    };
-  }
-
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user?.email) {
-    return {
-      errorResponse: NextResponse.json({ error: 'Unauthorized: Invalid or expired session.' }, { status: 401 }),
-    };
-  }
-
-  const email = user.email.toLowerCase().trim();
-  const isAdminClaim = user.app_metadata?.is_admin === true;
-  const isConfirmedAdminEmail = Boolean(user.email_confirmed_at) && ADMIN_EMAILS.has(email);
-
-  if (!isAdminClaim && !isConfirmedAdminEmail) {
-    return {
-      errorResponse: NextResponse.json({ error: 'Forbidden: Administrator privileges required.' }, { status: 403 }),
-    };
-  }
-
-  return { user, email };
+  const auth = await requireAdminAccess(req, { requireFullAdmin: true });
+  if (auth.errorResponse) return auth;
+  return {
+    user: auth.adminUser,
+    email: auth.adminUser.email.toLowerCase().trim(),
+  };
 }
 
 function parseJsonObject(raw) {

@@ -77,11 +77,6 @@ function buildPreviewHtml(draft, brand, logoUrl = "https://www.0machine.com/logo
         <span style="font-style:italic;font-weight:600;font-size:12px;color:#E4E4E7;">${esc(b.ceoName)}</span>${b.ceoTitle ? ` <span style="color:#6B6B73;">&middot; ${esc(b.ceoTitle)}</span>` : ""}${b.ceoNote ? `<br/><span style="font-size:10px;color:#6B6B73;">${esc(b.ceoNote)}</span>` : ""}
       </p>`
     : "";
-  const whatsappButtonHtml = b.whatsappUrl
-    ? `<div style="margin:8px auto 10px;">
-        <span style="display:inline-block;padding:6px 13px;border-radius:8px;background:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.35);color:#4ADE80;font-size:11px;font-weight:600;">${esc(b.whatsappLabel || "Contact us via WhatsApp")} &rarr;</span>
-      </div>`
-    : "";
   const addressLine = [b.addressLine1, b.addressLine2].filter(Boolean).join(", ");
   const phonePart = b.supportPhone ? ` &middot; ${esc(b.supportPhone)}` : "";
 
@@ -100,8 +95,7 @@ function buildPreviewHtml(draft, brand, logoUrl = "https://www.0machine.com/logo
       ${ceoSignatureHtml}
     </div>
     <div style="padding:15px 22px 18px;background:#111113;border-top:1px solid rgba(255,255,255,0.08);text-align:center;">
-      <p style="margin:0 0 4px;font-size:11px;font-weight:600;color:#E4E4E7;"><span style="color:#FE7733;">&#9829;</span> ${esc(b.loveLine)}</p>
-      ${whatsappButtonHtml}
+      <p style="margin:0 0 8px;font-size:11px;font-weight:600;color:#E4E4E7;"><span style="color:#FE7733;">&#9829;</span> ${esc(b.loveLine)}</p>
       <p style="margin:0 0 4px;font-size:10px;line-height:1.45;color:#71717A;"><strong style="color:#A1A1A6;">${esc(b.companyName)}</strong> &middot; ${esc(addressLine)}</p>
       <p style="margin:0 0 6px;font-size:10px;color:#71717A;">Questions? <span style="color:#FE7733;">${esc(b.supportEmail)}</span>${phonePart}</p>
       <p style="margin:0;font-size:10px;color:#52525B;">
@@ -2400,7 +2394,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   <span className="font-mono text-[12px] text-[#85858B]">CAN-SPAM</span>
                 </div>
                 <p className="text-[12px] text-[#85858B]">
-                  Mailing address, WhatsApp button, and support details included in every marketing email footer
+                  Mailing address and support details included in every marketing email footer
                 </p>
               </div>
 
@@ -2479,28 +2473,6 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     value={brandDraft.supportPhone}
                     onChange={(e) => setBrandDraft((p) => ({ ...p, supportPhone: e.target.value }))}
                     placeholder="+1 (917) 814-3657"
-                    className={`${INPUT_CLASS} font-mono`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="brand-whatsapp-label" className={LABEL_CLASS}>WhatsApp button label</label>
-                  <input
-                    id="brand-whatsapp-label"
-                    type="text"
-                    value={brandDraft.whatsappLabel}
-                    onChange={(e) => setBrandDraft((p) => ({ ...p, whatsappLabel: e.target.value }))}
-                    placeholder="Contact us via WhatsApp"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="brand-whatsapp-url" className={LABEL_CLASS}>WhatsApp link</label>
-                  <input
-                    id="brand-whatsapp-url"
-                    type="text"
-                    value={brandDraft.whatsappUrl}
-                    onChange={(e) => setBrandDraft((p) => ({ ...p, whatsappUrl: e.target.value }))}
-                    placeholder="https://wa.me/19178143657"
                     className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>

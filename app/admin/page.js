@@ -4,6 +4,8 @@ import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import EmailStudioPanel from "./EmailStudioPanel";
+import TeamAdminsPanel from "./TeamAdminsPanel";
+import { ALL_ADMIN_TABS } from "../lib/admin-roles";
 import {
   Users,
   Mail,
@@ -131,10 +133,13 @@ const VALID_TABS = [
   "funnel",
   "designs",
   "blogs",
+  "team",
 ];
 
 export default function AdminDashboard() {
   const [session, setSession] = useState(null);
+  const [viewerRole, setViewerRole] = useState("owner");
+  const [viewerAllowedTabs, setViewerAllowedTabs] = useState(() => [...ALL_ADMIN_TABS]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
@@ -393,7 +398,9 @@ export default function AdminDashboard() {
   };
 
   const isAdmin = () =>
-    session?.user?.app_metadata?.is_admin === true || isAdminEmail(session?.user?.email);
+    session?.user?.app_metadata?.is_admin === true ||
+    session?.user?.app_metadata?.is_staff === true ||
+    isAdminEmail(session?.user?.email);
 
   useEffect(() => {
     if (session && isAdmin()) {
@@ -453,9 +460,10 @@ export default function AdminDashboard() {
       if (
         data.session &&
         data.session.user?.app_metadata?.is_admin !== true &&
+        data.session.user?.app_metadata?.is_staff !== true &&
         !isAdminEmail(data.session.user?.email)
       ) {
-        throw new Error("Unauthorized: You are not registered as an administrator.");
+        throw new Error("Unauthorized: You are not registered as an administrator or team member.");
       }
     } catch (err) {
       setAuthError(err.message);
@@ -573,7 +581,13 @@ export default function AdminDashboard() {
 
   // Debounced server-side search & plan filtering across all users pages
   useEffect(() => {
-    if (!bootstrapLoadedRef.current || !session?.access_token) return;
+    if (
+      !bootstrapLoadedRef.current ||
+      !session?.access_token ||
+      !viewerAllowedTabs.includes("subscriptions")
+    ) {
+      return;
+    }
     const timer = setTimeout(() => {
       fetchAdminSectionPage("users", {
         page: "1",
@@ -583,11 +597,17 @@ export default function AdminDashboard() {
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [userSearchQuery, planFilter]);
+  }, [userSearchQuery, planFilter, viewerAllowedTabs]);
 
   // Debounced server-side search & category filtering across all designs pages
   useEffect(() => {
-    if (!bootstrapLoadedRef.current || !session?.access_token) return;
+    if (
+      !bootstrapLoadedRef.current ||
+      !session?.access_token ||
+      !viewerAllowedTabs.includes("designs")
+    ) {
+      return;
+    }
     const timer = setTimeout(() => {
       fetchAdminSectionPage("designs", {
         page: "1",
@@ -597,7 +617,7 @@ export default function AdminDashboard() {
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [designSearch, designCategoryFilter]);
+  }, [designSearch, designCategoryFilter, viewerAllowedTabs]);
 
   // Pre-index analyticsEvents in O(E) once per fetch instead of O(U * E) nested scans per keystroke
   const analyticsEventsIndex = useMemo(() => {
@@ -631,8 +651,24 @@ export default function AdminDashboard() {
           },
         });
         const json = await res.json();
+        if (res.status === 403) {
+          setAuthError(json.error || "Access denied.");
+          setSession(null);
+          supabase.auth.signOut();
+          return;
+        }
         if (!res.ok) {
           throw new Error(json.error || "Failed to load server Admin Console data");
+        }
+
+        if (json.viewer) {
+          const nextRole = json.viewer.role || "admin";
+          const nextTabs = Array.isArray(json.viewer.allowedTabs)
+            ? json.viewer.allowedTabs
+            : [...ALL_ADMIN_TABS];
+          setViewerRole(nextRole);
+          setViewerAllowedTabs(nextTabs);
+          setActiveTab((prev) => (nextTabs.includes(prev) ? prev : nextTabs[0] || "overview"));
         }
 
         setUsersList(json.users || []);
@@ -1867,6 +1903,11 @@ export default function AdminDashboard() {
           badge: unreadMessagesCount,
           badgeAlert: unreadMessagesCount > 0,
         },
+        {
+          id: "team",
+          label: "Team & Admins",
+          icon: ShieldCheck,
+        },
       ],
     },
     {
@@ -1913,8 +1954,16 @@ export default function AdminDashboard() {
     },
   ];
 
+  const visibleNavGroups = navGroups
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => viewerAllowedTabs.includes(item.id)),
+    }))
+    .filter((section) => section.items.length > 0);
+
   const activeNavItem =
-    navGroups.flatMap((g) => g.items).find((item) => item.id === activeTab) ||
+    visibleNavGroups.flatMap((g) => g.items).find((item) => item.id === activeTab) ||
+    visibleNavGroups[0]?.items[0] ||
     navGroups[0].items[0];
 
   const renderPaginationControls = (sectionKey, paginationObj, onSelectPage) => {
@@ -1977,7 +2026,7 @@ export default function AdminDashboard() {
         </div>
 
         <nav aria-label="Admin sections" className="p-3 space-y-5">
-          {navGroups.map((section) => (
+          {visibleNavGroups.map((section) => (
             <div key={section.group}>
               <div className="px-2.5 mb-1.5 text-xs font-medium text-[#71717A]">
                 {section.group}
@@ -2059,7 +2108,13 @@ export default function AdminDashboard() {
                 {session.user.email}
               </div>
               <div className="text-[10px] text-[#B1FA63] font-mono">
-                {isLocalMockSession ? "Local Preview" : "Administrator"}
+                {isLocalMockSession
+                  ? "Local Preview"
+                  : viewerRole === "owner"
+                  ? "Owner"
+                  : viewerRole === "admin"
+                  ? "Full Admin"
+                  : "Staff"}
               </div>
             </div>
           </div>
@@ -2871,29 +2926,35 @@ export default function AdminDashboard() {
                               {formatRelativeTime(activityStats.lastActiveMs)}
                             </td>
                             <td className="py-3.5 px-3 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setManagedUser(user);
-                                    setModalCredits(50);
-                                    setModalCreditNote("");
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white font-semibold text-[11px] cursor-pointer"
-                                >
-                                  Manage
-                                </button>
-                                {user.stripe_customer_id && (
-                                  <a
-                                    href={getStripePortalLink(user.stripe_customer_id)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2 py-1 rounded-lg bg-[#FE7733]/15 text-[#FE7733] hover:bg-[#FE7733]/25 font-semibold text-[11px]"
+                              {viewerRole === "staff" ? (
+                                <span className="text-[11px] font-mono text-[#71717A]">
+                                  Read-only
+                                </span>
+                              ) : (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManagedUser(user);
+                                      setModalCredits(50);
+                                      setModalCreditNote("");
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white font-semibold text-[11px] cursor-pointer"
                                   >
-                                    Stripe
-                                  </a>
-                                )}
-                              </div>
+                                    Manage
+                                  </button>
+                                  {user.stripe_customer_id && (
+                                    <a
+                                      href={getStripePortalLink(user.stripe_customer_id)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="px-2 py-1 rounded-lg bg-[#FE7733]/15 text-[#FE7733] hover:bg-[#FE7733]/25 font-semibold text-[11px]"
+                                    >
+                                      Stripe
+                                    </a>
+                                  )}
+                                </div>
+                              )}
                             </td>
                           </tr>
                         );
@@ -4181,6 +4242,17 @@ export default function AdminDashboard() {
             <EmailStudioPanel
               accessToken={session?.access_token || ""}
               adminEmail={session?.user?.email || ""}
+              showNotification={showNotification}
+            />
+          )}
+
+          {/* ========================================== */}
+          {/* TEAM & ADMINS TAB (RBAC: OWNER/ADMIN/STAFF) */}
+          {/* ========================================== */}
+          {activeTab === "team" && (
+            <TeamAdminsPanel
+              accessToken={session?.access_token || ""}
+              currentAdminEmail={session?.user?.email || ""}
               showNotification={showNotification}
             />
           )}

@@ -22,6 +22,10 @@ import {
   isBarkConfigured,
   sendSaleChaChingBark,
 } from '../../../lib/bark-alerts';
+import {
+  canRunConsoleAction,
+  requireAdminAccess,
+} from '../../../lib/admin-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -102,55 +106,7 @@ function computeUserMRR(user) {
 }
 
 async function requireAdmin(req) {
-  const authHeader = req.headers.get('authorization') || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-
-  if (!token) {
-    return {
-      errorResponse: NextResponse.json(
-        { error: 'Unauthorized: Missing Bearer access token.' },
-        { status: 401 }
-      ),
-    };
-  }
-
-  let supabaseAdmin;
-  try {
-    supabaseAdmin = getSupabaseAdminClient();
-  } catch (err) {
-    return {
-      errorResponse: NextResponse.json({ error: 'Admin service unavailable.' }, { status: 500 }),
-    };
-  }
-
-  const {
-    data: { user },
-    error,
-  } = await supabaseAdmin.auth.getUser(token);
-
-  if (error || !user?.email) {
-    return {
-      errorResponse: NextResponse.json(
-        { error: 'Unauthorized: Invalid or expired session token.' },
-        { status: 401 }
-      ),
-    };
-  }
-
-  const isAdminClaim = user.app_metadata?.is_admin === true;
-  const normalizedEmail = user.email.toLowerCase().trim();
-  const isConfirmedAdminEmail =
-    Boolean(user.email_confirmed_at) && ADMIN_EMAILS.has(normalizedEmail);
-  if (!isAdminClaim && !isConfirmedAdminEmail) {
-    return {
-      errorResponse: NextResponse.json(
-        { error: 'Forbidden: Administrator privileges required.' },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return { supabaseAdmin, adminUser: user };
+  return requireAdminAccess(req);
 }
 
 async function fetchAllRowsPaged(supabaseAdmin, table, selectCols, orderCol = 'user_id') {
@@ -547,7 +503,9 @@ async function computeExactAiSummary(supabaseAdmin, allUsersFallback = null) {
 export async function GET(req) {
   const auth = await requireAdmin(req);
   if (auth.errorResponse) return auth.errorResponse;
-  const { supabaseAdmin } = auth;
+  const { supabaseAdmin, adminUser, access } = auth;
+  const canSeeTab = (tabId) => Array.isArray(access?.allowedTabs) && access.allowedTabs.includes(tabId);
+  const isFullAdmin = access?.role !== 'staff';
 
   const { searchParams } = new URL(req.url);
   const section = (searchParams.get('section') || 'bootstrap').trim();
@@ -556,6 +514,9 @@ export async function GET(req) {
   try {
     // Targeted Server-Paginated Resource Endpoints (Fast Tab/Page Navigation)
     if (section === 'users') {
+      if (!canSeeTab('subscriptions')) {
+        return NextResponse.json({ error: 'Forbidden: Missing permission for subscriptions.' }, { status: 403 });
+      }
       const pageSize = clampPageSize(searchParams.get('pageSize'), 50, 100);
       const plan = searchParams.get('plan') || 'all';
       const search = searchParams.get('search') || '';
@@ -578,6 +539,9 @@ export async function GET(req) {
     }
 
     if (section === 'users_export') {
+      if (!canSeeTab('subscriptions')) {
+        return NextResponse.json({ error: 'Forbidden: Missing permission for subscriptions.' }, { status: 403 });
+      }
       const plan = searchParams.get('plan') || 'all';
       const search = searchParams.get('search') || '';
       const { users: allUsers } = await getMergedUsersDirectory(supabaseAdmin);
@@ -590,6 +554,9 @@ export async function GET(req) {
     }
 
     if (section === 'designs') {
+      if (!canSeeTab('designs')) {
+        return NextResponse.json({ error: 'Forbidden: Missing permission for designs.' }, { status: 403 });
+      }
       const pageSize = clampPageSize(searchParams.get('pageSize'), 50, 100);
       const category = searchParams.get('category') || 'all';
       const search = searchParams.get('search') || '';
@@ -607,6 +574,9 @@ export async function GET(req) {
     }
 
     if (section === 'messages') {
+      if (!canSeeTab('messages')) {
+        return NextResponse.json({ error: 'Forbidden: Missing permission for messages.' }, { status: 403 });
+      }
       const pageSize = clampPageSize(searchParams.get('pageSize'), 25, 100);
       const status = searchParams.get('status') || 'all';
       const result = await fetchPaginatedMessages(supabaseAdmin, { page, pageSize, status });
@@ -619,6 +589,9 @@ export async function GET(req) {
     }
 
     if (section === 'transactions') {
+      if (!isFullAdmin) {
+        return NextResponse.json({ error: 'Forbidden: Full Administrator access required.' }, { status: 403 });
+      }
       const pageSize = clampPageSize(searchParams.get('pageSize'), 30, 100);
       const { emailByUser } = await getMergedUsersDirectory(supabaseAdmin);
       const result = await fetchPaginatedTransactions(supabaseAdmin, emailByUser, {
@@ -633,6 +606,9 @@ export async function GET(req) {
     }
 
     if (section === 'blogs') {
+      if (!canSeeTab('blogs')) {
+        return NextResponse.json({ error: 'Forbidden: Missing permission for blogs.' }, { status: 403 });
+      }
       const pageSize = clampPageSize(searchParams.get('pageSize'), 25, 100);
       const result = await fetchPaginatedBlogs(supabaseAdmin, { page, pageSize });
       return NextResponse.json({
@@ -643,6 +619,9 @@ export async function GET(req) {
     }
 
     if (section === 'recraft_usage') {
+      if (!isFullAdmin) {
+        return NextResponse.json({ error: 'Forbidden: Full Administrator access required.' }, { status: 403 });
+      }
       const recraftStatus = await getFullRecraftMonitorSnapshot(supabaseAdmin);
       if (recraftStatus?.needsRecharge && recraftStatus?.ok) {
         void maybeSendRecraftLowBalanceAlert(supabaseAdmin, {
@@ -775,33 +754,52 @@ export async function GET(req) {
 
     return NextResponse.json({
       ok: true,
-      users: pagedUsers,
+      viewer: {
+        email: adminUser.email.toLowerCase().trim(),
+        role: access.role,
+        allowedTabs: access.allowedTabs,
+        canManageTeam: Boolean(access.canManageTeam),
+      },
+      users: canSeeTab('subscriptions') ? pagedUsers : [],
       usersSummary,
-      designCategories,
-      aiSummary,
-      recraftStatus: recraftStatusRes,
-      aiTransactions: txPageRes.items,
-      pendingGenerations,
-      stripePromos,
-      stripeError: stripePromosRes?.stripeError || null,
-      paymentGateways,
-      webhookEvents: webhookEventsRes?.data || [],
-      designs: designsPageRes.items,
-      messages: messagesPageRes.items,
-      unreadMessagesCount: messagesPageRes.unreadCount,
-      blogs: blogsPageRes.items,
-      analyticsEvents: eventsRes?.data || [],
+      designCategories: canSeeTab('designs') ? designCategories : [],
+      aiSummary: isFullAdmin ? aiSummary : { activeWallets: 0, totalBalance: 0, totalPurchased: 0, totalUsed: 0 },
+      recraftStatus: isFullAdmin ? recraftStatusRes : null,
+      aiTransactions: isFullAdmin ? txPageRes.items : [],
+      pendingGenerations: isFullAdmin ? pendingGenerations : [],
+      stripePromos: isFullAdmin ? stripePromos : [],
+      stripeError: isFullAdmin ? (stripePromosRes?.stripeError || null) : null,
+      paymentGateways: isFullAdmin ? paymentGateways : [],
+      webhookEvents: isFullAdmin ? (webhookEventsRes?.data || []) : [],
+      designs: canSeeTab('designs') ? designsPageRes.items : [],
+      messages: canSeeTab('messages') ? messagesPageRes.items : [],
+      unreadMessagesCount: canSeeTab('messages') ? messagesPageRes.unreadCount : 0,
+      blogs: canSeeTab('blogs') ? blogsPageRes.items : [],
+      analyticsEvents:
+        canSeeTab('analytics') || canSeeTab('funnel') || canSeeTab('overview')
+          ? eventsRes?.data || []
+          : [],
       paginations: {
-        users: {
-          page: 1,
-          pageSize: usersPageSize,
-          totalCount: allUsers.length,
-          totalPages: Math.max(1, Math.ceil(allUsers.length / usersPageSize)),
-        },
-        designs: designsPageRes.pagination,
-        messages: messagesPageRes.pagination,
-        transactions: txPageRes.pagination,
-        blogs: blogsPageRes.pagination,
+        users: canSeeTab('subscriptions')
+          ? {
+              page: 1,
+              pageSize: usersPageSize,
+              totalCount: allUsers.length,
+              totalPages: Math.max(1, Math.ceil(allUsers.length / usersPageSize)),
+            }
+          : { page: 1, pageSize: usersPageSize, totalCount: 0, totalPages: 1 },
+        designs: canSeeTab('designs')
+          ? designsPageRes.pagination
+          : { page: 1, pageSize: designsPageSize, totalCount: 0, totalPages: 1 },
+        messages: canSeeTab('messages')
+          ? messagesPageRes.pagination
+          : { page: 1, pageSize: 25, totalCount: 0, totalPages: 1 },
+        transactions: isFullAdmin
+          ? txPageRes.pagination
+          : { page: 1, pageSize: 30, totalCount: 0, totalPages: 1 },
+        blogs: canSeeTab('blogs')
+          ? blogsPageRes.pagination
+          : { page: 1, pageSize: 25, totalCount: 0, totalPages: 1 },
       },
       dbStats: {
         dbSize: dbRow?.db_size_bytes || 0,
@@ -820,7 +818,7 @@ export async function GET(req) {
 export async function POST(req) {
   const auth = await requireAdmin(req);
   if (auth.errorResponse) return auth.errorResponse;
-  const { supabaseAdmin, adminUser } = auth;
+  const { supabaseAdmin, adminUser, access } = auth;
 
   let body;
   try {
@@ -830,6 +828,13 @@ export async function POST(req) {
   }
 
   const { action } = body || {};
+
+  if (!canRunConsoleAction(access, action)) {
+    return NextResponse.json(
+      { error: 'Forbidden: Your role does not have permission for this action.' },
+      { status: 403 }
+    );
+  }
 
   try {
     // 1. GIFT AI CREDITS (Idempotent via optional client nonce)

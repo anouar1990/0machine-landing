@@ -709,7 +709,7 @@ export async function sendSubscriptionReceiptOnce(supabaseAdmin, receiptKey, ema
   }
 
   try {
-    const res = await sendSubscriptionReceiptEmail(emailPayload);
+    const res = await sendSubscriptionReceiptEmail({ ...emailPayload, supabaseAdmin });
     if (res && res.success === false && !res.skipped) {
       await releasePaymentWebhookEvent(supabaseAdmin, {
         provider: 'receipt_email',
