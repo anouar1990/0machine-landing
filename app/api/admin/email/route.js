@@ -11,6 +11,8 @@ import {
   sendWithProviderFailover,
 } from '../../../lib/email-providers.js';
 import {
+  DEFAULT_EMAIL_BRAND,
+  normalizeBrandProfile,
   normalizeEmail,
   parseContactsCsv,
   renderBrandedEmail,
@@ -18,6 +20,7 @@ import {
 import {
   dispatchEmailQueueBatch,
   enrollContactsInFlow,
+  loadEmailBrandSettings,
   queueCampaignBlast,
 } from '../../../lib/email-flows.js';
 
@@ -116,6 +119,7 @@ export async function GET(req) {
       { count: failedQueueCount },
       { data: recoveredAmountRows },
       { count: openCheckoutsCount },
+      { data: brandRow },
     ] = await Promise.all([
       supabaseAdmin.from('email_providers').select('*').order('priority', { ascending: true }),
       supabaseAdmin.from('email_flows').select('*').order('id', { ascending: true }),
@@ -136,6 +140,7 @@ export async function GET(req) {
       supabaseAdmin.from('email_send_queue').select('*', { count: 'exact', head: true }).eq('status', 'failed'),
       supabaseAdmin.from('email_abandoned_checkouts').select('amount_usd').eq('status', 'recovered'),
       supabaseAdmin.from('email_abandoned_checkouts').select('*', { count: 'exact', head: true }).in('status', ['open', 'expired']),
+      supabaseAdmin.from('email_brand_settings').select('*').eq('id', 'default').maybeSingle(),
     ]);
 
     const tagSet = new Set(['past_buyer', 'checkout_lead', 'paid_customer']);
@@ -159,6 +164,7 @@ export async function GET(req) {
       contacts: contactsRows || [],
       tags: Array.from(tagSet),
       recentLogs: queueLogs || [],
+      brand: brandRow ? normalizeBrandProfile(brandRow) : { ...DEFAULT_EMAIL_BRAND },
       stats: {
         totalContacts: totalContacts || 0,
         subscribedContacts: subscribedContacts || 0,
@@ -257,6 +263,39 @@ export async function POST(req) {
       return NextResponse.json({ ok: true, provider: formatProviderForAdmin(updated) });
     }
 
+    if (action === 'save_brand_settings') {
+      const normalized = normalizeBrandProfile(body.brand || body);
+      const { data: saved, error: brandErr } = await supabaseAdmin
+        .from('email_brand_settings')
+        .upsert(
+          {
+            id: 'default',
+            company_name: normalized.companyName,
+            brand_name: normalized.brandName,
+            tagline: normalized.tagline,
+            address_line1: normalized.addressLine1,
+            address_line2: normalized.addressLine2,
+            support_email: normalized.supportEmail,
+            support_phone: normalized.supportPhone,
+            whatsapp_url: normalized.whatsappUrl,
+            whatsapp_label: normalized.whatsappLabel,
+            website_url: normalized.websiteUrl,
+            show_ceo_signature: normalized.showCeoSignature,
+            ceo_signoff: normalized.ceoSignoff,
+            ceo_name: normalized.ceoName,
+            ceo_title: normalized.ceoTitle,
+            ceo_note: normalized.ceoNote,
+            love_line: normalized.loveLine,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .single();
+      if (brandErr) throw brandErr;
+      return NextResponse.json({ ok: true, brand: normalizeBrandProfile(saved) });
+    }
+
     if (action === 'test_provider') {
       const id = String(body.id || '').trim();
       const targetEmail = normalizeEmail(body.toEmail) || adminEmail;
@@ -264,6 +303,7 @@ export async function POST(req) {
         return NextResponse.json({ error: 'Invalid provider ID.' }, { status: 400 });
       }
 
+      const brand = await loadEmailBrandSettings(supabaseAdmin);
       const rendered = renderBrandedEmail({
         subject: `[Test] 0Machine Email Studio — ${id.toUpperCase()}`,
         previewText: 'Your email provider connection is live.',
@@ -277,6 +317,7 @@ export async function POST(req) {
         ctaUrl: 'https://www.0machine.com/admin?tab=email_studio',
         firstName: 'Anouar',
         toEmail: targetEmail,
+        brand,
       });
 
       const sendRes = await sendWithProviderFailover(
@@ -422,6 +463,9 @@ export async function POST(req) {
     if (action === 'send_test_email') {
       const targetEmail = normalizeEmail(body.toEmail) || adminEmail;
       const draft = body.draft && typeof body.draft === 'object' ? body.draft : {};
+      const brand = body.brand
+        ? normalizeBrandProfile(body.brand)
+        : await loadEmailBrandSettings(supabaseAdmin);
       const rendered = renderBrandedEmail({
         subject: `[TEST] ${draft.subject || '0Machine Email Preview'}`,
         previewText: draft.previewText || '',
@@ -432,6 +476,7 @@ export async function POST(req) {
         ctaUrl: draft.ctaUrl || 'https://app.0machine.com',
         firstName: 'Anouar',
         toEmail: targetEmail,
+        brand,
       });
 
       const sendRes = await sendWithProviderFailover(supabaseAdmin, {

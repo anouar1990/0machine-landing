@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
+  DEFAULT_EMAIL_BRAND,
   buildUnsubscribeUrl,
   createUnsubscribeToken,
+  normalizeBrandProfile,
   parseContactsCsv,
   renderBrandedEmail,
   verifyUnsubscribeToken,
@@ -264,4 +266,101 @@ test('sendViaProvider routes to SMTP STARTTLS (587) with List-Unsubscribe header
     capturedMail.headers['List-Unsubscribe-Post'],
     'List-Unsubscribe=One-Click'
   );
+});
+
+test('DEFAULT_EMAIL_BRAND and normalizeBrandProfile cover company details and sanitization', () => {
+  assert.equal(DEFAULT_EMAIL_BRAND.companyName, 'COOLDELO LABS LLC');
+  assert.equal(DEFAULT_EMAIL_BRAND.addressLine1, '1209 Mountain Rd Pl NE, Ste R');
+  assert.equal(DEFAULT_EMAIL_BRAND.addressLine2, 'Albuquerque, NM 87110, United States');
+  assert.equal(DEFAULT_EMAIL_BRAND.supportEmail, 'support@0machine.com');
+  assert.equal(DEFAULT_EMAIL_BRAND.ceoName, 'The 0Machine Team');
+  assert.doesNotMatch(JSON.stringify(DEFAULT_EMAIL_BRAND), /Anouar/i);
+  assert.equal(DEFAULT_EMAIL_BRAND.whatsappUrl, 'https://wa.me/19178143657');
+  assert.equal(DEFAULT_EMAIL_BRAND.whatsappLabel, 'Contact us via WhatsApp');
+  assert.equal(DEFAULT_EMAIL_BRAND.loveLine, 'Sent with love from 0Machine');
+
+  const fromSnake = normalizeBrandProfile({
+    company_name: 'COOLDELO TEST LLC',
+    ceo_name: 'Test Team',
+    show_ceo_signature: false,
+    support_email: 'not-an-email',
+    website_url: 'javascript:alert(1)',
+    whatsapp_url: '+1 (917) 814-3657',
+    whatsapp_label: 'Chat on WhatsApp',
+    love_line: 'With love',
+  });
+  assert.equal(fromSnake.companyName, 'COOLDELO TEST LLC');
+  assert.equal(fromSnake.ceoName, 'Test Team');
+  assert.equal(fromSnake.showCeoSignature, false);
+  assert.equal(fromSnake.supportEmail, 'support@0machine.com');
+  assert.equal(fromSnake.websiteUrl, 'https://www.0machine.com');
+  assert.equal(fromSnake.whatsappUrl, 'https://wa.me/19178143657');
+  assert.equal(fromSnake.whatsappLabel, 'Chat on WhatsApp');
+  assert.equal(fromSnake.loveLine, 'With love');
+});
+
+test('renderBrandedEmail renders official logo, compact team signature, WhatsApp CTA, love line, CAN-SPAM footer, and escapes XSS', () => {
+  const rendered = renderBrandedEmail({
+    subject: 'Launch update',
+    headline: 'Hello {{first_name}}',
+    bodyParagraphs: ['Welcome to 0Machine.'],
+    firstName: 'Sam',
+    toEmail: 'sam@example.com',
+  });
+
+  assert.match(rendered.html, /https:\/\/www\.0machine\.com\/logo\.png/);
+  assert.match(rendered.html, /The 0Machine Team/);
+  assert.doesNotMatch(rendered.html, /Anouar Kharbache/i);
+  assert.doesNotMatch(rendered.html, />\s*AK\s*</);
+  assert.match(rendered.html, /Sent with love from 0Machine/);
+  assert.match(rendered.html, /https:\/\/wa\.me\/19178143657/);
+  assert.match(rendered.html, /Contact us via WhatsApp/);
+  assert.match(rendered.html, /COOLDELO LABS LLC/);
+  assert.match(rendered.html, /1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States/);
+  assert.match(rendered.html, /support@0machine\.com/);
+  assert.match(rendered.html, /\/privacy/);
+  assert.match(rendered.html, /\/terms/);
+  assert.match(rendered.text, /The 0Machine Team/);
+  assert.match(rendered.text, /WhatsApp: https:\/\/wa\.me\/19178143657/);
+  assert.match(rendered.text, /Sent with love from 0Machine/);
+  assert.match(rendered.text, /COOLDELO LABS LLC/);
+  assert.match(rendered.text, /1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States/);
+
+  const xssRendered = renderBrandedEmail({
+    subject: 'Safety check',
+    headline: 'Hi',
+    bodyParagraphs: ['Body'],
+    brand: {
+      companyName: '<script>alert(1)</script>',
+      ceoName: 'Team <img src=x onerror=alert(1)>',
+      whatsappUrl: 'javascript:alert(1)',
+      showCeoSignature: true,
+    },
+  });
+  assert.doesNotMatch(xssRendered.html, /<script>alert\(1\)<\/script>/);
+  assert.doesNotMatch(xssRendered.html, /<img src=x/);
+  assert.doesNotMatch(xssRendered.html, /javascript:alert/);
+  assert.match(xssRendered.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
+  const noSig = renderBrandedEmail({
+    subject: 'No sig',
+    headline: 'Hi',
+    bodyParagraphs: ['Body'],
+    brand: { showCeoSignature: false, whatsappUrl: '' },
+  });
+  assert.doesNotMatch(noSig.html, /The 0Machine Team/);
+  assert.doesNotMatch(noSig.text, /Warm regards,/);
+  assert.doesNotMatch(noSig.html, /Contact us via WhatsApp/);
+  assert.match(noSig.html, /Sent with love from 0Machine/);
+});
+
+test('brand settings save action and loader are wired in API and queue dispatcher', () => {
+  const adminEmailRoute = fs.readFileSync(path.join(ROOT, 'app/api/admin/email/route.js'), 'utf8');
+  assert.match(adminEmailRoute, /save_brand_settings/);
+  assert.match(adminEmailRoute, /email_brand_settings/);
+  assert.match(adminEmailRoute, /loadEmailBrandSettings/);
+
+  const flowsLib = fs.readFileSync(path.join(ROOT, 'app/lib/email-flows.js'), 'utf8');
+  assert.match(flowsLib, /export async function loadEmailBrandSettings/);
+  assert.match(flowsLib, /email_brand_settings/);
 });

@@ -65,7 +65,7 @@ export async function sendSubscriptionReceiptEmail({
 <body>
   <div class="container">
     <div class="header">
-      <div class="logo">⚙️ 0MACHINE OS</div>
+      <div class="logo"><img src="https://www.0machine.com/logo.png" alt="0Machine" height="28" style="display:block;margin:0 auto;height:28px;width:auto;border:0;" /></div>
       <div class="badge">Payment Confirmed & Verified</div>
       <div class="title">Welcome to ${planName}! 🎉</div>
       <div class="text">Thank you for subscribing to 0Machine. Your workshop account has been upgraded with full access to all Pro tools and features.</div>
@@ -98,7 +98,18 @@ export async function sendSubscriptionReceiptEmail({
     <a href="https://app.0machine.com" class="btn">Launch Workshop Dashboard →</a>
 
     <div class="footer">
-      0Machine SaaS Workshop Operating System · <a href="https://app.0machine.com" class="support-link">app.0machine.com</a>
+      <div style="font-size:11px;font-weight:600;color:#E4E4E7;margin-bottom:6px;">
+        <span style="color:#FE7733;">&#9829;</span> Sent with love from 0Machine
+      </div>
+      <div style="margin:8px 0 10px;">
+        <a href="https://wa.me/19178143657" target="_blank" style="display:inline-block;padding:6px 14px;border-radius:8px;background-color:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.35);color:#4ADE80;font-size:11px;font-weight:600;text-decoration:none;">
+          Contact us via WhatsApp &rarr;
+        </a>
+      </div>
+      <div style="font-size:10px;color:#64748B;line-height:1.5;">
+        COOLDELO LABS LLC · 1209 Mountain Rd Pl NE, Ste R, Albuquerque, NM 87110, United States<br/>
+        <a href="mailto:support@0machine.com" class="support-link">support@0machine.com</a> · <a href="https://app.0machine.com" class="support-link">app.0machine.com</a>
+      </div>
     </div>
   </div>
 </body>

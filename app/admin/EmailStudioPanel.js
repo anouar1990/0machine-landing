@@ -16,6 +16,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { parseProviderCredentialsCsv, resolveDefaultSmtpHost } from "../lib/smtp-csv-parser";
+import { DEFAULT_EMAIL_BRAND, normalizeBrandProfile } from "../lib/email-templates";
 
 const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
@@ -25,30 +26,32 @@ const SUB_TABS = [
   { id: "campaigns", label: "Campaigns & AI" },
   { id: "contacts", label: "Contacts" },
   { id: "providers", label: "Providers", countKey: "providers" },
+  { id: "brand", label: "Brand & footer" },
 ];
 
 const INPUT_CLASS =
-  "w-full h-9 rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none px-3 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] transition-colors duration-150";
+  "w-full h-9 rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FE7733]/30 px-3 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] transition-colors duration-150";
 
 const TEXTAREA_CLASS =
-  "w-full rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none p-3 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] leading-relaxed transition-colors duration-150";
+  "w-full rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FE7733]/30 p-3 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] leading-relaxed transition-colors duration-150";
 
-const LABEL_CLASS = "block text-[12px] text-[#A1A1A6] mb-1.5";
+const LABEL_CLASS = "block text-[12px] text-[#A1A1A6] mb-2";
 
 const BTN_PRIMARY =
-  "h-9 px-4 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] active:scale-[0.98] disabled:bg-[#232326] disabled:text-[#6B6B73] disabled:border disabled:border-white/[0.06] disabled:pointer-events-none text-[#111113] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+  "h-9 px-4 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] active:scale-[0.98] disabled:bg-[#232326] disabled:text-[#6B6B73] disabled:border disabled:border-white/[0.06] disabled:pointer-events-none text-[#111113] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
 const BTN_OFFWHITE =
-  "h-9 px-4 rounded-lg bg-[#EDEDED] hover:bg-white active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none text-[#111113] text-[13px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-2 cursor-pointer transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+  "h-9 px-4 rounded-lg bg-[#EDEDED] hover:bg-white active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none text-[#111113] text-[13px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
 const BTN_SECONDARY =
-  "h-9 px-3.5 rounded-lg bg-[#18181B] hover:bg-[#232326] border border-white/[0.08] hover:border-white/[0.16] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none text-[#EDEDED] text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+  "h-9 px-4 rounded-lg bg-[#18181B] hover:bg-[#232326] border border-white/[0.08] hover:border-white/[0.16] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none text-[#EDEDED] text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
 function personalizePreview(value) {
   return String(value ?? "").replace(/\{\{\s*first_name\s*\}\}/gi, "Alex");
 }
 
-function buildPreviewHtml(draft) {
+function buildPreviewHtml(draft, brand, logoUrl = "https://www.0machine.com/logo.png") {
+  const b = normalizeBrandProfile(brand || {});
   const esc = (s) =>
     String(s ?? "")
       .replace(/&/g, "&amp;")
@@ -65,24 +68,48 @@ function buildPreviewHtml(draft) {
   const pHtml = paragraphs
     .map(
       (p) =>
-        `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#CBD5E1;">${esc(pers(p)).replace(/\n/g, "<br/>")}</p>`
+        `<p style="margin:0 0 12px;font-size:13px;line-height:1.58;color:#CBD5E1;">${esc(pers(p)).replace(/\n/g, "<br/>")}</p>`
     )
     .join("");
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body style="margin:0;padding:20px;background:#0F0F11;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F8FAFC;">
-  <div style="max-width:540px;margin:0 auto;background:#18181B;border:1px solid rgba(255,255,255,0.08);border-radius:12px;overflow:hidden;">
+  const ceoSignatureHtml = b.showCeoSignature
+    ? `<p style="margin:18px 0 0;padding-top:12px;border-top:1px solid #27272A;font-size:11px;line-height:1.5;color:#85858B;">
+        ${b.ceoSignoff ? `${esc(b.ceoSignoff)}<br/>` : ""}
+        <span style="font-style:italic;font-weight:600;font-size:12px;color:#E4E4E7;">${esc(b.ceoName)}</span>${b.ceoTitle ? ` <span style="color:#6B6B73;">&middot; ${esc(b.ceoTitle)}</span>` : ""}${b.ceoNote ? `<br/><span style="font-size:10px;color:#6B6B73;">${esc(b.ceoNote)}</span>` : ""}
+      </p>`
+    : "";
+  const whatsappButtonHtml = b.whatsappUrl
+    ? `<div style="margin:8px auto 10px;">
+        <span style="display:inline-block;padding:6px 13px;border-radius:8px;background:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.35);color:#4ADE80;font-size:11px;font-weight:600;">${esc(b.whatsappLabel || "Contact us via WhatsApp")} &rarr;</span>
+      </div>`
+    : "";
+  const addressLine = [b.addressLine1, b.addressLine2].filter(Boolean).join(", ");
+  const phonePart = b.supportPhone ? ` &middot; ${esc(b.supportPhone)}` : "";
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body style="margin:0;padding:18px;background:#0F0F11;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F8FAFC;">
+  <div style="max-width:520px;margin:0 auto;background:#18181B;border:1px solid rgba(255,255,255,0.08);border-radius:14px;overflow:hidden;">
     <div style="padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;align-items:center;">
-      <span style="font-size:15px;font-weight:700;letter-spacing:0.04em;color:#FFFFFF;"><span style="color:#FE7733;">0</span>MACHINE</span>
-      <span style="font-size:10px;font-weight:600;letter-spacing:0.06em;color:#FE7733;background:rgba(254,119,51,0.12);border:1px solid rgba(254,119,51,0.28);padding:3px 8px;border-radius:6px;text-transform:uppercase;">${esc(pers(draft?.badge || "0Machine"))}</span>
+      <img src="${esc(logoUrl)}" alt="${esc(b.brandName)}" height="24" style="display:block;height:24px;width:auto;border:0;" />
+      <span style="font-size:9px;font-weight:700;letter-spacing:0.08em;color:#FE7733;background:rgba(254,119,51,0.12);border:1px solid rgba(254,119,51,0.28);padding:3px 8px;border-radius:999px;text-transform:uppercase;">${esc(pers(draft?.badge || "0Machine"))}</span>
     </div>
-    <div style="padding:24px 22px;">
-      <h2 style="margin:0 0 14px;font-size:20px;line-height:1.25;font-weight:600;color:#FFFFFF;">${esc(pers(draft?.headline || draft?.subject || "Preview headline"))}</h2>
+    <div style="padding:22px 24px;">
+      <h2 style="margin:0 0 12px;font-size:19px;line-height:1.25;font-weight:700;color:#FFFFFF;">${esc(pers(draft?.headline || draft?.subject || "Preview headline"))}</h2>
       ${pHtml || '<p style="color:#85858B;font-size:13px;">Write body paragraphs to preview them here</p>'}
-      <div style="margin-top:22px;">
-        <span style="display:inline-block;padding:11px 20px;background:#FE7733;color:#111113;font-weight:600;font-size:13px;border-radius:8px;">${esc(pers(draft?.ctaLabel || "Open 0Machine →"))}</span>
+      <div style="margin-top:18px;">
+        <span style="display:inline-block;padding:10px 18px;background:#FE7733;color:#111113;font-weight:700;font-size:12px;border-radius:8px;">${esc(pers(draft?.ctaLabel || "Open 0Machine →"))}</span>
       </div>
+      ${ceoSignatureHtml}
     </div>
-    <div style="padding:14px 22px;background:#111113;border-top:1px solid rgba(255,255,255,0.08);text-align:center;font-size:11px;color:#85858B;">
-      Cut the Beaver · 0Machine Workshop OS · <span style="text-decoration:underline;">Unsubscribe in 1 click</span>
+    <div style="padding:15px 22px 18px;background:#111113;border-top:1px solid rgba(255,255,255,0.08);text-align:center;">
+      <p style="margin:0 0 4px;font-size:11px;font-weight:600;color:#E4E4E7;"><span style="color:#FE7733;">&#9829;</span> ${esc(b.loveLine)}</p>
+      ${whatsappButtonHtml}
+      <p style="margin:0 0 4px;font-size:10px;line-height:1.45;color:#71717A;"><strong style="color:#A1A1A6;">${esc(b.companyName)}</strong> &middot; ${esc(addressLine)}</p>
+      <p style="margin:0 0 6px;font-size:10px;color:#71717A;">Questions? <span style="color:#FE7733;">${esc(b.supportEmail)}</span>${phonePart}</p>
+      <p style="margin:0;font-size:10px;color:#52525B;">
+        <span style="color:#71717A;text-decoration:underline;">Visit ${esc(b.brandName)}</span> &middot;
+        <span style="color:#71717A;text-decoration:underline;">Privacy</span> &middot;
+        <span style="color:#71717A;text-decoration:underline;">Terms</span> &middot;
+        <span style="color:#71717A;text-decoration:underline;">Unsubscribe in 1 click</span>
+      </p>
     </div>
   </div></body></html>`;
 }
@@ -117,7 +144,7 @@ function StatusDot({ color = "muted" }) {
 function ToggleSwitch({ id, checked, onChange, label, accent = "orange" }) {
   const activeBg = accent === "orange" ? "bg-[#FE7733]" : "bg-[#EDEDED]";
   return (
-    <label htmlFor={id} className="inline-flex items-center gap-2.5 text-[13px] text-[#EDEDED] cursor-pointer select-none">
+    <label htmlFor={id} className="inline-flex items-center gap-2 text-[13px] text-[#EDEDED] cursor-pointer select-none">
       <button
         id={id}
         type="button"
@@ -151,14 +178,18 @@ function QuotaBar({ sent = 0, limit = 1000 }) {
   );
 }
 
-function InboxPreviewFrame({ fromName, fromEmail, draft, title, heightClass = "h-[460px]" }) {
+function InboxPreviewFrame({ fromName, fromEmail, draft, brand, title, heightClass = "h-[460px]", className = "" }) {
   const subjectText = personalizePreview(draft?.subject || "Preview subject");
   const previewText = personalizePreview(draft?.previewText || "");
-  const htmlDoc = useMemo(() => buildPreviewHtml(draft), [draft]);
+  const logoUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/logo.png`
+      : "https://www.0machine.com/logo.png";
+  const htmlDoc = useMemo(() => buildPreviewHtml(draft, brand, logoUrl), [draft, brand, logoUrl]);
 
   return (
-    <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#0F0F11] flex flex-col">
-      <div className="px-4 py-3 bg-[#141416] border-b border-white/[0.08] space-y-1.5 text-[12px]">
+    <div className={`rounded-xl overflow-hidden border border-white/[0.08] bg-[#0F0F11] flex flex-col ${className}`}>
+      <div className="px-4 py-3 bg-[#141416] border-b border-white/[0.08] space-y-2 text-[12px]">
         <div className="flex items-baseline gap-2 min-w-0">
           <span className="text-[#85858B] w-14 flex-shrink-0">From</span>
           <span className="text-[#EDEDED] truncate">
@@ -184,7 +215,7 @@ function InboxPreviewFrame({ fromName, fromEmail, draft, title, heightClass = "h
       <iframe
         title={title}
         srcDoc={htmlDoc}
-        className={`w-full ${heightClass} border-0 bg-[#0F0F11] flex-1`}
+        className={`w-full ${heightClass} border-0 bg-[#0F0F11] shrink-0`}
       />
     </div>
   );
@@ -255,6 +286,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [providerDrafts, setProviderDrafts] = useState({});
   const [providerCsvNotice, setProviderCsvNotice] = useState({});
   const [expandedProviderId, setExpandedProviderId] = useState("aws_ses");
+  const [brandDraft, setBrandDraft] = useState(() => ({ ...DEFAULT_EMAIL_BRAND }));
 
   const csvPreviewStats = useMemo(() => parseQuickCsvStats(csvText), [csvText]);
   const effectiveTestEmail = testEmailTarget || adminEmail || "";
@@ -298,6 +330,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           };
         }
         setProviderDrafts(drafts);
+        if (json.brand) {
+          setBrandDraft(normalizeBrandProfile(json.brand));
+        }
       } catch (err) {
         notify(err.message || "Could not load Email Studio", "error");
       } finally {
@@ -339,6 +374,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           };
         }
         setProviderDrafts(drafts);
+        if (json.brand) {
+          setBrandDraft(normalizeBrandProfile(json.brand));
+        }
       })
       .catch((err) => {
         if (!cancelled) notify(err.message || "Could not load Email Studio", "error");
@@ -674,9 +712,29 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         action: "send_test_email",
         toEmail: effectiveTestEmail,
         draft: { ...draftObj, bodyParagraphs: paragraphs },
+        brand: brandDraft,
       });
       if (!res) return;
       notify(`Test email sent via ${res.provider} to ${res.toEmail}`);
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleSaveBrandSettings = async () => {
+    setBusyAction("save_brand");
+    try {
+      const res = await apiPost("/api/admin/email", {
+        action: "save_brand_settings",
+        brand: brandDraft,
+      });
+      if (!res) return;
+      if (res.brand) {
+        setBrandDraft(normalizeBrandProfile(res.brand));
+      }
+      notify("Company footer and CEO signature saved for all marketing emails");
     } catch (err) {
       notify(err.message, "error");
     } finally {
@@ -766,6 +824,22 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     [campaignDraft]
   );
 
+  const brandPreviewSample = useMemo(
+    () => ({
+      badge: "Workshop update",
+      subject: "Welcome to your smarter laser workshop, {{first_name}}",
+      previewText: "A quick note from our founder + your new 0Machine tools.",
+      headline: "Built by makers, for your workshop",
+      bodyParagraphs: [
+        "Hi {{first_name}},",
+        "We built 0Machine to save you hours on nesting, laser vectors, and job quotes — so you can spend more time cutting and less time fixing files.",
+        "If you ever need help with your machine setup or materials, just hit reply. Our team reads every single email.",
+      ],
+      ctaLabel: "Open 0Machine Studio →",
+    }),
+    []
+  );
+
   const activeFromName = activeProvider?.fromName || "0Machine · Cut";
   const activeFromEmail = activeProvider?.fromEmail || "0machine@cooldelo.com";
   const sentToday = activeProvider?.sentToday ?? 0;
@@ -790,7 +864,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           </span>
         </div>
 
-        <div className="w-full md:w-64 space-y-1.5">
+        <div className="w-full md:w-64 space-y-2">
           <div className="flex items-center justify-between text-[12px] font-mono tabular-nums">
             <span className="text-[#85858B]">Daily quota</span>
             <span className="text-[#EDEDED]">
@@ -802,7 +876,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       </div>
 
       {isLocalPreview && (
-        <div className="bg-[#18181B] border border-white/[0.08] rounded-xl px-4 py-3 text-[13px] text-[#A1A1A6] flex items-center gap-2.5">
+        <div className="bg-[#18181B] border border-white/[0.08] rounded-xl px-4 py-3 text-[13px] text-[#A1A1A6] flex items-center gap-3">
           <AlertTriangle size={16} strokeWidth={1.5} className="text-[#FE7733] flex-shrink-0" />
           <span>
             Preview mode — sign in with your Admin account to load live contacts, save encrypted API keys, run Groq, or send emails
@@ -825,7 +899,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id)}
-              className={`relative pb-3 text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer ${EASE_CLASS} ${
+              className={`relative pb-3 text-[13px] font-medium inline-flex items-center gap-2 rounded-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 ${EASE_CLASS} ${
                 active ? "text-[#EDEDED]" : "text-[#85858B] hover:text-[#A1A1A6]"
               }`}
             >
@@ -944,7 +1018,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   {data.abandonedCheckouts.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
-                        No abandoned Stripe checkouts recorded yet. New attempts are tracked automatically.
+                        No abandoned Stripe checkouts recorded yet — new attempts are tracked automatically
                       </td>
                     </tr>
                   ) : (
@@ -999,7 +1073,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   {data.recentLogs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-[13px] text-[#85858B]">
-                        Queue is empty. Import your contacts and enroll them in a flow or campaign.
+                        Queue is empty — import your contacts and enroll them in a flow or campaign
                       </td>
                     </tr>
                   ) : (
@@ -1007,7 +1081,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       <tr key={log.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
                         <td className="py-3 pr-4 font-mono text-[12px]">{log.to_email}</td>
                         <td className="py-3 pr-4 text-[#A1A1A6] text-[12px]">{log.source_type}</td>
-                        <td className="py-3 pr-4 max-w-[260px] truncate text-[#A1A1A6]">{log.subject}</td>
+                        <td className="py-3 pr-4 max-w-[264px] truncate text-[#A1A1A6]">{log.subject}</td>
                         <td className="py-3 pr-4 font-mono text-[12px] text-[#85858B]">{log.provider_used || "—"}</td>
                         <td className="py-3 pr-4">
                           <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
@@ -1092,7 +1166,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
           {data.flows.length === 0 && !loading && (
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-[13px] text-[#85858B]">
-              Sign in as Admin to inspect and edit the 3 seeded flows (Past Buyers Launch, Abandoned Checkout Recovery, Welcome Onboarding).
+              Sign in as Admin to inspect and edit the 3 seeded flows (Past Buyers Launch, Abandoned Checkout Recovery, Welcome Onboarding)
             </div>
           )}
 
@@ -1169,7 +1243,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
                       <div className="space-y-4">
                         <div className="flex gap-2">
                           <label htmlFor={`ai-rewrite-${flow.id}`} className="sr-only">
@@ -1368,8 +1442,10 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                         fromName={activeFromName}
                         fromEmail={activeFromEmail}
                         draft={activeStep}
+                        brand={brandDraft}
                         title={`Preview ${flow.id} step ${activeStepIdx}`}
-                        heightClass="h-[480px]"
+                        heightClass="h-[580px]"
+                        className="xl:sticky xl:top-20"
                       />
                     </div>
                   </div>
@@ -1387,7 +1463,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         <div className="space-y-6">
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <PenLine size={16} strokeWidth={1.5} className="text-[#85858B]" />
                 <h4 className="text-[15px] font-medium text-[#EDEDED]">Groq email writer</h4>
               </div>
@@ -1601,8 +1677,10 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               fromName={activeFromName}
               fromEmail={activeFromEmail}
               draft={campaignPreviewDraft}
+              brand={brandDraft}
               title="Campaign Email Preview"
-              heightClass="h-[520px]"
+              heightClass="h-[640px]"
+              className="xl:sticky xl:top-20"
             />
           </div>
 
@@ -1623,7 +1701,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   {data.campaigns.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
-                        No campaigns created yet.
+                        No campaigns created yet
                       </td>
                     </tr>
                   ) : (
@@ -1773,7 +1851,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   {data.contacts.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
-                        No contacts yet. Import a CSV above to populate your audience.
+                        No contacts yet — import a CSV above to populate your audience
                       </td>
                     </tr>
                   ) : (
@@ -1801,14 +1879,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                                 c.status === "subscribed" ? "unsubscribed" : "subscribed"
                               )
                             }
-                            className="text-[12px] text-[#A1A1A6] hover:text-[#EDEDED] underline cursor-pointer"
+                            className="text-[12px] text-[#A1A1A6] hover:text-[#EDEDED] underline rounded-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50"
                           >
                             {c.status === "subscribed" ? "Unsubscribe" : "Resubscribe"}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteContact(c.id)}
-                            className="text-[#85858B] hover:text-[#E5484D] cursor-pointer align-middle"
+                            className="text-[#85858B] hover:text-[#E5484D] rounded-sm cursor-pointer align-middle focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50"
                             aria-label={`Delete ${c.email}`}
                           >
                             <Trash2 size={16} strokeWidth={1.5} />
@@ -1830,7 +1908,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       {subTab === "providers" && (
         <div className="space-y-4">
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div className="flex items-center gap-2.5 text-[13px] text-[#A1A1A6] h-9">
+            <div className="flex items-center gap-3 text-[13px] text-[#A1A1A6] h-9">
               <Lock size={16} strokeWidth={1.5} className="text-[#85858B] flex-shrink-0" />
               <span>
                 API keys are encrypted at rest with <span className="text-[#EDEDED] font-medium">AES-256-GCM</span>. Failover follows priority order on 429, 5xx, or daily limit.
@@ -1851,7 +1929,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
           {data.providers.length === 0 && !loading && (
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-[13px] text-[#85858B]">
-              Sign in as Admin to configure AWS SES, Resend, Brevo, SendGrid, Postmark, and Mailgun.
+              Sign in as Admin to configure AWS SES, Resend, Brevo, SendGrid, Postmark, and Mailgun
             </div>
           )}
 
@@ -1894,7 +1972,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               >
                 <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <StatusDot
                         color={p.isConfigured ? "green" : p.isActive ? "orange" : "muted"}
                       />
@@ -1939,297 +2017,550 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       e.preventDefault();
                       handleSaveProvider(p.id);
                     }}
-                    className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-5"
+                    className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-6"
                   >
-                    {/* Credential CSV Import + Transport Switch */}
-                    <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="text-[13px] font-medium text-[#EDEDED]">
-                          Import credentials CSV
+                    {/* Section 1: Transport & credentials */}
+                    <div className="space-y-4">
+                      <div className="text-[12px] font-medium text-[#A1A1A6]">Transport &amp; credentials</div>
+
+                      <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="text-[13px] font-medium text-[#EDEDED]">
+                            Import credentials CSV
+                          </div>
+                          <p className="text-[12px] text-[#85858B]">
+                            AWS SES <span className="font-mono text-[#A1A1A6]">credentials.csv</span>, IAM CSV, or provider SMTP/API CSV — parsed locally, encrypted on save
+                          </p>
                         </div>
-                        <p className="text-[12px] text-[#85858B]">
-                          AWS SES SMTP <span className="font-mono text-[#A1A1A6]">credentials.csv</span>, IAM access-key CSV, or provider SMTP/API CSV. Parsed locally before AES-256-GCM encryption on save.
-                        </p>
-                      </div>
-                      <label className={`${BTN_SECONDARY} flex-shrink-0`}>
-                        <Upload size={16} strokeWidth={1.5} className="text-[#85858B]" />
-                        <span>Upload CSV</span>
-                        <input
-                          type="file"
-                          accept=".csv,.txt"
-                          onChange={(e) => handleProviderCsvUpload(p, e)}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-
-                    {csvNotice && (
-                      <div
-                        className={`text-[12px] font-mono rounded-lg px-3 py-2 border ${
-                          csvNotice.ok
-                            ? "bg-[#4CC38A]/10 border-[#4CC38A]/25 text-[#4CC38A]"
-                            : "bg-[#E5484D]/10 border-[#E5484D]/25 text-[#E5484D]"
-                        }`}
-                      >
-                        {csvNotice.text}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex flex-wrap items-center gap-6">
-                        <ToggleSwitch
-                          id={`enabled-${p.id}`}
-                          checked={draft.enabled}
-                          onChange={(val) =>
-                            setProviderDrafts((prev) => ({
-                              ...prev,
-                              [p.id]: { ...draft, enabled: val },
-                            }))
-                          }
-                          label="Enabled for sending and failover"
-                          accent="offwhite"
-                        />
-                        <ToggleSwitch
-                          id={`primary-${p.id}`}
-                          checked={draft.isActive}
-                          onChange={(val) =>
-                            setProviderDrafts((prev) => ({
-                              ...prev,
-                              [p.id]: {
-                                ...draft,
-                                isActive: val,
-                                enabled: val ? true : draft.enabled,
-                              },
-                            }))
-                          }
-                          label="Primary active sender"
-                          accent="orange"
-                        />
+                        <label className={`${BTN_SECONDARY} flex-shrink-0 focus-within:ring-2 focus-within:ring-[#FE7733]/50`}>
+                          <Upload size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                          <span>Upload CSV</span>
+                          <input
+                            type="file"
+                            accept=".csv,.txt"
+                            onChange={(e) => handleProviderCsvUpload(p, e)}
+                            className="sr-only"
+                          />
+                        </label>
                       </div>
 
-                      <div
-                        role="group"
-                        aria-label={`${p.displayName} transport`}
-                        className="inline-flex rounded-lg border border-white/[0.08] bg-[#18181B] p-0.5"
-                      >
-                        {[
-                          { id: "api", label: "API (REST / IAM)" },
-                          { id: "smtp", label: "SMTP (STARTTLS 587)" },
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
+                      {csvNotice && (
+                        <div
+                          className={`text-[12px] font-mono rounded-lg px-3 py-2 border ${
+                            csvNotice.ok
+                              ? "bg-[#4CC38A]/10 border-[#4CC38A]/25 text-[#4CC38A]"
+                              : "bg-[#E5484D]/10 border-[#E5484D]/25 text-[#E5484D]"
+                          }`}
+                        >
+                          {csvNotice.text}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex flex-wrap items-center gap-6">
+                          <ToggleSwitch
+                            id={`enabled-${p.id}`}
+                            checked={draft.enabled}
+                            onChange={(val) =>
+                              setProviderDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, enabled: val },
+                              }))
+                            }
+                            label="Enabled for sending and failover"
+                            accent="offwhite"
+                          />
+                          <ToggleSwitch
+                            id={`primary-${p.id}`}
+                            checked={draft.isActive}
+                            onChange={(val) =>
                               setProviderDrafts((prev) => ({
                                 ...prev,
                                 [p.id]: {
                                   ...draft,
-                                  publicConfig: {
-                                    ...(draft.publicConfig || {}),
-                                    transport: opt.id,
-                                    smtpHost:
-                                      draft.publicConfig?.smtpHost ||
-                                      resolveDefaultSmtpHost(p.id, draft.publicConfig?.region),
-                                    smtpPort: draft.publicConfig?.smtpPort || 587,
-                                  },
+                                  isActive: val,
+                                  enabled: val ? true : draft.enabled,
                                 },
                               }))
                             }
-                            className={`h-8 px-3 rounded-md text-[12px] font-medium cursor-pointer ${EASE_CLASS} ${
-                              currentTransport === opt.id
-                                ? "bg-[#232326] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                                : "text-[#85858B] hover:text-[#EDEDED]"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                            label="Primary active sender"
+                            accent="orange"
+                          />
+                        </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      <div>
-                        <label htmlFor={`fromName-${p.id}`} className={LABEL_CLASS}>From name</label>
-                        <input
-                          id={`fromName-${p.id}`}
-                          name={`fromName-${p.id}`}
-                          type="text"
-                          value={draft.fromName}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, fromName: e.target.value } }))
-                          }
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor={`fromEmail-${p.id}`} className={LABEL_CLASS}>From email</label>
-                        <input
-                          id={`fromEmail-${p.id}`}
-                          name={`fromEmail-${p.id}`}
-                          type="email"
-                          value={draft.fromEmail}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, fromEmail: e.target.value } }))
-                          }
-                          className={`${INPUT_CLASS} font-mono`}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor={`replyTo-${p.id}`} className={LABEL_CLASS}>Reply-to (optional)</label>
-                        <input
-                          id={`replyTo-${p.id}`}
-                          name={`replyTo-${p.id}`}
-                          type="email"
-                          value={draft.replyTo}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, replyTo: e.target.value } }))
-                          }
-                          className={`${INPUT_CLASS} font-mono`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor={`dailyLimit-${p.id}`} className={LABEL_CLASS}>Daily limit (max 50,000)</label>
-                        <input
-                          id={`dailyLimit-${p.id}`}
-                          name={`dailyLimit-${p.id}`}
-                          type="number"
-                          min={1}
-                          max={50000}
-                          value={draft.dailyLimit}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({
-                              ...prev,
-                              [p.id]: { ...draft, dailyLimit: Number(e.target.value) || 1000 },
-                            }))
-                          }
-                          className={`${INPUT_CLASS} font-mono tabular-nums`}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor={`priority-${p.id}`} className={LABEL_CLASS}>Failover priority (1 = highest)</label>
-                        <input
-                          id={`priority-${p.id}`}
-                          name={`priority-${p.id}`}
-                          type="number"
-                          min={1}
-                          max={99}
-                          value={draft.priority}
-                          onChange={(e) =>
-                            setProviderDrafts((prev) => ({
-                              ...prev,
-                              [p.id]: { ...draft, priority: Number(e.target.value) || 10 },
-                            }))
-                          }
-                          className={`${INPUT_CLASS} font-mono tabular-nums`}
-                        />
-                      </div>
-                    </div>
-
-                    {publicFields.length > 0 && (
-                      <div className={`grid grid-cols-1 ${publicFields.length > 1 ? "md:grid-cols-2" : ""} gap-3`}>
-                        {publicFields.map((field) => (
-                          <div key={field.key}>
-                            <label htmlFor={`pub-${p.id}-${field.key}`} className={LABEL_CLASS}>
-                              {field.label}
-                            </label>
-                            <input
-                              id={`pub-${p.id}-${field.key}`}
-                              name={`pub-${p.id}-${field.key}`}
-                              type="text"
-                              placeholder={field.placeholder}
-                              value={draft.publicConfig?.[field.key] || ""}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                const nextPublic = {
-                                  ...(draft.publicConfig || {}),
-                                  [field.key]: val,
-                                };
-                                if (
-                                  p.id === "aws_ses" &&
-                                  field.key === "region" &&
-                                  (!nextPublic.smtpHost ||
-                                    /^email-smtp\.[a-z0-9-]+\.amazonaws\.com$/i.test(nextPublic.smtpHost))
-                                ) {
-                                  nextPublic.smtpHost = resolveDefaultSmtpHost("aws_ses", val);
-                                }
+                        <div
+                          role="group"
+                          aria-label={`${p.displayName} transport`}
+                          className="inline-flex rounded-[10px] border border-white/[0.08] bg-[#18181B] p-1 gap-1"
+                        >
+                          {[
+                            { id: "api", label: "API (REST / IAM)" },
+                            { id: "smtp", label: "SMTP (STARTTLS 587)" },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
                                 setProviderDrafts((prev) => ({
                                   ...prev,
                                   [p.id]: {
                                     ...draft,
-                                    publicConfig: nextPublic,
-                                  },
-                                }));
-                              }}
-                              className={`${INPUT_CLASS} font-mono`}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {secretFields.length > 0 && (
-                      <div className={`grid grid-cols-1 ${secretFields.length > 1 ? "md:grid-cols-2" : ""} gap-3`}>
-                        {secretFields.map((field) => (
-                          <div key={field.key}>
-                            <label htmlFor={`sec-${p.id}-${field.key}`} className={LABEL_CLASS}>
-                              {field.label}
-                              {p.secretMasks?.[field.key] && (
-                                <span className="text-[#4CC38A] font-mono ml-2">
-                                  saved {p.secretMasks[field.key]}
-                                </span>
-                              )}
-                            </label>
-                            <input
-                              id={`sec-${p.id}-${field.key}`}
-                              name={`sec-${p.id}-${field.key}`}
-                              type={field.key === "smtpUsername" ? "text" : "password"}
-                              autoComplete={field.key === "smtpUsername" ? "off" : "new-password"}
-                              placeholder={p.secretMasks?.[field.key] ? "Leave blank to keep saved value" : field.placeholder}
-                              value={draft.secrets?.[field.key] || ""}
-                              onChange={(e) =>
-                                setProviderDrafts((prev) => ({
-                                  ...prev,
-                                  [p.id]: {
-                                    ...draft,
-                                    secrets: { ...(draft.secrets || {}), [field.key]: e.target.value },
+                                    publicConfig: {
+                                      ...(draft.publicConfig || {}),
+                                      transport: opt.id,
+                                      smtpHost:
+                                        draft.publicConfig?.smtpHost ||
+                                        resolveDefaultSmtpHost(p.id, draft.publicConfig?.region),
+                                      smtpPort: draft.publicConfig?.smtpPort || 587,
+                                    },
                                   },
                                 }))
                               }
-                              className={`${INPUT_CLASS} font-mono`}
-                            />
-                          </div>
-                        ))}
+                              className={`h-8 px-3 rounded-[6px] text-[12px] font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 ${EASE_CLASS} ${
+                                currentTransport === opt.id
+                                  ? "bg-[#232326] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                                  : "text-[#85858B] hover:text-[#EDEDED]"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    )}
 
-                    <p className="text-[12px] text-[#85858B]">{p.docsHint}</p>
+                      {publicFields.length > 0 && (
+                        <div className={`grid grid-cols-1 ${publicFields.length > 1 ? "md:grid-cols-2" : ""} gap-3`}>
+                          {publicFields.map((field) => (
+                            <div key={field.key}>
+                              <label htmlFor={`pub-${p.id}-${field.key}`} className={LABEL_CLASS}>
+                                {field.label}
+                              </label>
+                              <input
+                                id={`pub-${p.id}-${field.key}`}
+                                name={`pub-${p.id}-${field.key}`}
+                                type="text"
+                                placeholder={field.placeholder}
+                                value={draft.publicConfig?.[field.key] || ""}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const nextPublic = {
+                                    ...(draft.publicConfig || {}),
+                                    [field.key]: val,
+                                  };
+                                  if (
+                                    p.id === "aws_ses" &&
+                                    field.key === "region" &&
+                                    (!nextPublic.smtpHost ||
+                                      /^email-smtp\.[a-z0-9-]+\.amazonaws\.com$/i.test(nextPublic.smtpHost))
+                                  ) {
+                                    nextPublic.smtpHost = resolveDefaultSmtpHost("aws_ses", val);
+                                  }
+                                  setProviderDrafts((prev) => ({
+                                    ...prev,
+                                    [p.id]: {
+                                      ...draft,
+                                      publicConfig: nextPublic,
+                                    },
+                                  }));
+                                }}
+                                className={`${INPUT_CLASS} font-mono`}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="submit"
-                        disabled={busyAction === `save_${p.id}`}
-                        className={BTN_PRIMARY}
-                      >
-                        <Save size={16} strokeWidth={1.5} /> Save provider
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTestProvider(p.id)}
-                        disabled={busyAction === `test_${p.id}`}
-                        className={BTN_SECONDARY}
-                      >
-                        <CheckCircle2 size={16} strokeWidth={1.5} className="text-[#85858B]" />
-                        {busyAction === `test_${p.id}` ? "Sending..." : "Send test email"}
-                      </button>
+                      {secretFields.length > 0 && (
+                        <div className={`grid grid-cols-1 ${secretFields.length > 1 ? "md:grid-cols-2" : ""} gap-3`}>
+                          {secretFields.map((field) => (
+                            <div key={field.key}>
+                              <label htmlFor={`sec-${p.id}-${field.key}`} className={LABEL_CLASS}>
+                                {field.label}
+                                {p.secretMasks?.[field.key] && (
+                                  <span className="text-[#4CC38A] font-mono ml-2">
+                                    saved {p.secretMasks[field.key]}
+                                  </span>
+                                )}
+                              </label>
+                              <input
+                                id={`sec-${p.id}-${field.key}`}
+                                name={`sec-${p.id}-${field.key}`}
+                                type={field.key === "smtpUsername" ? "text" : "password"}
+                                autoComplete={field.key === "smtpUsername" ? "off" : "new-password"}
+                                placeholder={p.secretMasks?.[field.key] ? "Leave blank to keep saved value" : field.placeholder}
+                                value={draft.secrets?.[field.key] || ""}
+                                onChange={(e) =>
+                                  setProviderDrafts((prev) => ({
+                                    ...prev,
+                                    [p.id]: {
+                                      ...draft,
+                                      secrets: { ...(draft.secrets || {}), [field.key]: e.target.value },
+                                    },
+                                  }))
+                                }
+                                className={`${INPUT_CLASS} font-mono`}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <p className="text-[12px] text-[#85858B]">{String(p.docsHint || "").replace(/\.$/, "")}</p>
+                    </div>
+
+                    {/* Section 2: Sender & quotas */}
+                    <div className="pt-5 border-t border-white/[0.08] space-y-4">
+                      <div className="text-[12px] font-medium text-[#A1A1A6]">Sender &amp; quotas</div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor={`fromName-${p.id}`} className={LABEL_CLASS}>From name</label>
+                          <input
+                            id={`fromName-${p.id}`}
+                            name={`fromName-${p.id}`}
+                            type="text"
+                            value={draft.fromName}
+                            onChange={(e) =>
+                              setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, fromName: e.target.value } }))
+                            }
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`fromEmail-${p.id}`} className={LABEL_CLASS}>From email</label>
+                          <input
+                            id={`fromEmail-${p.id}`}
+                            name={`fromEmail-${p.id}`}
+                            type="email"
+                            value={draft.fromEmail}
+                            onChange={(e) =>
+                              setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, fromEmail: e.target.value } }))
+                            }
+                            className={`${INPUT_CLASS} font-mono`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`replyTo-${p.id}`} className={LABEL_CLASS}>Reply-to (optional)</label>
+                          <input
+                            id={`replyTo-${p.id}`}
+                            name={`replyTo-${p.id}`}
+                            type="email"
+                            value={draft.replyTo}
+                            onChange={(e) =>
+                              setProviderDrafts((prev) => ({ ...prev, [p.id]: { ...draft, replyTo: e.target.value } }))
+                            }
+                            className={`${INPUT_CLASS} font-mono`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor={`dailyLimit-${p.id}`} className={LABEL_CLASS}>Daily limit (max 50,000)</label>
+                          <input
+                            id={`dailyLimit-${p.id}`}
+                            name={`dailyLimit-${p.id}`}
+                            type="number"
+                            min={1}
+                            max={50000}
+                            value={draft.dailyLimit}
+                            onChange={(e) =>
+                              setProviderDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, dailyLimit: Number(e.target.value) || 1000 },
+                              }))
+                            }
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`priority-${p.id}`} className={LABEL_CLASS}>Failover priority (1 = highest)</label>
+                          <input
+                            id={`priority-${p.id}`}
+                            name={`priority-${p.id}`}
+                            type="number"
+                            min={1}
+                            max={99}
+                            value={draft.priority}
+                            onChange={(e) =>
+                              setProviderDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, priority: Number(e.target.value) || 10 },
+                              }))
+                            }
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2">
+                        <button
+                          type="submit"
+                          disabled={busyAction === `save_${p.id}`}
+                          className={BTN_PRIMARY}
+                        >
+                          <Save size={16} strokeWidth={1.5} /> Save provider
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTestProvider(p.id)}
+                          disabled={busyAction === `test_${p.id}`}
+                          className={BTN_SECONDARY}
+                        >
+                          <CheckCircle2 size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                          {busyAction === `test_${p.id}` ? "Sending..." : "Send test email"}
+                        </button>
+                      </div>
                     </div>
                   </form>
                 )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ==================================== */}
+      {/* 6. BRAND, CEO SIGNATURE & FOOTER     */}
+      {/* ==================================== */}
+      {subTab === "brand" && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+          <div className="space-y-6">
+            {/* Small Signature Card */}
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h4 className="text-[15px] font-medium text-[#EDEDED]">Small signature</h4>
+                  <p className="text-[12px] text-[#85858B]">
+                    Subtle sign-off below the CTA on every campaign, flow, and abandoned checkout email
+                  </p>
+                </div>
+                <ToggleSwitch
+                  id="brand-show-ceo-sig"
+                  checked={brandDraft.showCeoSignature}
+                  onChange={(val) => setBrandDraft((p) => ({ ...p, showCeoSignature: val }))}
+                  label="Include signature"
+                  accent="orange"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="brand-ceo-signoff" className={LABEL_CLASS}>Sign-off</label>
+                  <input
+                    id="brand-ceo-signoff"
+                    type="text"
+                    value={brandDraft.ceoSignoff}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, ceoSignoff: e.target.value }))}
+                    placeholder="Warm regards,"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-ceo-name" className={LABEL_CLASS}>Signature name</label>
+                  <input
+                    id="brand-ceo-name"
+                    type="text"
+                    value={brandDraft.ceoName}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, ceoName: e.target.value }))}
+                    placeholder="The 0Machine Team"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="brand-ceo-title" className={LABEL_CLASS}>Signature subtitle</label>
+                  <input
+                    id="brand-ceo-title"
+                    type="text"
+                    value={brandDraft.ceoTitle}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, ceoTitle: e.target.value }))}
+                    placeholder="COOLDELO LABS LLC"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="brand-ceo-note" className={LABEL_CLASS}>Short note (optional)</label>
+                  <input
+                    id="brand-ceo-note"
+                    type="text"
+                    value={brandDraft.ceoNote}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, ceoNote: e.target.value }))}
+                    placeholder="Built by makers, for makers"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Company & Footer Card */}
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-[15px] font-medium text-[#EDEDED]">Company &amp; footer</h4>
+                  <span className="font-mono text-[12px] text-[#85858B]">CAN-SPAM</span>
+                </div>
+                <p className="text-[12px] text-[#85858B]">
+                  Mailing address, WhatsApp button, and support details included in every marketing email footer
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label htmlFor="brand-love-line" className={LABEL_CLASS}>Closing love line</label>
+                  <input
+                    id="brand-love-line"
+                    type="text"
+                    value={brandDraft.loveLine}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, loveLine: e.target.value }))}
+                    placeholder="Sent with love from 0Machine"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-company-name" className={LABEL_CLASS}>Legal company name</label>
+                  <input
+                    id="brand-company-name"
+                    type="text"
+                    value={brandDraft.companyName}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, companyName: e.target.value }))}
+                    placeholder="COOLDELO LABS LLC"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-name" className={LABEL_CLASS}>Brand name</label>
+                  <input
+                    id="brand-name"
+                    type="text"
+                    value={brandDraft.brandName}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, brandName: e.target.value }))}
+                    placeholder="0Machine"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="brand-addr1" className={LABEL_CLASS}>Street address</label>
+                  <input
+                    id="brand-addr1"
+                    type="text"
+                    value={brandDraft.addressLine1}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, addressLine1: e.target.value }))}
+                    placeholder="1209 Mountain Rd Pl NE, Ste R"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="brand-addr2" className={LABEL_CLASS}>City, State, ZIP, Country</label>
+                  <input
+                    id="brand-addr2"
+                    type="text"
+                    value={brandDraft.addressLine2}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, addressLine2: e.target.value }))}
+                    placeholder="Albuquerque, NM 87110, United States"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-support-email" className={LABEL_CLASS}>Support email</label>
+                  <input
+                    id="brand-support-email"
+                    type="email"
+                    value={brandDraft.supportEmail}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, supportEmail: e.target.value }))}
+                    placeholder="support@0machine.com"
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-support-phone" className={LABEL_CLASS}>Support phone</label>
+                  <input
+                    id="brand-support-phone"
+                    type="text"
+                    value={brandDraft.supportPhone}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, supportPhone: e.target.value }))}
+                    placeholder="+1 (917) 814-3657"
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-whatsapp-label" className={LABEL_CLASS}>WhatsApp button label</label>
+                  <input
+                    id="brand-whatsapp-label"
+                    type="text"
+                    value={brandDraft.whatsappLabel}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, whatsappLabel: e.target.value }))}
+                    placeholder="Contact us via WhatsApp"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="brand-whatsapp-url" className={LABEL_CLASS}>WhatsApp link</label>
+                  <input
+                    id="brand-whatsapp-url"
+                    type="text"
+                    value={brandDraft.whatsappUrl}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, whatsappUrl: e.target.value }))}
+                    placeholder="https://wa.me/19178143657"
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="brand-website" className={LABEL_CLASS}>Website URL</label>
+                  <input
+                    id="brand-website"
+                    type="url"
+                    value={brandDraft.websiteUrl}
+                    onChange={(e) => setBrandDraft((p) => ({ ...p, websiteUrl: e.target.value }))}
+                    placeholder="https://www.0machine.com"
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-4 border-t border-white/[0.08]">
+                <div className="flex-1 sm:max-w-xs">
+                  <label htmlFor="brand-test-email" className={LABEL_CLASS}>Test recipient</label>
+                  <input
+                    id="brand-test-email"
+                    type="email"
+                    value={testEmailTarget}
+                    onChange={(e) => setTestEmailTarget(e.target.value)}
+                    placeholder="you@domain.com"
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleSendDraftTest(brandPreviewSample)}
+                    disabled={busyAction === "send_test"}
+                    className={BTN_SECONDARY}
+                  >
+                    <Mail size={16} strokeWidth={1.5} className="text-[#85858B]" /> Send test
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveBrandSettings}
+                    disabled={busyAction === "save_brand"}
+                    className={BTN_PRIMARY}
+                  >
+                    <Save size={16} strokeWidth={1.5} />
+                    {busyAction === "save_brand" ? "Saving..." : "Save brand & footer"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <InboxPreviewFrame
+            fromName={activeFromName}
+            fromEmail={activeFromEmail}
+            draft={brandPreviewSample}
+            brand={brandDraft}
+            title="Brand Footer & CEO Signature Live Preview"
+            heightClass="h-[640px]"
+            className="xl:sticky xl:top-20"
+          />
         </div>
       )}
     </div>

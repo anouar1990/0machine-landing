@@ -151,6 +151,7 @@ Return ONLY a valid JSON object (no markdown fences, no commentary) with EXACT k
 Rules:
 - Be concise, warm, authentic, maker-to-maker (NO spammy words like "FREE!!!", NO ALL CAPS screaming, NO robotic fluff).
 - Keep bodyParagraphs to 3–4 short punchy paragraphs.
+- Do NOT include a sign-off, CEO signature, or company address footer in bodyParagraphs — the 0Machine template appends the CEO signature and company footer automatically.
 - Prefer direct links on 0machine.com or app.0machine.com.`;
 
   const userPrompt = `Campaign goal: ${goal}

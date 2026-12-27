@@ -73,6 +73,115 @@ export function buildUnsubscribeUrl(email, baseUrl = 'https://www.0machine.com')
   return `${cleanBase}/api/email/unsubscribe?email=${encodeURIComponent(normalized)}&token=${encodeURIComponent(token)}`;
 }
 
+export const DEFAULT_EMAIL_BRAND = {
+  companyName: 'COOLDELO LABS LLC',
+  brandName: '0Machine',
+  tagline: 'Plan it. Cut it. Profit.',
+  addressLine1: '1209 Mountain Rd Pl NE, Ste R',
+  addressLine2: 'Albuquerque, NM 87110, United States',
+  supportEmail: 'support@0machine.com',
+  supportPhone: '+1 (917) 814-3657',
+  whatsappUrl: 'https://wa.me/19178143657',
+  whatsappLabel: 'Contact us via WhatsApp',
+  websiteUrl: 'https://www.0machine.com',
+  showCeoSignature: true,
+  ceoSignoff: 'Warm regards,',
+  ceoName: 'The 0Machine Team',
+  ceoTitle: 'COOLDELO LABS LLC',
+  ceoNote: '',
+  loveLine: 'Sent with love from 0Machine',
+};
+
+function sanitizeWhatsappUrl(rawUrl, fallback = DEFAULT_EMAIL_BRAND.whatsappUrl) {
+  if (rawUrl === undefined || rawUrl === null) return fallback;
+  const candidate = String(rawUrl).trim();
+  if (!candidate) return '';
+  if (/^\+?[\d\s().-]{7,20}$/.test(candidate)) {
+    const digits = candidate.replace(/\D/g, '');
+    return digits ? `https://wa.me/${digits}` : fallback;
+  }
+  return sanitizeCtaUrl(candidate, fallback);
+}
+
+function clampText(value, fallback, maxLen) {
+  if (value === undefined || value === null) return fallback;
+  return String(value).trim().slice(0, maxLen);
+}
+
+export function normalizeBrandProfile(input = {}) {
+  const src = input && typeof input === 'object' ? input : {};
+  const rawShowSig =
+    src.showCeoSignature !== undefined
+      ? src.showCeoSignature
+      : src.show_ceo_signature !== undefined
+      ? src.show_ceo_signature
+      : DEFAULT_EMAIL_BRAND.showCeoSignature;
+
+  const rawSupportEmail = src.supportEmail ?? src.support_email;
+  const validSupportEmail =
+    rawSupportEmail !== undefined && rawSupportEmail !== null
+      ? normalizeEmail(rawSupportEmail) || DEFAULT_EMAIL_BRAND.supportEmail
+      : DEFAULT_EMAIL_BRAND.supportEmail;
+
+  const rawWebsite = src.websiteUrl ?? src.website_url;
+  const validWebsiteUrl =
+    rawWebsite !== undefined && rawWebsite !== null
+      ? sanitizeCtaUrl(rawWebsite, DEFAULT_EMAIL_BRAND.websiteUrl)
+      : DEFAULT_EMAIL_BRAND.websiteUrl;
+
+  const rawWhatsappUrl = src.whatsappUrl ?? src.whatsapp_url;
+  const validWhatsappUrl = sanitizeWhatsappUrl(rawWhatsappUrl, DEFAULT_EMAIL_BRAND.whatsappUrl);
+
+  return {
+    companyName:
+      clampText(src.companyName ?? src.company_name, DEFAULT_EMAIL_BRAND.companyName, 120) ||
+      DEFAULT_EMAIL_BRAND.companyName,
+    brandName:
+      clampText(src.brandName ?? src.brand_name, DEFAULT_EMAIL_BRAND.brandName, 80) ||
+      DEFAULT_EMAIL_BRAND.brandName,
+    tagline: clampText(src.tagline, DEFAULT_EMAIL_BRAND.tagline, 120),
+    addressLine1:
+      clampText(src.addressLine1 ?? src.address_line1, DEFAULT_EMAIL_BRAND.addressLine1, 160) ||
+      DEFAULT_EMAIL_BRAND.addressLine1,
+    addressLine2: clampText(
+      src.addressLine2 ?? src.address_line2,
+      DEFAULT_EMAIL_BRAND.addressLine2,
+      160
+    ),
+    supportEmail: validSupportEmail,
+    supportPhone: clampText(
+      src.supportPhone ?? src.support_phone,
+      DEFAULT_EMAIL_BRAND.supportPhone,
+      40
+    ),
+    whatsappUrl: validWhatsappUrl,
+    whatsappLabel:
+      clampText(src.whatsappLabel ?? src.whatsapp_label, DEFAULT_EMAIL_BRAND.whatsappLabel, 60) ||
+      DEFAULT_EMAIL_BRAND.whatsappLabel,
+    websiteUrl: validWebsiteUrl,
+    showCeoSignature: rawShowSig === false || rawShowSig === 'false' ? false : true,
+    ceoSignoff: clampText(src.ceoSignoff ?? src.ceo_signoff, DEFAULT_EMAIL_BRAND.ceoSignoff, 60),
+    ceoName:
+      clampText(src.ceoName ?? src.ceo_name, DEFAULT_EMAIL_BRAND.ceoName, 80) ||
+      DEFAULT_EMAIL_BRAND.ceoName,
+    ceoTitle: clampText(src.ceoTitle ?? src.ceo_title, DEFAULT_EMAIL_BRAND.ceoTitle, 100),
+    ceoNote: clampText(src.ceoNote ?? src.ceo_note, DEFAULT_EMAIL_BRAND.ceoNote, 140),
+    loveLine:
+      clampText(src.loveLine ?? src.love_line, DEFAULT_EMAIL_BRAND.loveLine, 120) ||
+      DEFAULT_EMAIL_BRAND.loveLine,
+  };
+}
+
+export function getInitials(name) {
+  const parts = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return '0M';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function renderBrandedEmail({
   subject = '0Machine Workshop Update',
   previewText = '',
@@ -84,7 +193,14 @@ export function renderBrandedEmail({
   firstName = '',
   toEmail = '',
   baseUrl = 'https://www.0machine.com',
+  brand = null,
+  logoUrl = '',
 } = {}) {
+  const b = normalizeBrandProfile(brand || {});
+  const cleanBase = String(baseUrl || 'https://www.0machine.com').replace(/\/+$/, '');
+  const resolvedLogoUrl = logoUrl
+    ? sanitizeCtaUrl(logoUrl, `${cleanBase}/logo.png`)
+    : `${cleanBase}/logo.png`;
   const finalSubject = personalizeText(subject, { firstName });
   const finalPreview = personalizeText(previewText, { firstName });
   const finalBadge = personalizeText(badge, { firstName });
@@ -103,18 +219,44 @@ export function renderBrandedEmail({
     .map((p) => personalizeText(p, { firstName }).trim())
     .filter(Boolean);
 
-  const unsubscribeUrl = toEmail ? buildUnsubscribeUrl(toEmail, baseUrl) : `${baseUrl}/api/email/unsubscribe`;
+  const unsubscribeUrl = toEmail ? buildUnsubscribeUrl(toEmail, cleanBase) : `${cleanBase}/api/email/unsubscribe`;
+  const privacyUrl = `${cleanBase}/privacy`;
+  const termsUrl = `${cleanBase}/terms`;
 
   const paragraphHtml = personalizedParagraphs
     .map(
       (p) =>
-        `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#CBD5E1;">${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`
+        `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#CBD5E1;">${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`
     )
     .join('\n');
 
   const preheaderHtml = finalPreview
     ? `<div style="display:none;font-size:1px;color:#111113;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">${escapeHtml(finalPreview)}</div>`
     : '';
+
+  const ceoSignatureHtml = b.showCeoSignature
+    ? `
+              <p style="margin:20px 0 0;padding-top:14px;border-top:1px solid #27272A;font-size:11px;line-height:1.5;color:#85858B;">
+                ${b.ceoSignoff ? `${escapeHtml(b.ceoSignoff)}<br/>` : ''}
+                <span style="font-style:italic;font-weight:600;font-size:12px;color:#E4E4E7;">${escapeHtml(b.ceoName)}</span>${b.ceoTitle ? ` <span style="color:#6B6B73;">&middot; ${escapeHtml(b.ceoTitle)}</span>` : ''}${b.ceoNote ? `<br/><span style="font-size:10px;color:#6B6B73;">${escapeHtml(b.ceoNote)}</span>` : ''}
+              </p>`
+    : '';
+
+  const whatsappButtonHtml = b.whatsappUrl
+    ? `
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:10px auto 12px;">
+                <tr>
+                  <td style="border-radius:8px;background-color:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.35);">
+                    <a href="${escapeHtml(b.whatsappUrl)}" target="_blank" style="display:inline-block;padding:7px 14px;font-size:11px;font-weight:600;color:#4ADE80;text-decoration:none;border-radius:8px;">
+                      ${escapeHtml(b.whatsappLabel || 'Contact us via WhatsApp')} &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>`
+    : '';
+
+  const addressHtml = `${escapeHtml(b.addressLine1)}${b.addressLine2 ? `, ${escapeHtml(b.addressLine2)}` : ''}`;
+  const phoneHtml = b.supportPhone ? ` &middot; ${escapeHtml(b.supportPhone)}` : '';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -125,19 +267,19 @@ export function renderBrandedEmail({
 </head>
 <body style="margin:0;padding:0;background-color:#111113;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   ${preheaderHtml}
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#111113;padding:32px 16px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#111113;padding:28px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#18181B;border:1px solid #27272A;border-radius:18px;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#18181B;border:1px solid #27272A;border-radius:16px;overflow:hidden;">
           <tr>
-            <td style="padding:28px 32px 20px;border-bottom:1px solid #27272A;">
+            <td style="padding:20px 28px;border-bottom:1px solid #27272A;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td style="font-size:20px;font-weight:900;letter-spacing:1px;color:#FFFFFF;">
-                    <span style="color:#FE7733;">0</span>MACHINE
+                  <td>
+                    <img src="${escapeHtml(resolvedLogoUrl)}" alt="${escapeHtml(b.brandName)}" height="26" style="display:block;height:26px;width:auto;border:0;" />
                   </td>
                   <td align="right">
-                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:rgba(254,119,51,0.14);border:1px solid rgba(254,119,51,0.35);color:#FE7733;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">
+                    <span style="display:inline-block;padding:4px 9px;border-radius:999px;background-color:rgba(254,119,51,0.14);border:1px solid rgba(254,119,51,0.35);color:#FE7733;font-size:9px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">
                       ${escapeHtml(finalBadge)}
                     </span>
                   </td>
@@ -146,33 +288,40 @@ export function renderBrandedEmail({
             </td>
           </tr>
           <tr>
-            <td style="padding:32px;">
-              <h1 style="margin:0 0 18px;font-size:24px;line-height:1.25;font-weight:800;color:#FFFFFF;">
+            <td style="padding:26px 28px;">
+              <h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;font-weight:800;color:#FFFFFF;">
                 ${escapeHtml(finalHeadline)}
               </h1>
               ${paragraphHtml}
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 8px;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:22px 0 4px;">
                 <tr>
-                  <td style="border-radius:12px;background-color:#FE7733;">
-                    <a href="${escapeHtml(safeCtaUrl)}" target="_blank" style="display:inline-block;padding:14px 26px;font-size:14px;font-weight:700;color:#111113;text-decoration:none;border-radius:12px;">
+                  <td style="border-radius:10px;background-color:#FE7733;">
+                    <a href="${escapeHtml(safeCtaUrl)}" target="_blank" style="display:inline-block;padding:12px 22px;font-size:13px;font-weight:700;color:#111113;text-decoration:none;border-radius:10px;">
                       ${escapeHtml(finalCtaLabel)}
                     </a>
                   </td>
                 </tr>
-              </table>
+              </table>${ceoSignatureHtml}
             </td>
           </tr>
           <tr>
-            <td style="padding:20px 32px 26px;background-color:#111113;border-top:1px solid #27272A;text-align:center;">
-              <p style="margin:0 0 6px;font-size:12px;color:#A1A1AA;">
-                <strong style="color:#FAFAFA;">Cut the Beaver · 0Machine Workshop OS</strong> — Plan it. Cut it. Profit.
+            <td style="padding:18px 26px 20px;background-color:#111113;border-top:1px solid #27272A;text-align:center;">
+              <p style="margin:0 0 6px;font-size:11px;font-weight:600;color:#E4E4E7;">
+                <span style="color:#FE7733;">&#9829;</span> ${escapeHtml(b.loveLine)}
+              </p>${whatsappButtonHtml}
+              <p style="margin:0 0 5px;font-size:10px;line-height:1.5;color:#71717A;">
+                <strong style="color:#A1A1A6;">${escapeHtml(b.companyName)}</strong> &middot; ${addressHtml}
               </p>
-              <p style="margin:0 0 10px;font-size:11px;color:#71717A;">
-                Questions? Reply directly or write <a href="mailto:0machine@cooldelo.com" style="color:#FE7733;text-decoration:none;">0machine@cooldelo.com</a>
+              <p style="margin:0 0 8px;font-size:10px;line-height:1.5;color:#71717A;">
+                Questions? <a href="mailto:${escapeHtml(b.supportEmail)}" style="color:#FE7733;text-decoration:none;">${escapeHtml(b.supportEmail)}</a>${phoneHtml}
               </p>
-              <p style="margin:0;font-size:11px;color:#52525B;">
-                <a href="${escapeHtml(safeCtaUrl)}" style="color:#71717A;text-decoration:underline;">Visit 0Machine</a>
-                &nbsp;·&nbsp;
+              <p style="margin:0;font-size:10px;color:#52525B;">
+                <a href="${escapeHtml(b.websiteUrl)}" style="color:#71717A;text-decoration:underline;">Visit ${escapeHtml(b.brandName)}</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${escapeHtml(privacyUrl)}" style="color:#71717A;text-decoration:underline;">Privacy</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${escapeHtml(termsUrl)}" style="color:#71717A;text-decoration:underline;">Terms</a>
+                &nbsp;&middot;&nbsp;
                 <a href="${escapeHtml(unsubscribeUrl)}" style="color:#71717A;text-decoration:underline;">Unsubscribe in 1 click</a>
               </p>
             </td>
@@ -184,14 +333,31 @@ export function renderBrandedEmail({
 </body>
 </html>`;
 
+  const ceoTextParts = b.showCeoSignature
+    ? [
+        '',
+        ...(b.ceoSignoff ? [b.ceoSignoff] : []),
+        b.ceoTitle ? `${b.ceoName} · ${b.ceoTitle}` : b.ceoName,
+        ...(b.ceoNote ? [b.ceoNote] : []),
+      ]
+    : [];
+
+  const textAddress = [b.addressLine1, b.addressLine2].filter(Boolean).join(', ');
+  const textSupport = b.supportPhone ? `${b.supportEmail} | ${b.supportPhone}` : b.supportEmail;
+
   const textParts = [
     `${finalHeadline}`,
     '',
     ...personalizedParagraphs.map((p) => `${p}\n`),
     `${finalCtaLabel} ${safeCtaUrl}`,
+    ...ceoTextParts,
     '',
     '---',
-    'Cut the Beaver · 0Machine Workshop OS — Plan it. Cut it. Profit.',
+    b.loveLine,
+    ...(b.whatsappUrl ? [`WhatsApp: ${b.whatsappUrl}`] : []),
+    `${b.companyName} · ${textAddress}`,
+    `Support: ${textSupport}`,
+    `Website: ${b.websiteUrl}`,
     `Unsubscribe: ${unsubscribeUrl}`,
   ];
 

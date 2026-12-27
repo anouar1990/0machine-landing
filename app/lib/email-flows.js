@@ -1,5 +1,24 @@
-import { normalizeEmail, renderBrandedEmail } from './email-templates.js';
+import { normalizeBrandProfile, normalizeEmail, renderBrandedEmail } from './email-templates.js';
 import { sendWithProviderFailover } from './email-providers.js';
+
+export async function loadEmailBrandSettings(supabaseAdmin) {
+  if (!supabaseAdmin) return normalizeBrandProfile({});
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('email_brand_settings')
+      .select('*')
+      .eq('id', 'default')
+      .maybeSingle();
+    if (error) {
+      console.warn('[EMAIL BRAND] Using default brand settings:', error.message);
+      return normalizeBrandProfile({});
+    }
+    return normalizeBrandProfile(data || {});
+  } catch (err) {
+    console.warn('[EMAIL BRAND] Using default brand settings:', err?.message || err);
+    return normalizeBrandProfile({});
+  }
+}
 
 const INSERT_CHUNK_SIZE = 500;
 
@@ -426,6 +445,7 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 40 } 
     .in('email', uniqueEmails);
 
   const contactMap = new Map((contactRows || []).map((c) => [c.email, c]));
+  const brand = await loadEmailBrandSettings(supabaseAdmin);
 
   let sent = 0;
   let failed = 0;
@@ -458,6 +478,7 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 40 } 
           ctaUrl: payload.ctaUrl || 'https://app.0machine.com',
           firstName: payload.firstName || contact?.first_name || '',
           toEmail: item.to_email,
+          brand,
         });
 
         const nextAttempts = Number(item.attempts || 0) + 1;
