@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
-import { sendSubscriptionReceiptEmail } from './email';
+import { sendSubscriptionReceiptEmail } from './email.js';
 import {
   assertSafeStripeConfig,
   assertSafeSupabaseConfig,

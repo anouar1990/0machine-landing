@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import EmailStudioPanel from "./EmailStudioPanel";
 import {
   Users,
   Mail,
@@ -38,6 +39,7 @@ import {
   Lock,
   Bell,
   Volume2,
+  Send,
 } from "lucide-react";
 
 const ADMIN_EMAILS = [
@@ -124,6 +126,7 @@ const VALID_TABS = [
   "gateways",
   "ai_wallet",
   "discounts",
+  "email_studio",
   "analytics",
   "funnel",
   "designs",
@@ -1886,6 +1889,11 @@ export default function AdminDashboard() {
           label: "Discounts & Promos",
           icon: Tag,
           badge: activeStripePromosCount,
+        },
+        {
+          id: "email_studio",
+          label: "Email Studio",
+          icon: Send,
         },
       ],
     },
@@ -4149,6 +4157,17 @@ export default function AdminDashboard() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ========================================== */}
+          {/* EMAIL STUDIO TAB (6 PROVIDERS + FLOWS + AI) */}
+          {/* ========================================== */}
+          {activeTab === "email_studio" && (
+            <EmailStudioPanel
+              accessToken={session?.access_token || ""}
+              adminEmail={session?.user?.email || ""}
+              showNotification={showNotification}
+            />
           )}
 
           {/* ========================================== */}

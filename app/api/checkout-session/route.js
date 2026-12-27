@@ -14,6 +14,7 @@ import {
   resolveCanonicalStripePrice,
   resolveSafeCheckoutOrigin,
 } from '../../lib/checkout-security';
+import { recordCheckoutAttempt } from '../../lib/email-flows.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -217,6 +218,16 @@ export async function POST(req) {
         }
 
         const session = await stripe.checkout.sessions.create(sessionParams);
+        if (verifiedUserEmail) {
+          await recordCheckoutAttempt(supabaseAdmin, {
+            sessionId: session.id,
+            userId: verifiedUserId,
+            email: verifiedUserEmail,
+            planKey: aiPack.id,
+            amountUsd: aiPack.amountUsd,
+            checkoutUrl: session.url || '',
+          }).catch((e) => console.warn('[CHECKOUT] Abandoned checkout tracking warning:', e?.message || e));
+        }
         return NextResponse.json(
           { url: session.url, sessionId: session.id, credits: aiPack.credits, provider: 'stripe' },
           { headers: responseHeaders }
@@ -258,6 +269,16 @@ export async function POST(req) {
       }
 
       const session = await stripe.checkout.sessions.create(subSessionParams);
+      if (verifiedUserEmail) {
+        await recordCheckoutAttempt(supabaseAdmin, {
+          sessionId: session.id,
+          userId: verifiedUserId,
+          email: verifiedUserEmail,
+          planKey: subItem.key,
+          amountUsd: subItem.amountUsd,
+          checkoutUrl: session.url || '',
+        }).catch((e) => console.warn('[CHECKOUT] Abandoned checkout tracking warning:', e?.message || e));
+      }
       return NextResponse.json(
         { url: session.url, sessionId: session.id, provider: 'stripe' },
         { headers: responseHeaders }

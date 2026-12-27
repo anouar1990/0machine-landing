@@ -10,6 +10,10 @@ import {
 import { sendMetaCapiPurchase } from '../../../lib/meta-capi.js';
 import { sendSaleChaChingPush } from '../../../lib/pushover-alerts.js';
 import { sendSaleChaChingBark } from '../../../lib/bark-alerts.js';
+import {
+  handleCheckoutExpired,
+  markCheckoutRecovered,
+} from '../../../lib/email-flows.js';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -244,6 +248,12 @@ export async function POST(req) {
 
           // Send confirmation receipt email atomically (at most once across webhook + verify-session)
           if (customerEmail) {
+            await markCheckoutRecovered(supabaseAdmin, {
+              sessionId: session.id,
+              email: customerEmail,
+            }).catch((recErr) => {
+              console.warn('[STRIPE WEBHOOK] Mark checkout recovered warning:', recErr?.message || recErr);
+            });
             const receiptKey = `stripe_sub_${session.invoice || subscriptionId || session.id}`;
             await sendSubscriptionReceiptOnce(supabaseAdmin, receiptKey, {
               userEmail: customerEmail,
@@ -338,6 +348,15 @@ export async function POST(req) {
             });
           }
 
+          if (customerEmail) {
+            await markCheckoutRecovered(supabaseAdmin, {
+              sessionId: session.id,
+              email: customerEmail,
+            }).catch((recErr) => {
+              console.warn('[STRIPE WEBHOOK] Mark AI checkout recovered warning:', recErr?.message || recErr);
+            });
+          }
+
           const customerId = typeof session.customer === 'object' ? session.customer?.id : session.customer;
           if (customerId) {
             try {
@@ -356,6 +375,22 @@ export async function POST(req) {
             `[STRIPE WEBHOOK] Ignoring non-AI one-time payment session ${session.id} (type: ${session.metadata?.type || 'none'}).`
           );
         }
+        break;
+      }
+
+      case 'checkout.session.expired': {
+        const session = event.data.object;
+        const customerEmail =
+          session.customer_details?.email ||
+          session.customer_email ||
+          session.metadata?.userEmail ||
+          '';
+        await handleCheckoutExpired(supabaseAdmin, {
+          sessionId: session.id,
+          email: customerEmail,
+        }).catch((expErr) => {
+          console.warn('[STRIPE WEBHOOK] Checkout expired email flow warning:', expErr?.message || expErr);
+        });
         break;
       }
 
