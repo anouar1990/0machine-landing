@@ -1,5 +1,7 @@
 import { SESClient, SendRawEmailCommand } from '@aws-sdk/client-ses';
+import nodemailer from 'nodemailer';
 import { decryptGatewaySecrets } from './payment-vault.js';
+import { resolveDefaultSmtpHost } from './smtp-csv-parser.js';
 
 export const EMAIL_PROVIDER_IDS = [
   'aws_ses',
@@ -20,12 +22,16 @@ export const EMAIL_PROVIDER_CATALOG = {
     secretFields: [
       { key: 'accessKeyId', label: 'AWS Access Key ID', placeholder: 'AKIA...' },
       { key: 'secretAccessKey', label: 'AWS Secret Access Key', placeholder: 'Secret key' },
+      { key: 'smtpUsername', label: 'SMTP Username', placeholder: 'AKIA...' },
+      { key: 'smtpPassword', label: 'SMTP Password', placeholder: 'SMTP password' },
     ],
     publicFields: [
       { key: 'region', label: 'AWS Region', placeholder: 'us-east-1' },
+      { key: 'smtpHost', label: 'SMTP Host', placeholder: 'email-smtp.us-east-1.amazonaws.com' },
+      { key: 'smtpPort', label: 'SMTP Port', placeholder: '587' },
     ],
     defaultDailyLimit: 50000,
-    docsHint: 'Verify your sending domain (SPF + DKIM) in AWS SES before blasting 4,000 past buyers.',
+    docsHint: 'Upload your AWS SES SMTP credentials.csv (port 587 STARTTLS) or IAM access keys, and verify your sending domain (SPF + DKIM).',
   },
   resend: {
     id: 'resend',
@@ -33,8 +39,13 @@ export const EMAIL_PROVIDER_CATALOG = {
     description: 'Developer-first transactional & broadcast email API with clean deliverability.',
     secretFields: [
       { key: 'apiKey', label: 'Resend API Key', placeholder: 're_...' },
+      { key: 'smtpUsername', label: 'SMTP Username', placeholder: 'resend' },
+      { key: 'smtpPassword', label: 'SMTP Password', placeholder: 're_...' },
     ],
-    publicFields: [],
+    publicFields: [
+      { key: 'smtpHost', label: 'SMTP Host', placeholder: 'smtp.resend.com' },
+      { key: 'smtpPort', label: 'SMTP Port', placeholder: '587' },
+    ],
     defaultDailyLimit: 3000,
     docsHint: 'Use a verified sender domain in Resend (e.g. hello@mail.0machine.com).',
   },
@@ -44,8 +55,13 @@ export const EMAIL_PROVIDER_CATALOG = {
     description: 'Brevo (Sendinblue) transactional SMTP API with generous European/global throughput.',
     secretFields: [
       { key: 'apiKey', label: 'Brevo API Key (v3)', placeholder: 'xkeysib-...' },
+      { key: 'smtpUsername', label: 'SMTP Username', placeholder: 'your-login@smtp-brevo.com' },
+      { key: 'smtpPassword', label: 'SMTP Password', placeholder: 'xsmtpsib-...' },
     ],
-    publicFields: [],
+    publicFields: [
+      { key: 'smtpHost', label: 'SMTP Host', placeholder: 'smtp-relay.brevo.com' },
+      { key: 'smtpPort', label: 'SMTP Port', placeholder: '587' },
+    ],
     defaultDailyLimit: 10000,
     docsHint: 'Create an API key under Brevo SMTP & API settings.',
   },
@@ -55,8 +71,13 @@ export const EMAIL_PROVIDER_CATALOG = {
     description: 'Twilio SendGrid Mail Send v3 API for scalable campaign & transactional delivery.',
     secretFields: [
       { key: 'apiKey', label: 'SendGrid API Key', placeholder: 'SG....' },
+      { key: 'smtpUsername', label: 'SMTP Username', placeholder: 'apikey' },
+      { key: 'smtpPassword', label: 'SMTP Password', placeholder: 'SG....' },
     ],
-    publicFields: [],
+    publicFields: [
+      { key: 'smtpHost', label: 'SMTP Host', placeholder: 'smtp.sendgrid.net' },
+      { key: 'smtpPort', label: 'SMTP Port', placeholder: '587' },
+    ],
     defaultDailyLimit: 10000,
     docsHint: 'Grant Mail Send permission when generating your SendGrid API key.',
   },
@@ -66,9 +87,13 @@ export const EMAIL_PROVIDER_CATALOG = {
     description: 'Ultra-fast transactional email delivery with top inbox placement.',
     secretFields: [
       { key: 'serverToken', label: 'Postmark Server Token', placeholder: 'xxxxxxxx-xxxx-...' },
+      { key: 'smtpUsername', label: 'SMTP Username', placeholder: 'Server token' },
+      { key: 'smtpPassword', label: 'SMTP Password', placeholder: 'Server token' },
     ],
     publicFields: [
       { key: 'messageStream', label: 'Message Stream (optional)', placeholder: 'outbound' },
+      { key: 'smtpHost', label: 'SMTP Host', placeholder: 'smtp.postmarkapp.com' },
+      { key: 'smtpPort', label: 'SMTP Port', placeholder: '587' },
     ],
     defaultDailyLimit: 10000,
     docsHint: 'Use a broadcast stream for bulk offers or outbound for transactional alerts.',
@@ -79,10 +104,14 @@ export const EMAIL_PROVIDER_CATALOG = {
     description: 'Flexible bulk & transactional email API supporting US and EU endpoints.',
     secretFields: [
       { key: 'apiKey', label: 'Mailgun API Key', placeholder: 'key-...' },
+      { key: 'smtpUsername', label: 'SMTP Username', placeholder: 'postmaster@mail.0machine.com' },
+      { key: 'smtpPassword', label: 'SMTP Password', placeholder: 'SMTP password' },
     ],
     publicFields: [
       { key: 'domain', label: 'Mailgun Domain', placeholder: 'mail.0machine.com' },
       { key: 'region', label: 'Region (us or eu)', placeholder: 'us' },
+      { key: 'smtpHost', label: 'SMTP Host', placeholder: 'smtp.mailgun.org' },
+      { key: 'smtpPort', label: 'SMTP Port', placeholder: '587' },
     ],
     defaultDailyLimit: 10000,
     docsHint: 'Enter your verified Mailgun sending domain (e.g. mail.0machine.com).',
@@ -100,78 +129,128 @@ export function resolveProviderSecrets(row) {
   const stored = row?.encrypted_secrets ? decryptGatewaySecrets(row.encrypted_secrets) : {};
   const id = row?.id;
   const publicConfig = row?.public_config && typeof row.public_config === 'object' ? row.public_config : {};
+  const regionDefault = id === 'mailgun'
+    ? publicConfig.region || process.env.MAILGUN_REGION || 'us'
+    : publicConfig.region || process.env.AWS_REGION || 'us-east-1';
+
+  const smtpUsername =
+    stored.smtpUsername ||
+    (id === 'aws_ses' ? process.env.AWS_SES_SMTP_USERNAME || '' : '');
+  const smtpPassword =
+    stored.smtpPassword ||
+    (id === 'aws_ses' ? process.env.AWS_SES_SMTP_PASSWORD || '' : '');
+  const smtpHost =
+    String(publicConfig.smtpHost || '').trim() ||
+    resolveDefaultSmtpHost(id, regionDefault);
+  const parsedPort = parseInt(publicConfig.smtpPort, 10);
+  const smtpPort = [25, 465, 587, 2525].includes(parsedPort) ? parsedPort : 587;
+  const hasSmtp = Boolean(smtpUsername && smtpPassword && smtpHost);
+  const preferredTransport = publicConfig.transport === 'smtp' ? 'smtp' : 'api';
+
+  const finalize = ({ apiSecrets, extraPublic = {}, hasApi, envFallbackReady }) => {
+    const isConfigured = hasApi || hasSmtp;
+    const activeTransport =
+      preferredTransport === 'smtp' && hasSmtp
+        ? 'smtp'
+        : hasApi
+        ? 'api'
+        : hasSmtp
+        ? 'smtp'
+        : preferredTransport;
+    return {
+      secrets: {
+        ...apiSecrets,
+        ...(smtpUsername ? { smtpUsername } : {}),
+        ...(smtpPassword ? { smtpPassword } : {}),
+      },
+      publicConfig: {
+        ...publicConfig,
+        ...extraPublic,
+        smtpHost,
+        smtpPort,
+        transport: publicConfig.transport || activeTransport,
+      },
+      isConfigured,
+      hasApi,
+      hasSmtp,
+      activeTransport,
+      envFallbackReady,
+    };
+  };
 
   if (id === 'aws_ses') {
     const accessKeyId = stored.accessKeyId || process.env.AWS_ACCESS_KEY_ID || '';
     const secretAccessKey = stored.secretAccessKey || process.env.AWS_SECRET_ACCESS_KEY || '';
     const region = publicConfig.region || process.env.AWS_REGION || 'us-east-1';
     const envFallbackReady = Boolean(
-      !stored.accessKeyId &&
-      !stored.secretAccessKey &&
-      process.env.AWS_ACCESS_KEY_ID &&
-      process.env.AWS_SECRET_ACCESS_KEY
+      (!stored.accessKeyId && !stored.secretAccessKey && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) ||
+      (!stored.smtpUsername && !stored.smtpPassword && process.env.AWS_SES_SMTP_USERNAME && process.env.AWS_SES_SMTP_PASSWORD)
     );
-    return {
-      secrets: { accessKeyId, secretAccessKey },
-      publicConfig: { ...publicConfig, region },
-      isConfigured: Boolean(accessKeyId && secretAccessKey),
+    return finalize({
+      apiSecrets: { accessKeyId, secretAccessKey },
+      extraPublic: { region },
+      hasApi: Boolean(accessKeyId && secretAccessKey),
       envFallbackReady,
-    };
+    });
   }
 
   if (id === 'resend') {
     const apiKey = stored.apiKey || process.env.RESEND_API_KEY || '';
-    return {
-      secrets: { apiKey },
-      publicConfig,
-      isConfigured: Boolean(apiKey),
+    return finalize({
+      apiSecrets: { apiKey },
+      hasApi: Boolean(apiKey),
       envFallbackReady: Boolean(!stored.apiKey && process.env.RESEND_API_KEY),
-    };
+    });
   }
 
   if (id === 'brevo') {
     const apiKey = stored.apiKey || process.env.BREVO_API_KEY || '';
-    return {
-      secrets: { apiKey },
-      publicConfig,
-      isConfigured: Boolean(apiKey),
+    return finalize({
+      apiSecrets: { apiKey },
+      hasApi: Boolean(apiKey),
       envFallbackReady: Boolean(!stored.apiKey && process.env.BREVO_API_KEY),
-    };
+    });
   }
 
   if (id === 'sendgrid') {
     const apiKey = stored.apiKey || process.env.SENDGRID_API_KEY || '';
-    return {
-      secrets: { apiKey },
-      publicConfig,
-      isConfigured: Boolean(apiKey),
+    return finalize({
+      apiSecrets: { apiKey },
+      hasApi: Boolean(apiKey),
       envFallbackReady: Boolean(!stored.apiKey && process.env.SENDGRID_API_KEY),
-    };
+    });
   }
 
   if (id === 'postmark') {
     const serverToken = stored.serverToken || process.env.POSTMARK_SERVER_TOKEN || '';
-    return {
-      secrets: { serverToken },
-      publicConfig,
-      isConfigured: Boolean(serverToken),
+    return finalize({
+      apiSecrets: { serverToken },
+      hasApi: Boolean(serverToken),
       envFallbackReady: Boolean(!stored.serverToken && process.env.POSTMARK_SERVER_TOKEN),
-    };
+    });
   }
 
   if (id === 'mailgun') {
     const apiKey = stored.apiKey || process.env.MAILGUN_API_KEY || '';
     const domain = publicConfig.domain || process.env.MAILGUN_DOMAIN || '';
     const region = publicConfig.region || process.env.MAILGUN_REGION || 'us';
-    return {
-      secrets: { apiKey },
-      publicConfig: { ...publicConfig, domain, region },
-      isConfigured: Boolean(apiKey && domain),
+    return finalize({
+      apiSecrets: { apiKey },
+      extraPublic: { domain, region },
+      hasApi: Boolean(apiKey && domain),
       envFallbackReady: Boolean(!stored.apiKey && process.env.MAILGUN_API_KEY && domain),
-    };
+    });
   }
 
-  return { secrets: {}, publicConfig, isConfigured: false, envFallbackReady: false };
+  return {
+    secrets: {},
+    publicConfig,
+    isConfigured: false,
+    hasApi: false,
+    hasSmtp: false,
+    activeTransport: 'api',
+    envFallbackReady: false,
+  };
 }
 
 export function formatProviderForAdmin(row) {
@@ -207,6 +286,9 @@ export function formatProviderForAdmin(row) {
     publicConfig: resolved.publicConfig,
     secretMasks,
     isConfigured: resolved.isConfigured,
+    hasApi: resolved.hasApi,
+    hasSmtp: resolved.hasSmtp,
+    activeTransport: resolved.activeTransport,
     envFallbackReady: resolved.envFallbackReady,
     lastTestAt: row.last_test_at || null,
     lastTestOk: typeof row.last_test_ok === 'boolean' ? row.last_test_ok : null,
@@ -288,7 +370,99 @@ async function fetchWithTimeout(fetchImpl, url, options) {
   }
 }
 
-export async function sendViaProvider(providerConfig, message, { fetchImpl = fetch } = {}) {
+export async function sendViaSmtp(
+  {
+    providerId = 'smtp',
+    host,
+    port = 587,
+    username,
+    password,
+    fromName,
+    fromEmail,
+    replyTo,
+    toEmail,
+    subject,
+    html,
+    text,
+    unsubscribeUrl = '',
+  },
+  { createTransportImpl = nodemailer.createTransport } = {}
+) {
+  const cleanHost = String(host || '').trim();
+  const numericPort = [25, 465, 587, 2525].includes(parseInt(port, 10))
+    ? parseInt(port, 10)
+    : 587;
+  if (!cleanHost || !username || !password) {
+    return {
+      ok: false,
+      provider: providerId,
+      status: 400,
+      error: 'SMTP host, username, and password are required.',
+    };
+  }
+
+  const transporter = createTransportImpl({
+    host: cleanHost,
+    port: numericPort,
+    secure: numericPort === 465,
+    requireTLS: numericPort === 587 || numericPort === 25,
+    auth: {
+      user: String(username).trim(),
+      pass: String(password).trim(),
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 12000,
+  });
+
+  const headers = unsubscribeUrl
+    ? {
+        'List-Unsubscribe': `<${unsubscribeUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      }
+    : undefined;
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"${String(fromName || '0Machine').replace(/"/g, '')}" <${fromEmail}>`,
+      to: toEmail,
+      replyTo: replyTo || fromEmail,
+      subject,
+      text,
+      html,
+      headers,
+    });
+    return {
+      ok: true,
+      provider: providerId,
+      transport: 'smtp',
+      messageId: info?.messageId || '',
+    };
+  } catch (err) {
+    const code = Number(err?.responseCode || 0);
+    return {
+      ok: false,
+      provider: providerId,
+      transport: 'smtp',
+      status: code || 502,
+      error: err?.message || 'SMTP send failed',
+    };
+  } finally {
+    if (typeof transporter?.close === 'function') {
+      try {
+        transporter.close();
+      } catch {
+        // ignore close errors
+      }
+    }
+  }
+}
+
+export async function sendViaProvider(
+  providerConfig,
+  message,
+  { fetchImpl = fetch, createTransportImpl = nodemailer.createTransport } = {}
+) {
   const id = providerConfig.id;
   const fromEmail = providerConfig.fromEmail || process.env.SES_FROM_EMAIL || '0machine@cooldelo.com';
   const fromName = providerConfig.fromName || process.env.SES_FROM_NAME || '0Machine · Cut';
@@ -296,6 +470,44 @@ export async function sendViaProvider(providerConfig, message, { fetchImpl = fet
   const secrets = providerConfig.secrets || {};
   const publicConfig = providerConfig.publicConfig || {};
   const { toEmail, subject, html, text, unsubscribeUrl = '' } = message;
+
+  const hasApiCreds =
+    id === 'aws_ses'
+      ? Boolean(secrets.accessKeyId && secrets.secretAccessKey)
+      : id === 'postmark'
+      ? Boolean(secrets.serverToken)
+      : id === 'mailgun'
+      ? Boolean(secrets.apiKey && publicConfig.domain)
+      : Boolean(secrets.apiKey);
+
+  const hasSmtpCreds = Boolean(secrets.smtpUsername && secrets.smtpPassword);
+  const useSmtp =
+    (providerConfig.transport === 'smtp' && hasSmtpCreds) ||
+    (!hasApiCreds && hasSmtpCreds);
+
+  if (useSmtp) {
+    const smtpHost =
+      String(publicConfig.smtpHost || '').trim() ||
+      resolveDefaultSmtpHost(id, publicConfig.region);
+    return sendViaSmtp(
+      {
+        providerId: id,
+        host: smtpHost,
+        port: publicConfig.smtpPort || 587,
+        username: secrets.smtpUsername,
+        password: secrets.smtpPassword,
+        fromName,
+        fromEmail,
+        replyTo,
+        toEmail,
+        subject,
+        html,
+        text,
+        unsubscribeUrl,
+      },
+      { createTransportImpl }
+    );
+  }
 
   const listHeaders = unsubscribeUrl
     ? {
@@ -582,6 +794,7 @@ export async function sendWithProviderFailover(supabaseAdmin, message, { preferr
     const result = await sendViaProvider(
       {
         id: row.id,
+        transport: resolved.activeTransport,
         fromEmail: row.from_email,
         fromName: row.from_name,
         replyTo: row.reply_to,

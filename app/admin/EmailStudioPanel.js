@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { parseProviderCredentialsCsv, resolveDefaultSmtpHost } from "../lib/smtp-csv-parser";
 
 const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
@@ -252,6 +253,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [contactTagFilter, setContactTagFilter] = useState("all");
 
   const [providerDrafts, setProviderDrafts] = useState({});
+  const [providerCsvNotice, setProviderCsvNotice] = useState({});
   const [expandedProviderId, setExpandedProviderId] = useState("aws_ses");
 
   const csvPreviewStats = useMemo(() => parseQuickCsvStats(csvText), [csvText]);
@@ -459,6 +461,61 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     const reader = new FileReader();
     reader.onload = () => setCsvText(String(reader.result || ""));
     reader.readAsText(file);
+  };
+
+  const handleProviderCsvUpload = (provider, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const currentDraft = providerDrafts[provider.id] || {
+        enabled: provider.enabled,
+        isActive: provider.isActive,
+        priority: provider.priority,
+        dailyLimit: provider.dailyLimit,
+        fromEmail: provider.fromEmail,
+        fromName: provider.fromName,
+        replyTo: provider.replyTo || "",
+        publicConfig: { ...(provider.publicConfig || {}) },
+        secrets: {},
+      };
+      const parsed = parseProviderCredentialsCsv(
+        String(reader.result || ""),
+        provider.id,
+        currentDraft.publicConfig?.region
+      );
+      if (!parsed.ok) {
+        setProviderCsvNotice((prev) => ({
+          ...prev,
+          [provider.id]: { ok: false, text: parsed.error },
+        }));
+        notify(parsed.error, "error");
+        return;
+      }
+
+      setProviderDrafts((prev) => ({
+        ...prev,
+        [provider.id]: {
+          ...currentDraft,
+          fromEmail: parsed.fromEmail || currentDraft.fromEmail,
+          publicConfig: {
+            ...(currentDraft.publicConfig || {}),
+            ...(parsed.publicConfig || {}),
+          },
+          secrets: {
+            ...(currentDraft.secrets || {}),
+            ...(parsed.secrets || {}),
+          },
+        },
+      }));
+      setProviderCsvNotice((prev) => ({
+        ...prev,
+        [provider.id]: { ok: true, text: parsed.summary },
+      }));
+      notify(parsed.summary);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
   };
 
   const handleImportContacts = async () => {
@@ -1811,8 +1868,22 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               publicConfig: p.publicConfig || {},
               secrets: {},
             };
-            const publicFields = p.publicFields || [];
-            const secretFields = p.secretFields || [];
+            const currentTransport =
+              draft.publicConfig?.transport || p.activeTransport || "api";
+            const isSmtpTransport = currentTransport === "smtp";
+            const allPublicFields = p.publicFields || [];
+            const allSecretFields = p.secretFields || [];
+            const publicFields = allPublicFields.filter((f) =>
+              isSmtpTransport
+                ? f.key === "smtpHost" || f.key === "smtpPort" || f.key === "region" || f.key === "domain"
+                : f.key !== "smtpHost" && f.key !== "smtpPort"
+            );
+            const secretFields = allSecretFields.filter((f) =>
+              isSmtpTransport
+                ? f.key === "smtpUsername" || f.key === "smtpPassword"
+                : f.key !== "smtpUsername" && f.key !== "smtpPassword"
+            );
+            const csvNotice = providerCsvNotice[p.id];
 
             return (
               <div
@@ -1831,9 +1902,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       <span className="text-[12px] font-mono text-[#85858B] tabular-nums">
                         {p.isActive ? "Primary" : p.enabled ? "Failover" : "Off"} ·{" "}
                         {p.isConfigured
-                          ? p.envFallbackReady
-                            ? "Env keys ready"
-                            : "Vault keys"
+                          ? `${(p.activeTransport || "api").toUpperCase()} · ${
+                              p.envFallbackReady ? "Env keys ready" : "Vault keys"
+                            }`
                           : "Not configured"}{" "}
                         · P{p.priority} · {p.sentToday.toLocaleString()}/{p.dailyLimit.toLocaleString()} today
                       </span>
@@ -1870,35 +1941,110 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     }}
                     className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-5"
                   >
-                    <div className="flex flex-wrap items-center gap-6">
-                      <ToggleSwitch
-                        id={`enabled-${p.id}`}
-                        checked={draft.enabled}
-                        onChange={(val) =>
-                          setProviderDrafts((prev) => ({
-                            ...prev,
-                            [p.id]: { ...draft, enabled: val },
-                          }))
-                        }
-                        label="Enabled for sending and failover"
-                        accent="offwhite"
-                      />
-                      <ToggleSwitch
-                        id={`primary-${p.id}`}
-                        checked={draft.isActive}
-                        onChange={(val) =>
-                          setProviderDrafts((prev) => ({
-                            ...prev,
-                            [p.id]: {
-                              ...draft,
-                              isActive: val,
-                              enabled: val ? true : draft.enabled,
-                            },
-                          }))
-                        }
-                        label="Primary active sender"
-                        accent="orange"
-                      />
+                    {/* Credential CSV Import + Transport Switch */}
+                    <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="text-[13px] font-medium text-[#EDEDED]">
+                          Import credentials CSV
+                        </div>
+                        <p className="text-[12px] text-[#85858B]">
+                          AWS SES SMTP <span className="font-mono text-[#A1A1A6]">credentials.csv</span>, IAM access-key CSV, or provider SMTP/API CSV. Parsed locally before AES-256-GCM encryption on save.
+                        </p>
+                      </div>
+                      <label className={`${BTN_SECONDARY} flex-shrink-0`}>
+                        <Upload size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                        <span>Upload CSV</span>
+                        <input
+                          type="file"
+                          accept=".csv,.txt"
+                          onChange={(e) => handleProviderCsvUpload(p, e)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {csvNotice && (
+                      <div
+                        className={`text-[12px] font-mono rounded-lg px-3 py-2 border ${
+                          csvNotice.ok
+                            ? "bg-[#4CC38A]/10 border-[#4CC38A]/25 text-[#4CC38A]"
+                            : "bg-[#E5484D]/10 border-[#E5484D]/25 text-[#E5484D]"
+                        }`}
+                      >
+                        {csvNotice.text}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex flex-wrap items-center gap-6">
+                        <ToggleSwitch
+                          id={`enabled-${p.id}`}
+                          checked={draft.enabled}
+                          onChange={(val) =>
+                            setProviderDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: { ...draft, enabled: val },
+                            }))
+                          }
+                          label="Enabled for sending and failover"
+                          accent="offwhite"
+                        />
+                        <ToggleSwitch
+                          id={`primary-${p.id}`}
+                          checked={draft.isActive}
+                          onChange={(val) =>
+                            setProviderDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: {
+                                ...draft,
+                                isActive: val,
+                                enabled: val ? true : draft.enabled,
+                              },
+                            }))
+                          }
+                          label="Primary active sender"
+                          accent="orange"
+                        />
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label={`${p.displayName} transport`}
+                        className="inline-flex rounded-lg border border-white/[0.08] bg-[#18181B] p-0.5"
+                      >
+                        {[
+                          { id: "api", label: "API (REST / IAM)" },
+                          { id: "smtp", label: "SMTP (STARTTLS 587)" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              setProviderDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: {
+                                  ...draft,
+                                  publicConfig: {
+                                    ...(draft.publicConfig || {}),
+                                    transport: opt.id,
+                                    smtpHost:
+                                      draft.publicConfig?.smtpHost ||
+                                      resolveDefaultSmtpHost(p.id, draft.publicConfig?.region),
+                                    smtpPort: draft.publicConfig?.smtpPort || 587,
+                                  },
+                                },
+                              }))
+                            }
+                            className={`h-8 px-3 rounded-md text-[12px] font-medium cursor-pointer ${EASE_CLASS} ${
+                              currentTransport === opt.id
+                                ? "bg-[#232326] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                                : "text-[#85858B] hover:text-[#EDEDED]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1995,15 +2141,28 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                               type="text"
                               placeholder={field.placeholder}
                               value={draft.publicConfig?.[field.key] || ""}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const nextPublic = {
+                                  ...(draft.publicConfig || {}),
+                                  [field.key]: val,
+                                };
+                                if (
+                                  p.id === "aws_ses" &&
+                                  field.key === "region" &&
+                                  (!nextPublic.smtpHost ||
+                                    /^email-smtp\.[a-z0-9-]+\.amazonaws\.com$/i.test(nextPublic.smtpHost))
+                                ) {
+                                  nextPublic.smtpHost = resolveDefaultSmtpHost("aws_ses", val);
+                                }
                                 setProviderDrafts((prev) => ({
                                   ...prev,
                                   [p.id]: {
                                     ...draft,
-                                    publicConfig: { ...(draft.publicConfig || {}), [field.key]: e.target.value },
+                                    publicConfig: nextPublic,
                                   },
-                                }))
-                              }
+                                }));
+                              }}
                               className={`${INPUT_CLASS} font-mono`}
                             />
                           </div>
@@ -2026,9 +2185,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                             <input
                               id={`sec-${p.id}-${field.key}`}
                               name={`sec-${p.id}-${field.key}`}
-                              type="password"
-                              autoComplete="new-password"
-                              placeholder={p.secretMasks?.[field.key] ? "Leave blank to keep saved key" : field.placeholder}
+                              type={field.key === "smtpUsername" ? "text" : "password"}
+                              autoComplete={field.key === "smtpUsername" ? "off" : "new-password"}
+                              placeholder={p.secretMasks?.[field.key] ? "Leave blank to keep saved value" : field.placeholder}
                               value={draft.secrets?.[field.key] || ""}
                               onChange={(e) =>
                                 setProviderDrafts((prev) => ({

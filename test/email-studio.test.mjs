@@ -16,6 +16,7 @@ import {
   maskSecret,
   sendViaProvider,
 } from '../app/lib/email-providers.js';
+import { parseProviderCredentialsCsv } from '../app/lib/smtp-csv-parser.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -169,4 +170,98 @@ test('Email Studio API routes, cron, and Stripe hooks are properly wired', () =>
 
   const vercelJson = fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8');
   assert.match(vercelJson, /\/api\/internal\/email-dispatch/);
+});
+
+test('parseProviderCredentialsCsv handles AWS SES SMTP, AWS IAM, and generic SMTP CSV formats', () => {
+  const sesSmtpCsv = [
+    'IAM User Name,Smtp Username,Smtp Password',
+    'ses-smtp-user.0machine,AKIAIOSFODNN7EXAMPLE,wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+  ].join('\n');
+  const parsedSes = parseProviderCredentialsCsv(sesSmtpCsv, 'aws_ses', 'us-east-1');
+  assert.equal(parsedSes.ok, true);
+  assert.equal(parsedSes.detectedKind, 'smtp');
+  assert.equal(parsedSes.publicConfig.transport, 'smtp');
+  assert.equal(parsedSes.publicConfig.smtpHost, 'email-smtp.us-east-1.amazonaws.com');
+  assert.equal(parsedSes.publicConfig.smtpPort, 587);
+  assert.equal(parsedSes.secrets.smtpUsername, 'AKIAIOSFODNN7EXAMPLE');
+  assert.equal(parsedSes.secrets.smtpPassword, 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY');
+
+  const iamCsv = [
+    'User name,Access key ID,Secret access key',
+    '0machine-ses,AKIAIAMKEY123,SECRETKEY456',
+  ].join('\n');
+  const parsedIam = parseProviderCredentialsCsv(iamCsv, 'aws_ses', 'us-east-1');
+  assert.equal(parsedIam.ok, true);
+  assert.equal(parsedIam.detectedKind, 'aws_iam');
+  assert.equal(parsedIam.publicConfig.transport, 'api');
+  assert.equal(parsedIam.secrets.accessKeyId, 'AKIAIAMKEY123');
+  assert.equal(parsedIam.secrets.secretAccessKey, 'SECRETKEY456');
+
+  const genericSmtpCsv = [
+    'endpoint,port,username,password,from_email',
+    'email-smtp.eu-west-1.amazonaws.com,587,smtp_user_1,smtp_pass_1,hello@mail.0machine.com',
+  ].join('\n');
+  const parsedGeneric = parseProviderCredentialsCsv(genericSmtpCsv, 'aws_ses', 'us-east-1');
+  assert.equal(parsedGeneric.ok, true);
+  assert.equal(parsedGeneric.publicConfig.region, 'eu-west-1');
+  assert.equal(parsedGeneric.publicConfig.smtpHost, 'email-smtp.eu-west-1.amazonaws.com');
+  assert.equal(parsedGeneric.publicConfig.smtpPort, 587);
+  assert.equal(parsedGeneric.fromEmail, 'hello@mail.0machine.com');
+});
+
+test('sendViaProvider routes to SMTP STARTTLS (587) with List-Unsubscribe headers when configured', async () => {
+  let capturedOptions = null;
+  let capturedMail = null;
+  const mockCreateTransport = (opts) => {
+    capturedOptions = opts;
+    return {
+      sendMail: async (mail) => {
+        capturedMail = mail;
+        return { messageId: '<smtp-123@0machine.com>' };
+      },
+      close: () => {},
+    };
+  };
+
+  const res = await sendViaProvider(
+    {
+      id: 'aws_ses',
+      transport: 'smtp',
+      fromName: '0Machine · Cut',
+      fromEmail: 'hello@0machine.com',
+      publicConfig: {
+        region: 'us-east-1',
+        smtpHost: 'email-smtp.us-east-1.amazonaws.com',
+        smtpPort: 587,
+      },
+      secrets: {
+        smtpUsername: 'AKIA_SMTP_USER',
+        smtpPassword: 'SMTP_PASSWORD_VALUE',
+      },
+    },
+    {
+      toEmail: 'maker@example.com',
+      subject: 'SMTP Test',
+      html: '<p>Hi</p>',
+      text: 'Hi',
+      unsubscribeUrl: 'https://www.0machine.com/api/email/unsubscribe?token=abc',
+    },
+    { createTransportImpl: mockCreateTransport }
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(res.transport, 'smtp');
+  assert.equal(capturedOptions.host, 'email-smtp.us-east-1.amazonaws.com');
+  assert.equal(capturedOptions.port, 587);
+  assert.equal(capturedOptions.secure, false);
+  assert.equal(capturedOptions.requireTLS, true);
+  assert.equal(capturedOptions.auth.user, 'AKIA_SMTP_USER');
+  assert.equal(
+    capturedMail.headers['List-Unsubscribe'],
+    '<https://www.0machine.com/api/email/unsubscribe?token=abc>'
+  );
+  assert.equal(
+    capturedMail.headers['List-Unsubscribe-Post'],
+    'List-Unsubscribe=One-Click'
+  );
 });
