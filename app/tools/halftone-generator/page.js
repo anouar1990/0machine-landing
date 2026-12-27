@@ -20,6 +20,7 @@ import {
   triggerDownload,
   triggerBinaryDownload,
   buildGrayscaleBmpUint8Array,
+  generateDxfString,
 } from "../../lib/cad-export";
 
 const SAMPLES = [
@@ -37,6 +38,7 @@ const PATTERNS = [
 ];
 
 const SURFACES = [
+  { id: "backlit", label: "Backlit Wood", bg: "#7C5836", fg: "#FFF3D1" },
   { id: "birch", label: "Birch Wood", bg: "#E7CFA8", fg: "#1D140A" },
   { id: "slate", label: "Black Slate", bg: "#18191C", fg: "#E4E4E7" },
   { id: "white", label: "Pure White", bg: "#FFFFFF", fg: "#09090B" },
@@ -70,12 +72,19 @@ function computeHalftoneShapes({
   brightness,
   contrast,
   invertTone,
+  outputMode = "engrave",
+  minBridgeMm = 1.5,
+  minHoleMm = 0.8,
 }) {
   if (!lumaGrid || imgW === 0 || imgH === 0) return [];
 
   const theta = (angleDeg * Math.PI) / 180;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
+
+  const isCutMode = outputMode === "cut";
+  const effectivePattern =
+    isCutMode && (pattern === "lines" || pattern === "crosshatch") ? "dots" : pattern;
 
   const minRatio = clamp(minPct / 100, 0.02, 0.9);
   const maxRatio = clamp(maxPct / 100, minRatio + 0.05, 0.98);
@@ -95,9 +104,11 @@ function computeHalftoneShapes({
 
   const shapes = [];
 
-  if (pattern === "dots" || pattern === "squares" || pattern === "diamonds") {
+  if (effectivePattern === "dots" || effectivePattern === "squares" || effectivePattern === "diamonds") {
     const maxCellsSide = Math.ceil((halfSpan * 2) / pitchMm);
     const step = maxCellsSide > 210 ? pitchMm * (maxCellsSide / 210) : pitchMm;
+    const maxCutDiameter = Math.max(0.4, step - minBridgeMm);
+    const safeMargin = Math.max(minBridgeMm, 2.5);
 
     for (let u = -halfSpan; u <= halfSpan; u += step) {
       for (let v = -halfSpan; v <= halfSpan; v += step) {
@@ -110,13 +121,32 @@ function computeHalftoneShapes({
         const sy = clamp(my, 0, heightMm);
         const coverage = sampleLumaMm(sx, sy);
         if (coverage === null) continue;
-        const ratio = minRatio + coverage * (maxRatio - minRatio);
-        if (ratio < 0.045) continue;
+
+        let size;
+        if (isCutMode) {
+          if (coverage <= 0.06 || maxCutDiameter < minHoleMm) continue;
+          const rawSize = minHoleMm + coverage * (maxCutDiameter - minHoleMm);
+          size = clamp(rawSize, minHoleMm, maxCutDiameter);
+          const halfExtent = size / 2;
+          if (
+            mx - halfExtent < safeMargin ||
+            mx + halfExtent > widthMm - safeMargin ||
+            my - halfExtent < safeMargin ||
+            my + halfExtent > heightMm - safeMargin
+          ) {
+            continue;
+          }
+        } else {
+          const ratio = minRatio + coverage * (maxRatio - minRatio);
+          if (ratio < 0.045) continue;
+          size = step * ratio;
+        }
+
         shapes.push({
-          kind: pattern,
+          kind: effectivePattern,
           x: mx,
           y: my,
-          size: step * ratio,
+          size,
         });
       }
     }
@@ -178,14 +208,21 @@ function computeHalftoneShapes({
   return shapes;
 }
 
-function drawHalftoneToCanvas(ctx, shapes, { widthMm, heightMm, scalePxPerMm, bg, fg, angleDeg, includeBorder }) {
+function drawHalftoneToCanvas(
+  ctx,
+  shapes,
+  { widthMm, heightMm, scalePxPerMm, bg, fg, angleDeg, includeBorder, outputMode = "engrave" }
+) {
   const cw = Math.round(widthMm * scalePxPerMm);
   const ch = Math.round(heightMm * scalePxPerMm);
+  const isCutMode = outputMode === "cut";
   ctx.save();
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, cw, ch);
 
   ctx.fillStyle = fg;
+  ctx.strokeStyle = "#EF4444";
+  ctx.lineWidth = Math.max(0.8, 0.16 * scalePxPerMm);
   const rotRad = (angleDeg * Math.PI) / 180;
 
   for (const s of shapes) {
@@ -193,6 +230,7 @@ function drawHalftoneToCanvas(ctx, shapes, { widthMm, heightMm, scalePxPerMm, bg
       ctx.beginPath();
       ctx.arc(s.x * scalePxPerMm, s.y * scalePxPerMm, (s.size * scalePxPerMm) / 2, 0, Math.PI * 2);
       ctx.fill();
+      if (isCutMode) ctx.stroke();
     } else if (s.kind === "squares") {
       const px = s.x * scalePxPerMm;
       const py = s.y * scalePxPerMm;
@@ -201,6 +239,7 @@ function drawHalftoneToCanvas(ctx, shapes, { widthMm, heightMm, scalePxPerMm, bg
       ctx.translate(px, py);
       ctx.rotate(rotRad);
       ctx.fillRect(-side / 2, -side / 2, side, side);
+      if (isCutMode) ctx.strokeRect(-side / 2, -side / 2, side, side);
       ctx.restore();
     } else if (s.kind === "diamonds") {
       const px = s.x * scalePxPerMm;
@@ -216,6 +255,7 @@ function drawHalftoneToCanvas(ctx, shapes, { widthMm, heightMm, scalePxPerMm, bg
       ctx.lineTo(-r, 0);
       ctx.closePath();
       ctx.fill();
+      if (isCutMode) ctx.stroke();
       ctx.restore();
     } else if (s.kind === "polygon" && s.points.length >= 3) {
       ctx.beginPath();
@@ -241,6 +281,9 @@ export default function HalftoneGeneratorPage() {
   const [imageLabel, setImageLabel] = useState("lion-source.webp");
   const [lumaData, setLumaData] = useState({ grid: null, w: 0, h: 0, aspect: 1 });
 
+  const [outputMode, setOutputMode] = useState("engrave");
+  const [minBridgeMm, setMinBridgeMm] = useState(1.5);
+  const [minHoleMm, setMinHoleMm] = useState(0.8);
   const [pattern, setPattern] = useState("dots");
   const [widthMm, setWidthMm] = useState(180);
   const [pitchMm, setPitchMm] = useState(2.6);
@@ -318,14 +361,47 @@ export default function HalftoneGeneratorPage() {
         brightness,
         contrast,
         invertTone,
+        outputMode,
+        minBridgeMm,
+        minHoleMm,
       }),
-    [lumaData, widthMm, heightMm, pattern, pitchMm, angleDeg, minPct, maxPct, brightness, contrast, invertTone]
+    [
+      lumaData,
+      widthMm,
+      heightMm,
+      pattern,
+      pitchMm,
+      angleDeg,
+      minPct,
+      maxPct,
+      brightness,
+      contrast,
+      invertTone,
+      outputMode,
+      minBridgeMm,
+      minHoleMm,
+    ]
   );
 
   const surface = useMemo(
     () => SURFACES.find((s) => s.id === surfaceId) || SURFACES[0],
     [surfaceId]
   );
+
+  const handleSelectOutputMode = (nextMode) => {
+    setOutputMode(nextMode);
+    if (nextMode === "cut") {
+      if (pattern === "lines" || pattern === "crosshatch") {
+        setPattern("dots");
+      }
+      if (pitchMm < 4.2) {
+        setPitchMm(5.0);
+      }
+      setSurfaceId("backlit");
+    } else if (surfaceId === "backlit") {
+      setSurfaceId("birch");
+    }
+  };
 
   // Render interactive preview canvas
   useEffect(() => {
@@ -344,8 +420,9 @@ export default function HalftoneGeneratorPage() {
       fg: surface.fg,
       angleDeg,
       includeBorder,
+      outputMode,
     });
-  }, [shapes, lumaData.grid, widthMm, heightMm, surface, angleDeg, includeBorder]);
+  }, [shapes, lumaData.grid, widthMm, heightMm, surface, angleDeg, includeBorder, outputMode]);
 
   const handleFileUpload = (file) => {
     if (!file || !file.type.startsWith("image/")) return;
@@ -360,14 +437,22 @@ export default function HalftoneGeneratorPage() {
   };
 
   const handleDownloadSvg = () => {
+    const isCutMode = outputMode === "cut";
     const lines = [
       `<?xml version="1.0" encoding="UTF-8"?>`,
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${widthMm} ${heightMm}" width="${widthMm}mm" height="${heightMm}mm">`,
-      `  <defs>`,
-      `    <clipPath id="halftone-bounds"><rect x="0" y="0" width="${widthMm}" height="${heightMm}" /></clipPath>`,
-      `  </defs>`,
-      `  <g id="ENGRAVE_HALFTONE" clip-path="url(#halftone-bounds)" fill="#000000" stroke="none">`,
     ];
+
+    if (isCutMode) {
+      lines.push(`  <g id="CUT_DOTS_C00" fill="none" stroke="#FF0000" stroke-width="0.15">`);
+    } else {
+      lines.push(
+        `  <defs>`,
+        `    <clipPath id="halftone-bounds"><rect x="0" y="0" width="${widthMm}" height="${heightMm}" /></clipPath>`,
+        `  </defs>`,
+        `  <g id="ENGRAVE_HALFTONE" clip-path="url(#halftone-bounds)" fill="#000000" stroke="none">`
+      );
+    }
 
     for (const s of shapes) {
       if (s.kind === "dots") {
@@ -393,7 +478,7 @@ export default function HalftoneGeneratorPage() {
     lines.push(`  </g>`);
     if (includeBorder) {
       lines.push(
-        `  <g id="CUT_BORDER" stroke="#EF4444" stroke-width="0.2" fill="none">`,
+        `  <g id="${isCutMode ? "CUT_BORDER_C00" : "CUT_BORDER"}" stroke="${isCutMode ? "#FF0000" : "#EF4444"}" stroke-width="0.2" fill="none">`,
         `    <rect x="0" y="0" width="${widthMm}" height="${heightMm}" />`,
         `  </g>`
       );
@@ -401,11 +486,83 @@ export default function HalftoneGeneratorPage() {
     lines.push(`</svg>`);
 
     triggerDownload(
-      `0machine-halftone-${pattern}-${widthMm}x${heightMm}mm.svg`,
+      `0machine-${isCutMode ? "cut-dots" : "halftone"}-${pattern}-${widthMm}x${heightMm}mm.svg`,
       lines.join("\n"),
       "image/svg+xml"
     );
-    showToast("LightBurn SVG downloaded!");
+    showToast(isCutMode ? "Cut-Through Dots SVG downloaded!" : "LightBurn SVG downloaded!");
+  };
+
+  const handleDownloadDxf = () => {
+    const isCutMode = outputMode === "cut";
+    const layer = isCutMode ? "CUT" : "ENGRAVE";
+    const rad = (angleDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const circles = [];
+    const polylines = [];
+
+    for (const s of shapes) {
+      if (s.kind === "dots") {
+        circles.push({
+          cx: s.x,
+          cy: heightMm - s.y,
+          r: s.size / 2,
+          layer,
+        });
+      } else if (s.kind === "squares") {
+        const h = s.size / 2;
+        const corners = [
+          [-h, -h],
+          [h, -h],
+          [h, h],
+          [-h, h],
+        ].map(([dx, dy]) => ({
+          x: s.x + dx * cos - dy * sin,
+          y: heightMm - (s.y + dx * sin + dy * cos),
+        }));
+        polylines.push({ layer, closed: true, points: corners });
+      } else if (s.kind === "diamonds") {
+        const r = s.size / 2;
+        const corners = [
+          [0, -r],
+          [r, 0],
+          [0, r],
+          [-r, 0],
+        ].map(([dx, dy]) => ({
+          x: s.x + dx * cos - dy * sin,
+          y: heightMm - (s.y + dx * sin + dy * cos),
+        }));
+        polylines.push({ layer, closed: true, points: corners });
+      } else if (s.kind === "polygon" && s.points?.length >= 3) {
+        polylines.push({
+          layer,
+          closed: true,
+          points: s.points.map((p) => ({ x: p.x, y: heightMm - p.y })),
+        });
+      }
+    }
+
+    if (includeBorder) {
+      polylines.push({
+        layer: "CUT",
+        closed: true,
+        points: [
+          { x: 0, y: 0 },
+          { x: widthMm, y: 0 },
+          { x: widthMm, y: heightMm },
+          { x: 0, y: heightMm },
+        ],
+      });
+    }
+
+    const dxf = generateDxfString({ circles, polylines });
+    triggerDownload(
+      `0machine-${isCutMode ? "cut-dots" : "halftone"}-${pattern}-${widthMm}x${heightMm}mm.dxf`,
+      dxf,
+      "application/dxf"
+    );
+    showToast("CAD DXF (1:1 mm) downloaded!");
   };
 
   const handleDownloadRaster = (format) => {
@@ -422,10 +579,11 @@ export default function HalftoneGeneratorPage() {
       widthMm,
       heightMm,
       scalePxPerMm: pxPerMm,
-      bg: surfaceId === "slate" ? "#000000" : "#FFFFFF",
-      fg: surfaceId === "slate" ? "#FFFFFF" : "#000000",
+      bg: surfaceId === "slate" || surfaceId === "backlit" ? "#000000" : "#FFFFFF",
+      fg: surfaceId === "slate" || surfaceId === "backlit" ? "#FFFFFF" : "#000000",
       angleDeg,
       includeBorder: false,
+      outputMode,
     });
 
     if (format === "png") {
@@ -537,26 +695,62 @@ export default function HalftoneGeneratorPage() {
                 </div>
               </div>
 
-              {/* Pattern Selector */}
+              {/* Output Mode Selector (Engrave vs Cut-Through Perforated Dots) */}
               <div className="border-t border-white/[0.08] pt-4">
                 <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                  2. Halftone Geometry
+                  2. Laser Output Mode
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectOutputMode("engrave")}
+                    className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                      outputMode === "engrave"
+                        ? "border-[#FE7733] bg-[#FE7733]/15 text-[#FE7733] font-semibold"
+                        : "border-white/[0.08] bg-[#0E0E12] text-zinc-300 hover:border-white/20"
+                    }`}
+                  >
+                    Engrave Dots
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectOutputMode("cut")}
+                    className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                      outputMode === "cut"
+                        ? "border-[#FE7733] bg-[#FE7733] text-[#09090B] font-bold"
+                        : "border-white/[0.08] bg-[#0E0E12] text-zinc-300 hover:border-white/20"
+                    }`}
+                  >
+                    Cut-Through Dots
+                  </button>
+                </div>
+
+                <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                  3. Halftone Geometry
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {PATTERNS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setPattern(p.id)}
-                      className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
-                        pattern === p.id
-                          ? "border-[#FE7733] bg-[#FE7733] text-[#09090B] font-bold"
-                          : "border-white/[0.08] bg-[#0E0E12] text-zinc-300 hover:border-white/20"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                  {PATTERNS.map((p) => {
+                    const disabledForCut =
+                      outputMode === "cut" && (p.id === "lines" || p.id === "crosshatch");
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={disabledForCut}
+                        title={disabledForCut ? "Engrave mode only" : undefined}
+                        onClick={() => setPattern(p.id)}
+                        className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
+                          disabledForCut
+                            ? "border-white/[0.04] bg-[#0E0E12] text-zinc-600 cursor-not-allowed"
+                            : pattern === p.id
+                            ? "border-[#FE7733] bg-[#FE7733] text-[#09090B] font-bold cursor-pointer"
+                            : "border-white/[0.08] bg-[#0E0E12] text-zinc-300 hover:border-white/20 cursor-pointer"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -564,7 +758,7 @@ export default function HalftoneGeneratorPage() {
               <div className="space-y-3.5 border-t border-white/[0.08] pt-4 text-xs">
                 <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   <Sliders size={12} />
-                  <span>3. Laser Calibration</span>
+                  <span>4. Laser Calibration</span>
                 </div>
 
                 <label className="block">
@@ -615,38 +809,82 @@ export default function HalftoneGeneratorPage() {
                   />
                 </label>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <div className="flex justify-between text-zinc-300 mb-1">
-                      <span>Min Scale</span>
-                      <span className="font-mono text-zinc-400">{minPct}%</span>
+                {outputMode === "cut" ? (
+                  <div className="space-y-3 rounded-xl border border-[#FE7733]/25 bg-[#FE7733]/[0.05] p-3">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[#FE7733]">
+                      <span>Bridge safety</span>
+                      <span>
+                        Bridge &ge; {minBridgeMm.toFixed(1)} mm · Max hole{" "}
+                        {Math.max(0.4, pitchMm - minBridgeMm).toFixed(1)} mm
+                      </span>
                     </div>
-                    <input
-                      type="range"
-                      min={2}
-                      max={40}
-                      step={2}
-                      value={minPct}
-                      onChange={(e) => setMinPct(Number(e.target.value))}
-                      className="w-full accent-[#FE7733]"
-                    />
-                  </label>
-                  <label className="block">
-                    <div className="flex justify-between text-zinc-300 mb-1">
-                      <span>Max Scale</span>
-                      <span className="font-mono text-zinc-400">{maxPct}%</span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block">
+                        <div className="flex justify-between text-zinc-300 mb-1">
+                          <span>Min Wall Bridge</span>
+                          <span className="font-mono text-[#FE7733]">{minBridgeMm.toFixed(1)} mm</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={4.0}
+                          step={0.1}
+                          value={minBridgeMm}
+                          onChange={(e) => setMinBridgeMm(Number(e.target.value))}
+                          className="w-full accent-[#FE7733]"
+                        />
+                      </label>
+                      <label className="block">
+                        <div className="flex justify-between text-zinc-300 mb-1">
+                          <span>Min Hole Size</span>
+                          <span className="font-mono text-zinc-400">{minHoleMm.toFixed(1)} mm</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.4}
+                          max={2.5}
+                          step={0.1}
+                          value={minHoleMm}
+                          onChange={(e) => setMinHoleMm(Number(e.target.value))}
+                          className="w-full accent-[#FE7733]"
+                        />
+                      </label>
                     </div>
-                    <input
-                      type="range"
-                      min={50}
-                      max={96}
-                      step={2}
-                      value={maxPct}
-                      onChange={(e) => setMaxPct(Number(e.target.value))}
-                      className="w-full accent-[#FE7733]"
-                    />
-                  </label>
-                </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <div className="flex justify-between text-zinc-300 mb-1">
+                        <span>Min Scale</span>
+                        <span className="font-mono text-zinc-400">{minPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={40}
+                        step={2}
+                        value={minPct}
+                        onChange={(e) => setMinPct(Number(e.target.value))}
+                        className="w-full accent-[#FE7733]"
+                      />
+                    </label>
+                    <label className="block">
+                      <div className="flex justify-between text-zinc-300 mb-1">
+                        <span>Max Scale</span>
+                        <span className="font-mono text-zinc-400">{maxPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={50}
+                        max={96}
+                        step={2}
+                        value={maxPct}
+                        onChange={(e) => setMaxPct(Number(e.target.value))}
+                        className="w-full accent-[#FE7733]"
+                      />
+                    </label>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block">
@@ -714,10 +952,23 @@ export default function HalftoneGeneratorPage() {
                   type="button"
                   onClick={handleDownloadSvg}
                   disabled={!lumaData.grid}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#FE7733] hover:bg-[#E56625] disabled:opacity-50 px-4 py-3 text-xs sm:text-sm font-bold text-[#09090B] transition-colors"
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#FE7733] hover:bg-[#E56625] disabled:opacity-50 px-4 py-3 text-xs sm:text-sm font-bold text-[#09090B] transition-colors cursor-pointer"
                 >
                   <Download size={16} />
-                  <span>Download LightBurn SVG (1:1 mm)</span>
+                  <span>
+                    {outputMode === "cut"
+                      ? "Download Cut-Dots SVG (#FF0000)"
+                      : "Download LightBurn SVG (1:1 mm)"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadDxf}
+                  disabled={!lumaData.grid}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-[#18181B] hover:border-[#FE7733] disabled:opacity-50 px-4 py-2.5 text-xs font-semibold text-zinc-100 transition-colors cursor-pointer"
+                >
+                  <Download size={14} />
+                  <span>Download CAD DXF (1:1 mm)</span>
                 </button>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -773,6 +1024,9 @@ export default function HalftoneGeneratorPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    setOutputMode("engrave");
+                    setMinBridgeMm(1.5);
+                    setMinHoleMm(0.8);
                     setPattern("dots");
                     setWidthMm(180);
                     setPitchMm(2.6);

@@ -91,7 +91,7 @@ export function buildGrayscaleBmpUint8Array(width, height, grayPixels) {
   return out;
 }
 
-export function generateDxfString({ lines = [], polylines = [], texts = [] }) {
+export function generateDxfString({ lines = [], polylines = [], circles = [], texts = [] }) {
   const out = [];
 
   // Header section
@@ -142,6 +142,19 @@ export function generateDxfString({ lines = [], polylines = [], texts = [] }) {
       out.push("30", "0.0");
     }
     out.push("0", "SEQEND");
+  }
+
+  // Native R12 Circles (ideal for perforated laser cut-through dots)
+  for (const c of circles) {
+    if (!Number.isFinite(c?.cx) || !Number.isFinite(c?.cy) || !Number.isFinite(c?.r) || c.r <= 0) {
+      continue;
+    }
+    out.push("0", "CIRCLE");
+    out.push("8", c.layer || "CUT");
+    out.push("10", Number(c.cx).toFixed(3));
+    out.push("20", Number(c.cy).toFixed(3));
+    out.push("30", "0.0");
+    out.push("40", Number(c.r).toFixed(3));
   }
 
   // Text Entities
