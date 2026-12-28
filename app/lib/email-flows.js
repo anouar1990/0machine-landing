@@ -170,6 +170,50 @@ async function upsertContactTags(supabaseAdmin, { email, firstName = null, fullN
   return inserted;
 }
 
+export async function provisionLeadMagnetMagicLink(
+  supabaseAdmin,
+  { email, firstName = '', redirectTo = 'https://app.0machine.com/auth/callback' } = {}
+) {
+  const normalized = normalizeEmail(email);
+  if (!normalized || !supabaseAdmin?.auth?.admin) {
+    return { accountCreated: false, magicLinkUrl: null };
+  }
+
+  let accountCreated = false;
+  try {
+    const safeFirst = String(firstName || '').trim().slice(0, 60);
+    const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+      email: normalized,
+      email_confirm: true,
+      user_metadata: {
+        ...(safeFirst ? { first_name: safeFirst, full_name: safeFirst } : {}),
+        source: 'lead_magnet_100_designs',
+      },
+    });
+    if (!createErr && created?.user?.id) {
+      accountCreated = true;
+    } else if (createErr && !/already|exists|registered/i.test(String(createErr.message || ''))) {
+      console.warn('[LEAD MAGNET AUTH] createUser warning:', createErr.message);
+    }
+
+    const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: 'magiclink',
+      email: normalized,
+      options: { redirectTo },
+    });
+    if (linkErr) {
+      console.warn('[LEAD MAGNET AUTH] generateLink warning:', linkErr.message);
+      return { accountCreated, magicLinkUrl: null };
+    }
+
+    const magicLinkUrl = linkData?.properties?.action_link || null;
+    return { accountCreated, magicLinkUrl };
+  } catch (err) {
+    console.warn('[LEAD MAGNET AUTH] unexpected error:', err?.message || err);
+    return { accountCreated, magicLinkUrl: null };
+  }
+}
+
 export async function enrollLeadMagnetContact(supabaseAdmin, {
   email,
   firstName = '',
@@ -192,7 +236,7 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
   });
 
   if (contact && contact.status !== 'subscribed') {
-    return { ok: true, skipped: contact.status, deliveredNow: false, queuedFollowups: 0 };
+    return { ok: true, skipped: contact.status, deliveredNow: false, queuedFollowups: 0, accountCreated: false, magicLinkSent: false };
   }
 
   const { data: flow } = await supabaseAdmin
@@ -202,7 +246,7 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
     .maybeSingle();
 
   if (flow && flow.enabled === false) {
-    return { ok: true, skipped: 'flow_disabled', deliveredNow: false, queuedFollowups: 0 };
+    return { ok: true, skipped: 'flow_disabled', deliveredNow: false, queuedFollowups: 0, accountCreated: false, magicLinkSent: false };
   }
 
   const steps = Array.isArray(flow?.steps) && flow.steps.length > 0
@@ -217,25 +261,47 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
     .maybeSingle();
 
   if (existingStep0) {
-    return { ok: true, alreadyEnrolled: true, deliveredNow: false, queuedFollowups: 0 };
+    return { ok: true, alreadyEnrolled: true, deliveredNow: false, queuedFollowups: 0, accountCreated: false, magicLinkSent: false };
   }
 
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const step0 = steps[0];
   let deliveredNow = false;
+  let accountCreated = false;
+  let magicLinkUrl = null;
   let sendRes = null;
 
   if (step0) {
+    const provisioned = await provisionLeadMagnetMagicLink(supabaseAdmin, {
+      email: normalized,
+      firstName: safeFirstName || '',
+      redirectTo: 'https://app.0machine.com/auth/callback',
+    });
+    accountCreated = provisioned.accountCreated;
+    magicLinkUrl = provisioned.magicLinkUrl;
+
+    const baseParagraphs = Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [];
+    const emailParagraphs = magicLinkUrl
+      ? [
+          ...baseParagraphs,
+          accountCreated
+            ? 'We created your free 0Machine account automatically — no password needed. Tap the button below for 1-click login.'
+            : 'Tap the button below for 1-click login straight into your 0Machine workspace.',
+        ]
+      : baseParagraphs;
+
     const brand = await loadEmailBrandSettings(supabaseAdmin);
     const rendered = renderBrandedEmail({
       subject: step0.subject || 'Your 100 free laser-cut SVG & DXF designs are ready',
       previewText: step0.previewText || '',
       badge: step0.badge || '100 FREE DESIGNS',
       headline: step0.headline || 'Your 100 free laser designs are ready',
-      bodyParagraphs: Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [],
-      ctaLabel: step0.ctaLabel || 'Open My 100 Free Designs →',
-      ctaUrl: step0.ctaUrl || 'https://app.0machine.com',
+      bodyParagraphs: emailParagraphs,
+      ctaLabel: magicLinkUrl
+        ? 'Open My 100 Free Designs (1-Click Login) →'
+        : (step0.ctaLabel || 'Open My 100 Free Designs →'),
+      ctaUrl: magicLinkUrl || step0.ctaUrl || 'https://app.0machine.com',
       firstName: safeFirstName || '',
       toEmail: normalized,
       brand,
@@ -254,6 +320,7 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
       sendRes = { ok: false, error: err?.message || 'immediate_send_failed' };
     }
 
+    // Store sanitized fallback URL & paragraphs only — never persist one-time magicLinkUrl in DB queue
     await supabaseAdmin.from('email_send_queue').upsert(
       {
         dedupe_key: step0Key,
@@ -267,9 +334,9 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
         payload: {
           badge: step0.badge || '100 FREE DESIGNS',
           headline: step0.headline || 'Your 100 free laser designs are ready',
-          bodyParagraphs: Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [],
+          bodyParagraphs: baseParagraphs,
           ctaLabel: step0.ctaLabel || 'Open My 100 Free Designs →',
-          ctaUrl: step0.ctaUrl || 'https://app.0machine.com',
+          ctaUrl: 'https://app.0machine.com',
           firstName: safeFirstName || '',
         },
         status: deliveredNow ? 'sent' : 'pending',
@@ -318,6 +385,8 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
   return {
     ok: true,
     alreadyEnrolled: false,
+    accountCreated,
+    magicLinkSent: Boolean(deliveredNow && magicLinkUrl),
     deliveredNow,
     queuedFollowups: followupRows.length,
   };

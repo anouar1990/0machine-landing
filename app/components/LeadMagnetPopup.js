@@ -129,6 +129,8 @@ export default function LeadMagnetPopup() {
       setResult({
         deliveredNow: Boolean(json.deliveredNow),
         alreadyEnrolled: Boolean(json.alreadyEnrolled),
+        accountCreated: Boolean(json.accountCreated),
+        magicLinkSent: Boolean(json.magicLinkSent),
         vaultUrl: json.vaultUrl || "https://app.0machine.com",
       });
     } catch {
@@ -185,7 +187,11 @@ export default function LeadMagnetPopup() {
                     : "Your 100 free designs are ready"}
                 </h2>
                 <p className="text-[13px] leading-[1.55] text-[#A1A1A6]">
-                  {result.deliveredNow
+                  {result.magicLinkSent
+                    ? result.accountCreated
+                      ? "We created your free 0Machine account and emailed a 1-click login link to open your 100 free designs (no password needed)."
+                      : "We emailed a 1-click login link straight to your 0Machine workspace and 100 free designs."
+                    : result.deliveredNow
                     ? "We emailed your access link. You can also open the 0Machine Design Vault right now below."
                     : "Your email is saved. Open the 0Machine Design Vault below to access the starter files and free CAD tools."}
                 </p>
@@ -194,7 +200,7 @@ export default function LeadMagnetPopup() {
                 href={result.vaultUrl}
                 className="inline-flex w-full h-10 items-center justify-center gap-2 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] active:scale-[0.98] text-[#111113] text-[13px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
               >
-                Open 100 free designs
+                Open 0Machine workspace
                 <ArrowRight size={16} strokeWidth={1.5} />
               </a>
             </div>

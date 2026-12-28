@@ -90,6 +90,8 @@ export async function POST(req) {
     return NextResponse.json({
       ok: true,
       alreadyEnrolled: Boolean(result.alreadyEnrolled),
+      accountCreated: Boolean(result.accountCreated),
+      magicLinkSent: Boolean(result.magicLinkSent),
       deliveredNow: Boolean(result.deliveredNow),
       vaultUrl: 'https://app.0machine.com',
     });

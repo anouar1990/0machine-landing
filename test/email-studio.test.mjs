@@ -24,7 +24,11 @@ import {
   normalizeTagName,
   sanitizeContactItems,
 } from '../app/lib/contacts-csv.js';
-import { LEAD_MAGNET_100_FLOW, resolveDailyCap } from '../app/lib/email-flows.js';
+import {
+  LEAD_MAGNET_100_FLOW,
+  provisionLeadMagnetMagicLink,
+  resolveDailyCap,
+} from '../app/lib/email-flows.js';
 import { normalizeConsent } from '../app/lib/cookie-consent.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -598,4 +602,64 @@ test('cookie consent normalization and GDPR/lead-magnet wiring checks pass', () 
 
   const footer = fs.readFileSync(path.join(ROOT, 'app/components/Footer.js'), 'utf8');
   assert.match(footer, /openCookieSettings/);
+});
+
+test('provisionLeadMagnetMagicLink creates new accounts, handles existing users, and never leaks tokens', async () => {
+  const calls = [];
+  const newUserClient = {
+    auth: {
+      admin: {
+        createUser: async (payload) => {
+          calls.push({ op: 'createUser', payload });
+          return { data: { user: { id: 'usr_new_1' } }, error: null };
+        },
+        generateLink: async (payload) => {
+          calls.push({ op: 'generateLink', payload });
+          return {
+            data: { properties: { action_link: 'https://auth.example/verify?token=one_time' } },
+            error: null,
+          };
+        },
+      },
+    },
+  };
+
+  const resNew = await provisionLeadMagnetMagicLink(newUserClient, {
+    email: 'NewMaker@Example.com',
+    firstName: 'Nadia',
+  });
+  assert.equal(resNew.accountCreated, true);
+  assert.equal(resNew.magicLinkUrl, 'https://auth.example/verify?token=one_time');
+  assert.equal(calls[0].payload.email_confirm, true);
+  assert.equal(calls[1].payload.type, 'magiclink');
+  assert.equal(calls[1].payload.options.redirectTo, 'https://app.0machine.com/auth/callback');
+
+  const existingClient = {
+    auth: {
+      admin: {
+        createUser: async () => ({
+          data: null,
+          error: { message: 'A user with this email address has already been registered' },
+        }),
+        generateLink: async () => ({
+          data: { properties: { action_link: 'https://auth.example/verify?token=existing' } },
+          error: null,
+        }),
+      },
+    },
+  };
+
+  const resExisting = await provisionLeadMagnetMagicLink(existingClient, {
+    email: 'old@example.com',
+  });
+  assert.equal(resExisting.accountCreated, false);
+  assert.equal(resExisting.magicLinkUrl, 'https://auth.example/verify?token=existing');
+
+  const leadRoute = fs.readFileSync(path.join(ROOT, 'app/api/email/lead-magnet/route.js'), 'utf8');
+  assert.doesNotMatch(leadRoute, /magicLinkUrl/);
+  assert.doesNotMatch(leadRoute, /action_link/);
+
+  const flowsSrc = fs.readFileSync(path.join(ROOT, 'app/lib/email-flows.js'), 'utf8');
+  assert.match(flowsSrc, /ctaUrl: 'https:\/\/app\.0machine\.com'/);
+  assert.match(flowsSrc, /never persist one-time magicLinkUrl in DB queue/);
 });
