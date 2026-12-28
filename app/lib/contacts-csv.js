@@ -68,6 +68,100 @@ export function normalizeEmail(value) {
   return EMAIL_REGEX.test(email) ? email : null;
 }
 
+export function normalizeTagName(raw, fallback = '') {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  return cleaned || fallback;
+}
+
+export function buildContactImportGroups(contacts, options = {}) {
+  const list = Array.isArray(contacts) ? contacts : [];
+  const {
+    mode = 'single',
+    groupName = 'past_buyer',
+    groupPrefix = 'group',
+    groupSize = 200,
+    masterTag = 'past_buyer',
+    customGroupNames = {},
+    rangeStart = 1,
+    rangeEnd = 0,
+  } = options || {};
+
+  if (list.length === 0) {
+    return { groups: [], flatContacts: [] };
+  }
+
+  const cleanMaster = normalizeTagName(masterTag, '');
+
+  if (mode === 'split') {
+    const safeSize = Math.max(1, Math.min(50000, Math.round(Number(groupSize) || 200)));
+    const safePrefix = normalizeTagName(groupPrefix, 'group');
+    const groups = [];
+    const flatContacts = [];
+
+    for (let i = 0; i < list.length; i += safeSize) {
+      const idx = groups.length;
+      const slice = list.slice(i, i + safeSize);
+      const customRaw = customGroupNames && typeof customGroupNames === 'object' ? customGroupNames[idx] : '';
+      const name = normalizeTagName(customRaw || `${safePrefix}_${idx + 1}`, `group_${idx + 1}`);
+      const groupTags = Array.from(new Set([cleanMaster, name].filter(Boolean)));
+      const tagged = slice.map((c) => ({
+        email: c.email,
+        first_name: c.first_name ?? null,
+        full_name: c.full_name ?? null,
+        tags: groupTags,
+      }));
+      groups.push({
+        index: idx,
+        name,
+        start: i + 1,
+        end: i + slice.length,
+        count: slice.length,
+        contacts: tagged,
+      });
+      flatContacts.push(...tagged);
+    }
+
+    return { groups, flatContacts };
+  }
+
+  const startNum = Math.max(1, Math.round(Number(rangeStart) || 1));
+  const endNumRaw = Math.round(Number(rangeEnd) || 0);
+  const startIdx = Math.min(startNum - 1, list.length);
+  const endIdx = endNumRaw >= startNum ? Math.min(endNumRaw, list.length) : list.length;
+  const slice = list.slice(startIdx, endIdx);
+  const name = normalizeTagName(groupName, 'past_buyer');
+  const groupTags = Array.from(new Set([name, cleanMaster].filter(Boolean)));
+  const tagged = slice.map((c) => ({
+    email: c.email,
+    first_name: c.first_name ?? null,
+    full_name: c.full_name ?? null,
+    tags: groupTags,
+  }));
+
+  if (tagged.length === 0) {
+    return { groups: [], flatContacts: [] };
+  }
+
+  return {
+    groups: [
+      {
+        index: 0,
+        name,
+        start: startIdx + 1,
+        end: startIdx + tagged.length,
+        count: tagged.length,
+        contacts: tagged,
+      },
+    ],
+    flatContacts: tagged,
+  };
+}
+
 function normalizeHeader(value) {
   return String(value ?? '')
     .toLowerCase()
@@ -323,11 +417,23 @@ export function sanitizeContactItems(items) {
       fullName = firstName;
     }
 
-    contacts.push({
+    let tags = [];
+    if (Array.isArray(item?.tags)) {
+      tags = Array.from(
+        new Set(item.tags.map((t) => normalizeTagName(t, '')).filter(Boolean))
+      ).slice(0, 10);
+    }
+
+    const row = {
       email,
       first_name: firstName.slice(0, 80) || null,
       full_name: fullName.slice(0, 120) || null,
-    });
+    };
+    if (tags.length > 0) {
+      row.tags = tags;
+    }
+
+    contacts.push(row);
   }
 
   return { contacts, invalidCount, duplicateCount };

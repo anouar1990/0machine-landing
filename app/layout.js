@@ -3,6 +3,8 @@ import { Inter, Outfit } from "next/font/google";
 import { LanguageProvider } from "./context/LanguageContext";
 import AnalyticsTracker from "./components/AnalyticsTracker";
 import PixelScripts from "./components/PixelScripts";
+import CookieConsentBanner from "./components/CookieConsentBanner";
+import LeadMagnetPopup from "./components/LeadMagnetPopup";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -118,6 +120,8 @@ export default function RootLayout({ children }) {
           <AnalyticsTracker />
           <PixelScripts />
           {children}
+          <LeadMagnetPopup />
+          <CookieConsentBanner />
         </LanguageProvider>
       </body>
     </html>

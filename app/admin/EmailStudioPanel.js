@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Send,
   PenLine,
@@ -16,7 +16,11 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { parseProviderCredentialsCsv, resolveDefaultSmtpHost } from "../lib/smtp-csv-parser";
-import { parseContactsCsv } from "../lib/contacts-csv";
+import {
+  buildContactImportGroups,
+  normalizeTagName,
+  parseContactsCsv,
+} from "../lib/contacts-csv";
 import { DEFAULT_EMAIL_BRAND, normalizeBrandProfile } from "../lib/email-templates";
 
 const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
@@ -218,7 +222,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     campaigns: [],
     abandonedCheckouts: [],
     contacts: [],
-    tags: ["past_buyer", "checkout_lead", "paid_customer"],
+    tags: ["past_buyer", "free_100_designs", "checkout_lead", "paid_customer"],
+    tagCounts: [],
     recentLogs: [],
     stats: {
       totalContacts: 0,
@@ -238,11 +243,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
   const [autoDispatching, setAutoDispatching] = useState(false);
   const [dispatchStatus, setDispatchStatus] = useState("");
+  const stopAutoDispatchRef = useRef(false);
 
   const [expandedFlowId, setExpandedFlowId] = useState("past_buyers_launch");
   const [activeStepIdxByFlow, setActiveStepIdxByFlow] = useState({});
   const [enrollTag, setEnrollTag] = useState("past_buyer");
-  const [enrollDailyCap, setEnrollDailyCap] = useState(500);
+  const [enrollDailyCap, setEnrollDailyCap] = useState(200);
+  const [enrollSplitDays, setEnrollSplitDays] = useState(25);
+  const [confirmBlastFlowId, setConfirmBlastFlowId] = useState("");
+  const [confirmBlastCampaign, setConfirmBlastCampaign] = useState(false);
   const [flowAiPrompt, setFlowAiPrompt] = useState("");
 
   const [aiGoal, setAiGoal] = useState("Past-Buyer Launch Offer");
@@ -253,7 +262,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [campaignDraft, setCampaignDraft] = useState({
     name: "Past Buyers VIP Offer",
     targetTag: "past_buyer",
-    dailyCap: 500,
+    dailyCap: 200,
+    splitDays: 25,
     badge: "VIP offer",
     subject: "A special thank-you gift for your workshop, {{first_name}}",
     previewText: "Make your own laser designs, nest plywood tight, and quote jobs fast.",
@@ -269,6 +279,13 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [uploadedCsv, setUploadedCsv] = useState(null);
   const [importProgress, setImportProgress] = useState("");
   const [importTag, setImportTag] = useState("past_buyer");
+  const [importMode, setImportMode] = useState("single");
+  const [importGroupPrefix, setImportGroupPrefix] = useState("group");
+  const [importGroupSize, setImportGroupSize] = useState(200);
+  const [importMasterTag, setImportMasterTag] = useState("past_buyer");
+  const [importCustomGroupNames, setImportCustomGroupNames] = useState({});
+  const [importRangeStart, setImportRangeStart] = useState(1);
+  const [importRangeEnd, setImportRangeEnd] = useState("");
   const [contactSearch, setContactSearch] = useState("");
   const [contactTagFilter, setContactTagFilter] = useState("all");
 
@@ -281,6 +298,44 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     if (uploadedCsv) return uploadedCsv;
     return parseContactsCsv(csvText);
   }, [uploadedCsv, csvText]);
+  const plannedImport = useMemo(
+    () =>
+      buildContactImportGroups(activeImport.contacts, {
+        mode: importMode,
+        groupName: importTag,
+        groupPrefix: importGroupPrefix,
+        groupSize: importGroupSize,
+        masterTag: importMasterTag,
+        customGroupNames: importCustomGroupNames,
+        rangeStart: importRangeStart,
+        rangeEnd: Number(importRangeEnd) || 0,
+      }),
+    [
+      activeImport.contacts,
+      importMode,
+      importTag,
+      importGroupPrefix,
+      importGroupSize,
+      importMasterTag,
+      importCustomGroupNames,
+      importRangeStart,
+      importRangeEnd,
+    ]
+  );
+  const tagCountMap = useMemo(() => {
+    const map = new Map();
+    for (const item of data.tagCounts || []) {
+      map.set(item.tag, item);
+    }
+    return map;
+  }, [data.tagCounts]);
+  const formatTagOption = useCallback(
+    (tag) => {
+      const info = tagCountMap.get(tag);
+      return info ? `${tag} (${info.subscribed.toLocaleString()})` : tag;
+    },
+    [tagCountMap]
+  );
   const effectiveTestEmail = testEmailTarget || adminEmail || "";
 
   const notify = useCallback(
@@ -404,7 +459,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const handleDispatchBatch = async () => {
     setBusyAction("dispatch");
     try {
-      const res = await apiPost("/api/admin/email", { action: "dispatch_batch", batchSize: 40 });
+      const res = await apiPost("/api/admin/email", { action: "dispatch_batch", batchSize: 25 });
       if (!res) return;
       notify(
         `Dispatched: ${res.sent} sent, ${res.failed} failed, ${res.skipped} skipped (${res.remainingDue} due remaining)`
@@ -422,27 +477,38 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       notify("Sign in with your real Admin account to auto-send", "error");
       return;
     }
+    stopAutoDispatchRef.current = false;
     setAutoDispatching(true);
     let totalSent = 0;
     let totalFailed = 0;
     let totalSkipped = 0;
+    let stopped = false;
     try {
-      for (let round = 0; round < 30; round += 1) {
-        const res = await apiPost("/api/admin/email", { action: "dispatch_batch", batchSize: 40 });
+      for (let round = 0; round < 250; round += 1) {
+        if (stopAutoDispatchRef.current) {
+          stopped = true;
+          break;
+        }
+        const res = await apiPost("/api/admin/email", { action: "dispatch_batch", batchSize: 25 });
         if (!res) break;
         totalSent += res.sent || 0;
         totalFailed += res.failed || 0;
         totalSkipped += res.skipped || 0;
         setDispatchStatus(
-          `Round ${round + 1}: ${totalSent} sent · ${totalFailed} failed · ${res.remainingDue} due left`
+          `Round ${round + 1}: ${totalSent.toLocaleString()} sent · ${totalFailed.toLocaleString()} failed · ${(res.remainingDue || 0).toLocaleString()} due left`
         );
         if (!res.processed || res.remainingDue === 0) break;
       }
-      notify(`Auto-send finished: ${totalSent} sent, ${totalFailed} failed, ${totalSkipped} skipped`);
+      notify(
+        stopped
+          ? `Stopped after ${totalSent.toLocaleString()} sent (${totalFailed} failed, ${totalSkipped} skipped)`
+          : `Auto-send finished: ${totalSent.toLocaleString()} sent, ${totalFailed} failed, ${totalSkipped} skipped`
+      );
       await loadData();
     } catch (err) {
       notify(err.message, "error");
     } finally {
+      stopAutoDispatchRef.current = false;
       setAutoDispatching(false);
     }
   };
@@ -497,6 +563,10 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         return;
       }
       setCsvText("");
+      setImportCustomGroupNames({});
+      if (parsed.contacts.length > 250) {
+        setImportMode("split");
+      }
       setUploadedCsv({
         fileName: file.name,
         fileSizeBytes: file.size,
@@ -568,12 +638,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   };
 
   const handleImportContacts = async () => {
-    const contacts = activeImport?.contacts || [];
+    const contacts = plannedImport.flatContacts;
     if (contacts.length === 0) {
       notify("Upload a CSV file or paste email rows first", "error");
       return;
     }
-    const targetTag = importTag || "past_buyer";
+    const groupsCount = plannedImport.groups.length;
     const BATCH_SIZE = 400;
     let totalImported = 0;
     let totalDuplicates = activeImport.duplicateCount || 0;
@@ -587,7 +657,6 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         const res = await apiPost("/api/admin/email", {
           action: "import_contacts",
           contacts: batch,
-          tag: targetTag,
         });
         if (!res) return;
         totalImported += res.importedCount || 0;
@@ -597,10 +666,13 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         setImportProgress(`Importing ${done.toLocaleString()} / ${contacts.length.toLocaleString()}...`);
       }
       notify(
-        `Imported ${totalImported.toLocaleString()} contacts (tag: ${targetTag}) · skipped ${totalDuplicates.toLocaleString()} duplicates, ${totalInvalid.toLocaleString()} invalid`
+        groupsCount > 1
+          ? `Imported ${totalImported.toLocaleString()} contacts into ${groupsCount} named groups · skipped ${totalDuplicates.toLocaleString()} dup, ${totalInvalid.toLocaleString()} invalid`
+          : `Imported ${totalImported.toLocaleString()} contacts into "${plannedImport.groups[0]?.name || normalizeTagName(importTag, "past_buyer")}" · skipped ${totalDuplicates.toLocaleString()} dup, ${totalInvalid.toLocaleString()} invalid`
       );
       setCsvText("");
       setUploadedCsv(null);
+      setImportCustomGroupNames({});
       await loadData();
     } catch (err) {
       notify(
@@ -651,18 +723,22 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     }
   };
 
-  const handleEnrollFlow = async (flowId) => {
-    setBusyAction(`enroll_${flowId}`);
+  const handleEnrollFlow = async (flowId, { blastAll = false } = {}) => {
+    setBusyAction(blastAll ? `enroll_all_${flowId}` : `enroll_${flowId}`);
     try {
       const res = await apiPost("/api/admin/email", {
         action: "enroll_flow",
         flowId,
-        tag: enrollTag,
-        dailyCap: Number(enrollDailyCap) || 500,
+        tag: blastAll ? "all" : enrollTag,
+        dailyCap: blastAll ? 50000 : Number(enrollDailyCap) || 200,
+        splitDays: blastAll ? 0 : Number(enrollSplitDays) || 0,
       });
       if (!res) return;
+      setConfirmBlastFlowId("");
       notify(
-        `Enrolled ${res.contactsCount} contacts (${res.queuedRows} emails queued over ~${res.estimatedDays} days at ${res.dailyCap}/day)`
+        blastAll
+          ? `Queued ALL ${res.contactsCount.toLocaleString()} contacts at once (${res.queuedRows.toLocaleString()} emails)`
+          : `Enrolled ${res.contactsCount.toLocaleString()} contacts (${res.queuedRows.toLocaleString()} emails queued over ~${res.estimatedDays} days at ${res.dailyCap}/day)`
       );
       await loadData();
     } catch (err) {
@@ -776,8 +852,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     }
   };
 
-  const handleCreateAndQueueCampaign = async () => {
-    setBusyAction("create_campaign");
+  const handleCreateAndQueueCampaign = async ({ blastAll = false } = {}) => {
+    if (!campaignDraft.subject.trim() || !campaignDraft.bodyText.trim()) {
+      notify("Subject and body are required before queueing", "error");
+      return;
+    }
+    setBusyAction(blastAll ? "blast_campaign" : "create_campaign");
     try {
       const paragraphs = String(campaignDraft.bodyText || "")
         .split(/\n{2,}/)
@@ -785,8 +865,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         .filter(Boolean);
       const created = await apiPost("/api/admin/email", {
         action: "create_campaign",
-        name: campaignDraft.name,
-        targetTag: campaignDraft.targetTag,
+        name: blastAll ? `${campaignDraft.name} (All at once)` : campaignDraft.name,
+        targetTag: blastAll ? "all" : campaignDraft.targetTag,
         subject: campaignDraft.subject,
         previewText: campaignDraft.previewText,
         badge: campaignDraft.badge,
@@ -800,11 +880,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       const queued = await apiPost("/api/admin/email", {
         action: "queue_campaign",
         campaignId: created.campaign.id,
-        dailyCap: Number(campaignDraft.dailyCap) || 500,
+        dailyCap: blastAll ? 50000 : Number(campaignDraft.dailyCap) || 200,
+        splitDays: blastAll ? 0 : Number(campaignDraft.splitDays) || 0,
       });
       if (!queued) return;
+      setConfirmBlastCampaign(false);
       notify(
-        `Campaign queued for ${queued.totalRecipients} contacts (~${queued.estimatedDays} days at ${queued.dailyCap}/day)`
+        blastAll
+          ? `Queued ALL ${queued.totalRecipients.toLocaleString()} contacts for immediate blast (no split)`
+          : `Campaign queued for ${queued.totalRecipients.toLocaleString()} contacts (~${queued.estimatedDays} days at ${queued.dailyCap}/day)`
       );
       await loadData();
     } catch (err) {
@@ -1020,17 +1104,28 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 className={BTN_SECONDARY}
               >
                 <Send size={16} strokeWidth={1.5} className="text-[#85858B]" />
-                {busyAction === "dispatch" ? "Sending..." : "Dispatch batch (40)"}
+                {busyAction === "dispatch" ? "Sending..." : "Dispatch batch (25)"}
               </button>
-              <button
-                type="button"
-                onClick={handleAutoSendAllDue}
-                disabled={autoDispatching}
-                className={BTN_PRIMARY}
-              >
-                <Play size={16} strokeWidth={1.5} />
-                {autoDispatching ? "Sending..." : "Auto-send all due"}
-              </button>
+              {autoDispatching ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopAutoDispatchRef.current = true;
+                  }}
+                  className={BTN_SECONDARY}
+                >
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAutoSendAllDue}
+                  className={BTN_PRIMARY}
+                >
+                  <Play size={16} strokeWidth={1.5} />
+                  Auto-send all due
+                </button>
+              )}
             </div>
           </div>
 
@@ -1161,28 +1256,59 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   onChange={(e) => setEnrollTag(e.target.value)}
                   className={INPUT_CLASS}
                 >
-                  <option value="all">All subscribed</option>
+                  <option value="all">
+                    All subscribed ({data.stats.subscribedContacts.toLocaleString()})
+                  </option>
                   {data.tags.map((t) => (
                     <option key={t} value={t}>
-                      {t}
+                      {formatTagOption(t)}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="w-32">
+              <div className="w-28">
+                <label htmlFor="flow-split-days" className={LABEL_CLASS}>Split days</label>
+                <input
+                  id="flow-split-days"
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={enrollSplitDays}
+                  onChange={(e) => {
+                    const days = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
+                    setEnrollSplitDays(days);
+                    if (days >= 1) {
+                      const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
+                      setEnrollDailyCap(Math.max(1, Math.ceil(sample / days)));
+                    }
+                  }}
+                  className={`${INPUT_CLASS} font-mono tabular-nums`}
+                />
+              </div>
+              <div className="w-28">
                 <label htmlFor="flow-daily-cap" className={LABEL_CLASS}>Daily cap</label>
                 <input
                   id="flow-daily-cap"
                   type="number"
-                  min={10}
+                  min={1}
                   max={50000}
                   value={enrollDailyCap}
-                  onChange={(e) => setEnrollDailyCap(Number(e.target.value) || 500)}
+                  onChange={(e) => {
+                    setEnrollSplitDays(0);
+                    setEnrollDailyCap(Math.max(1, Number(e.target.value) || 200));
+                  }}
                   className={`${INPUT_CLASS} font-mono tabular-nums`}
                 />
               </div>
               <div className="h-9 flex items-center text-[12px] font-mono text-[#85858B] tabular-nums">
-                4,000 @ {enrollDailyCap.toLocaleString()}/day ≈ {Math.ceil(4000 / Math.max(10, enrollDailyCap))} days
+                {(() => {
+                  const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
+                  if (enrollSplitDays >= 1) {
+                    const perDay = Math.max(1, Math.ceil(sample / enrollSplitDays));
+                    return `${sample.toLocaleString()} ÷ ${enrollSplitDays} days = ${perDay.toLocaleString()}/day · waves of 25`;
+                  }
+                  return `${sample.toLocaleString()} @ ${enrollDailyCap.toLocaleString()}/day ≈ ${Math.ceil(sample / Math.max(1, enrollDailyCap))} days · waves of 25`;
+                })()}
               </div>
             </div>
             <div className="w-full sm:w-64">
@@ -1233,14 +1359,46 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       {flow.enabled ? "Pause" : "Enable"}
                     </button>
                     {flow.trigger_type === "manual_enroll" && (
-                      <button
-                        type="button"
-                        onClick={() => handleEnrollFlow(flow.id)}
-                        disabled={busyAction === `enroll_${flow.id}`}
-                        className={BTN_PRIMARY}
-                      >
-                        {busyAction === `enroll_${flow.id}` ? "Enrolling..." : `Enroll ${enrollTag}`}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleEnrollFlow(flow.id)}
+                          disabled={busyAction === `enroll_${flow.id}` || busyAction === `enroll_all_${flow.id}`}
+                          className={BTN_PRIMARY}
+                        >
+                          {busyAction === `enroll_${flow.id}` ? "Enrolling..." : `Enroll ${enrollTag}`}
+                        </button>
+                        {confirmBlastFlowId === flow.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleEnrollFlow(flow.id, { blastAll: true })}
+                              disabled={busyAction === `enroll_all_${flow.id}`}
+                              className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#ee5b60] active:scale-[0.98] text-white text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5484D]/50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
+                            >
+                              {busyAction === `enroll_all_${flow.id}`
+                                ? "Queueing..."
+                                : `Confirm all ${data.stats.subscribedContacts.toLocaleString()} now`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmBlastFlowId("")}
+                              className={BTN_SECONDARY}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmBlastFlowId(flow.id)}
+                            disabled={busyAction === `enroll_${flow.id}` || busyAction === `enroll_all_${flow.id}`}
+                            className={BTN_SECONDARY}
+                          >
+                            Enroll all ({data.stats.subscribedContacts.toLocaleString()}) now
+                          </button>
+                        )}
+                      </>
                     )}
                     <button
                       type="button"
@@ -1577,54 +1735,86 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
               <h4 className="text-[15px] font-medium text-[#EDEDED]">Campaign editor</h4>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="camp-name" className={LABEL_CLASS}>Campaign name</label>
-                  <input
-                    id="camp-name"
-                    type="text"
-                    value={campaignDraft.name}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, name: e.target.value }))}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="camp-tag" className={LABEL_CLASS}>Target tag</label>
-                  <select
-                    id="camp-tag"
-                    value={campaignDraft.targetTag}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, targetTag: e.target.value }))}
-                    className={INPUT_CLASS}
-                  >
-                    <option value="all">All subscribed</option>
-                    {data.tags.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="camp-name" className={LABEL_CLASS}>Campaign name</label>
+                    <input
+                      id="camp-name"
+                      type="text"
+                      value={campaignDraft.name}
+                      onChange={(e) => setCampaignDraft((p) => ({ ...p, name: e.target.value }))}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="camp-tag" className={LABEL_CLASS}>Target tag</label>
+                    <select
+                      id="camp-tag"
+                      value={campaignDraft.targetTag}
+                      onChange={(e) => setCampaignDraft((p) => ({ ...p, targetTag: e.target.value }))}
+                      className={INPUT_CLASS}
+                    >
+                      <option value="all">
+                        All subscribed ({data.stats.subscribedContacts.toLocaleString()})
                       </option>
-                    ))}
-                  </select>
+                      {data.tags.map((t) => (
+                        <option key={t} value={t}>
+                          {formatTagOption(t)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="camp-cap" className={LABEL_CLASS}>Daily cap</label>
-                  <input
-                    id="camp-cap"
-                    type="number"
-                    min={10}
-                    max={50000}
-                    value={campaignDraft.dailyCap}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, dailyCap: Number(e.target.value) || 500 }))}
-                    className={`${INPUT_CLASS} font-mono tabular-nums`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="camp-badge" className={LABEL_CLASS}>Badge</label>
-                  <input
-                    id="camp-badge"
-                    type="text"
-                    value={campaignDraft.badge}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, badge: e.target.value }))}
-                    className={INPUT_CLASS}
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label htmlFor="camp-split-days" className={LABEL_CLASS}>Split days</label>
+                    <input
+                      id="camp-split-days"
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={campaignDraft.splitDays}
+                      onChange={(e) => {
+                        const days = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
+                        const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
+                        setCampaignDraft((p) => ({
+                          ...p,
+                          splitDays: days,
+                          dailyCap: days >= 1 ? Math.max(1, Math.ceil(sample / days)) : p.dailyCap,
+                        }));
+                      }}
+                      className={`${INPUT_CLASS} font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="camp-cap" className={LABEL_CLASS}>Daily cap</label>
+                    <input
+                      id="camp-cap"
+                      type="number"
+                      min={1}
+                      max={50000}
+                      value={campaignDraft.dailyCap}
+                      onChange={(e) =>
+                        setCampaignDraft((p) => ({
+                          ...p,
+                          splitDays: 0,
+                          dailyCap: Math.max(1, Number(e.target.value) || 200),
+                        }))
+                      }
+                      className={`${INPUT_CLASS} font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="camp-badge" className={LABEL_CLASS}>Badge</label>
+                    <input
+                      id="camp-badge"
+                      type="text"
+                      value={campaignDraft.badge}
+                      onChange={(e) => setCampaignDraft((p) => ({ ...p, badge: e.target.value }))}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1697,13 +1887,45 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </button>
                 <button
                   type="button"
-                  onClick={handleCreateAndQueueCampaign}
-                  disabled={busyAction === "create_campaign"}
+                  onClick={() => handleCreateAndQueueCampaign()}
+                  disabled={busyAction === "create_campaign" || busyAction === "blast_campaign"}
                   className={BTN_PRIMARY}
                 >
                   <Send size={16} strokeWidth={1.5} />
-                  {busyAction === "create_campaign" ? "Queueing..." : "Queue campaign blast"}
+                  {busyAction === "create_campaign"
+                    ? "Queueing..."
+                    : `Queue for ${campaignDraft.targetTag}`}
                 </button>
+                {confirmBlastCampaign ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCreateAndQueueCampaign({ blastAll: true })}
+                      disabled={busyAction === "blast_campaign"}
+                      className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#ee5b60] active:scale-[0.98] text-white text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5484D]/50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
+                    >
+                      {busyAction === "blast_campaign"
+                        ? "Queueing..."
+                        : `Confirm blast all ${data.stats.subscribedContacts.toLocaleString()} now`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBlastCampaign(false)}
+                      className={BTN_SECONDARY}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBlastCampaign(true)}
+                    disabled={busyAction === "create_campaign" || busyAction === "blast_campaign"}
+                    className={BTN_SECONDARY}
+                  >
+                    Blast all ({data.stats.subscribedContacts.toLocaleString()}) at once
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1785,16 +2007,16 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             </div>
 
             {uploadedCsv && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#4CC38A]/30 bg-[#4CC38A]/[0.07] px-3.5 py-2.5 text-[12px]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#18181B] px-4 py-3 text-[12px]">
                 <div className="flex flex-wrap items-center gap-2 text-[#EDEDED]">
-                  <CheckCircle2 size={15} strokeWidth={1.75} className="text-[#4CC38A] flex-shrink-0" />
+                  <StatusDot color="green" />
                   <span className="font-mono font-medium">{uploadedCsv.fileName}</span>
-                  <span className="text-[#85858B]">({formatFileSize(uploadedCsv.fileSizeBytes)})</span>
+                  <span className="text-[#85858B] font-mono tabular-nums">({formatFileSize(uploadedCsv.fileSizeBytes)})</span>
                   <span className="text-[#4CC38A] font-mono tabular-nums">
                     {uploadedCsv.contacts.length.toLocaleString()} unique
                   </span>
                   {(uploadedCsv.duplicateCount > 0 || uploadedCsv.invalidCount > 0) && (
-                    <span className="text-[#A1A1A6] font-mono tabular-nums">
+                    <span className="text-[#85858B] font-mono tabular-nums">
                       · {uploadedCsv.duplicateCount.toLocaleString()} dup, {uploadedCsv.invalidCount.toLocaleString()} invalid
                     </span>
                   )}
@@ -1802,7 +2024,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 <button
                   type="button"
                   onClick={() => setUploadedCsv(null)}
-                  className="text-[12px] text-[#A1A1A6] hover:text-[#EDEDED] underline cursor-pointer"
+                  className="text-[12px] text-[#A1A1A6] hover:text-[#EDEDED] underline cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 >
                   Clear
                 </button>
@@ -1824,35 +2046,171 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               />
             </div>
 
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="w-40">
-                  <label htmlFor="import-tag" className={LABEL_CLASS}>Tag</label>
-                  <input
-                    id="import-tag"
-                    type="text"
-                    value={importTag}
-                    onChange={(e) => setImportTag(e.target.value)}
-                    className={`${INPUT_CLASS} font-mono`}
-                  />
+            <div className="rounded-lg border border-white/[0.08] bg-[#0D0D0F] p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#18181B] p-1 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("single")}
+                    className={`h-8 px-3 rounded-[6px] text-[12px] font-medium cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      importMode === "single"
+                        ? "bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "text-[#85858B] hover:text-[#EDEDED]"
+                    }`}
+                  >
+                    Single group
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("split")}
+                    className={`h-8 px-3 rounded-[6px] text-[12px] font-medium cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      importMode === "split"
+                        ? "bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "text-[#85858B] hover:text-[#EDEDED]"
+                    }`}
+                  >
+                    Split into groups
+                  </button>
                 </div>
+                {activeImport.contacts.length > 0 && (
+                  <div className="text-[12px] font-mono text-[#4CC38A] tabular-nums">
+                    {plannedImport.flatContacts.length.toLocaleString()} contacts → {plannedImport.groups.length}{" "}
+                    {plannedImport.groups.length === 1 ? "group" : "groups"}
+                  </div>
+                )}
+              </div>
+
+              {importMode === "single" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="sm:col-span-2">
+                    <label htmlFor="import-tag" className={LABEL_CLASS}>Group name</label>
+                    <input
+                      id="import-tag"
+                      type="text"
+                      value={importTag}
+                      onChange={(e) => setImportTag(e.target.value)}
+                      placeholder="group_1_day1_warmup"
+                      className={`${INPUT_CLASS} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="import-range-start" className={LABEL_CLASS}>From #</label>
+                    <input
+                      id="import-range-start"
+                      type="number"
+                      min={1}
+                      value={importRangeStart}
+                      onChange={(e) => setImportRangeStart(Math.max(1, Number(e.target.value) || 1))}
+                      className={`${INPUT_CLASS} font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="import-range-end" className={LABEL_CLASS}>To # (blank = all)</label>
+                    <input
+                      id="import-range-end"
+                      type="number"
+                      min={0}
+                      value={importRangeEnd}
+                      onChange={(e) => setImportRangeEnd(e.target.value)}
+                      placeholder="All"
+                      className={`${INPUT_CLASS} font-mono tabular-nums`}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label htmlFor="import-group-prefix" className={LABEL_CLASS}>Group prefix</label>
+                      <input
+                        id="import-group-prefix"
+                        type="text"
+                        value={importGroupPrefix}
+                        onChange={(e) => setImportGroupPrefix(e.target.value)}
+                        placeholder="group"
+                        className={`${INPUT_CLASS} font-mono`}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="import-group-size" className={LABEL_CLASS}>Emails per group</label>
+                      <input
+                        id="import-group-size"
+                        type="number"
+                        min={1}
+                        max={50000}
+                        value={importGroupSize}
+                        onChange={(e) => setImportGroupSize(Math.max(1, Math.min(50000, Number(e.target.value) || 200)))}
+                        className={`${INPUT_CLASS} font-mono tabular-nums`}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="import-master-tag" className={LABEL_CLASS}>Master tag (optional)</label>
+                      <input
+                        id="import-master-tag"
+                        type="text"
+                        value={importMasterTag}
+                        onChange={(e) => setImportMasterTag(e.target.value)}
+                        placeholder="past_buyer"
+                        className={`${INPUT_CLASS} font-mono`}
+                      />
+                    </div>
+                  </div>
+
+                  {plannedImport.groups.length > 0 && (
+                    <div className="max-h-56 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#111113] divide-y divide-white/[0.06]">
+                      {plannedImport.groups.map((grp) => (
+                        <div key={grp.index} className="px-3 py-2 flex flex-wrap items-center gap-3">
+                          <span className="w-40 text-[12px] font-mono text-[#A1A1A6] tabular-nums flex-shrink-0">
+                            Group {grp.index + 1} · #{grp.start}–{grp.end} ({grp.count})
+                          </span>
+                          <input
+                            type="text"
+                            aria-label={`Custom name for group ${grp.index + 1}`}
+                            value={
+                              importCustomGroupNames[grp.index] !== undefined
+                                ? importCustomGroupNames[grp.index]
+                                : grp.name
+                            }
+                            onChange={(e) =>
+                              setImportCustomGroupNames((prev) => ({
+                                ...prev,
+                                [grp.index]: e.target.value,
+                              }))
+                            }
+                            placeholder={grp.name}
+                            className="flex-1 min-w-[180px] h-8 rounded-md bg-[#18181B] border border-white/[0.08] focus:border-[#FE7733]/60 focus:outline-none px-2.5 text-[12px] font-mono text-[#EDEDED]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="text-[12px] font-mono text-[#85858B] tabular-nums">
                 {activeImport.contacts.length > 0 && !uploadedCsv && (
-                  <div className="h-9 flex items-center text-[12px] font-mono text-[#4CC38A] tabular-nums">
+                  <>
                     {activeImport.contacts.length.toLocaleString()} unique emails ready
                     {(activeImport.duplicateCount > 0 || activeImport.invalidCount > 0)
                       ? ` · ${activeImport.duplicateCount.toLocaleString()} dup, ${activeImport.invalidCount.toLocaleString()} invalid`
                       : ""}
-                  </div>
+                  </>
                 )}
               </div>
               <button
                 type="button"
                 onClick={handleImportContacts}
-                disabled={busyAction === "import" || activeImport.contacts.length === 0}
+                disabled={busyAction === "import" || plannedImport.flatContacts.length === 0}
                 className={BTN_PRIMARY}
               >
                 <Upload size={16} strokeWidth={1.5} />
-                {busyAction === "import" ? importProgress || "Importing..." : "Import contacts"}
+                {busyAction === "import"
+                  ? importProgress || "Importing..."
+                  : plannedImport.groups.length > 1
+                  ? `Import ${plannedImport.groups.length} groups (${plannedImport.flatContacts.length.toLocaleString()})`
+                  : "Import contacts"}
               </button>
             </div>
           </div>
@@ -1875,7 +2233,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     className={`${INPUT_CLASS} pl-9`}
                   />
                 </div>
-                <div className="w-36">
+                <div className="w-44">
                   <label htmlFor="contact-tag-filter" className="sr-only">Filter by tag</label>
                   <select
                     id="contact-tag-filter"
@@ -1883,10 +2241,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     onChange={(e) => setContactTagFilter(e.target.value)}
                     className={INPUT_CLASS}
                   >
-                    <option value="all">All tags</option>
+                    <option value="all">
+                      All tags ({data.stats.subscribedContacts.toLocaleString()})
+                    </option>
                     {data.tags.map((t) => (
                       <option key={t} value={t}>
-                        {t}
+                        {formatTagOption(t)}
                       </option>
                     ))}
                   </select>
@@ -1900,6 +2260,36 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </button>
               </div>
             </div>
+
+            {(data.tagCounts || []).length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setContactTagFilter("all")}
+                  className={`h-8 px-3 rounded-md border text-[12px] font-mono tabular-nums cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    contactTagFilter === "all"
+                      ? "border-white/[0.16] bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "border-white/[0.08] bg-[#18181B] text-[#A1A1A6] hover:text-[#EDEDED]"
+                  }`}
+                >
+                  all ({data.stats.subscribedContacts.toLocaleString()})
+                </button>
+                {data.tagCounts.map((tc) => (
+                  <button
+                    key={tc.tag}
+                    type="button"
+                    onClick={() => setContactTagFilter(tc.tag)}
+                    className={`h-8 px-3 rounded-md border text-[12px] font-mono tabular-nums cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      contactTagFilter === tc.tag
+                        ? "border-white/[0.16] bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "border-white/[0.08] bg-[#18181B] text-[#A1A1A6] hover:text-[#EDEDED]"
+                    }`}
+                  >
+                    {tc.tag} ({tc.subscribed.toLocaleString()})
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[13px]">

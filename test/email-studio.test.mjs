@@ -19,7 +19,13 @@ import {
   sendViaProvider,
 } from '../app/lib/email-providers.js';
 import { parseProviderCredentialsCsv } from '../app/lib/smtp-csv-parser.js';
-import { sanitizeContactItems } from '../app/lib/contacts-csv.js';
+import {
+  buildContactImportGroups,
+  normalizeTagName,
+  sanitizeContactItems,
+} from '../app/lib/contacts-csv.js';
+import { LEAD_MAGNET_100_FLOW, resolveDailyCap } from '../app/lib/email-flows.js';
+import { normalizeConsent } from '../app/lib/cookie-consent.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -465,4 +471,131 @@ test('import_contacts route uses chunked lookup (LOOKUP_CHUNK = 100) and sanitiz
   assert.match(adminEmailRoute, /UPSERT_CHUNK = 250/);
   assert.match(adminEmailRoute, /sanitizeContactItems/);
   assert.match(adminEmailRoute, /if \(selectErr\) throw selectErr/);
+});
+
+test('resolveDailyCap splits large lists evenly across days and honors custom caps', () => {
+  assert.equal(resolveDailyCap({ totalContacts: 5000, splitDays: 25 }), 200);
+  assert.equal(resolveDailyCap({ totalContacts: 4000, splitDays: 25 }), 160);
+  assert.equal(resolveDailyCap({ totalContacts: 50, splitDays: 25 }), 2);
+  assert.equal(resolveDailyCap({ totalContacts: 5000, splitDays: 0, dailyCap: 350 }), 350);
+  assert.equal(resolveDailyCap({ totalContacts: 5000, splitDays: 0, dailyCap: 0 }), 200);
+});
+
+test('daily cron and admin API use gentle 25-email batch pacing and splitDays', () => {
+  const cronRoute = fs.readFileSync(path.join(ROOT, 'app/api/internal/email-dispatch/route.js'), 'utf8');
+  assert.match(cronRoute, /MAX_ROUNDS = 10/);
+  assert.match(cronRoute, /batchSize: 25/);
+  assert.match(cronRoute, /waveDelayMs: 250/);
+  assert.match(cronRoute, /45_000/);
+
+  const adminEmailRoute = fs.readFileSync(path.join(ROOT, 'app/api/admin/email/route.js'), 'utf8');
+  assert.match(adminEmailRoute, /splitDays/);
+  assert.match(adminEmailRoute, /Number\(body\.batchSize\) \|\| 25/);
+  assert.match(adminEmailRoute, /tagCounts/);
+  assert.match(adminEmailRoute, /Array\.isArray\(c\.tags\)/);
+});
+
+test('normalizeTagName and buildContactImportGroups support editable split groups and single range slices', () => {
+  assert.equal(normalizeTagName('Group 1 (Day 1 warm up)'), 'group_1_day_1_warm_up');
+  assert.equal(normalizeTagName('   ', 'fallback_tag'), 'fallback_tag');
+
+  const sample = Array.from({ length: 500 }, (_, i) => ({
+    email: `maker${i + 1}@example.com`,
+    first_name: `Maker${i + 1}`,
+    full_name: `Maker ${i + 1}`,
+  }));
+
+  const splitRes = buildContactImportGroups(sample, {
+    mode: 'split',
+    groupPrefix: 'group',
+    groupSize: 200,
+    masterTag: 'past_buyer',
+    customGroupNames: { 0: 'day 1 warm up' },
+  });
+  assert.equal(splitRes.groups.length, 3);
+  assert.equal(splitRes.groups[0].name, 'day_1_warm_up');
+  assert.equal(splitRes.groups[0].count, 200);
+  assert.equal(splitRes.groups[1].name, 'group_2');
+  assert.equal(splitRes.groups[1].count, 200);
+  assert.equal(splitRes.groups[2].name, 'group_3');
+  assert.equal(splitRes.groups[2].count, 100);
+  assert.equal(splitRes.flatContacts.length, 500);
+  assert.deepEqual(splitRes.flatContacts[0].tags, ['past_buyer', 'day_1_warm_up']);
+  assert.deepEqual(splitRes.flatContacts[250].tags, ['past_buyer', 'group_2']);
+
+  const singleRes = buildContactImportGroups(sample, {
+    mode: 'single',
+    groupName: 'Group 1 Warmup',
+    masterTag: 'past_buyer',
+    rangeStart: 1,
+    rangeEnd: 200,
+  });
+  assert.equal(singleRes.groups.length, 1);
+  assert.equal(singleRes.groups[0].count, 200);
+  assert.equal(singleRes.groups[0].start, 1);
+  assert.equal(singleRes.groups[0].end, 200);
+  assert.deepEqual(singleRes.flatContacts[0].tags, ['group_1_warmup', 'past_buyer']);
+
+  const sanitized = sanitizeContactItems([
+    { email: 'a@example.com', first_name: 'A', tags: ['Day 1 Warm Up', 'PAST_BUYER', 'day_1_warm_up'] },
+  ]);
+  assert.deepEqual(sanitized.contacts[0].tags, ['day_1_warm_up', 'past_buyer']);
+});
+
+test('LEAD_MAGNET_100_FLOW has 4 clean steps that render with unsubscribe links', () => {
+  assert.equal(LEAD_MAGNET_100_FLOW.id, 'lead_magnet_100_designs');
+  assert.equal(LEAD_MAGNET_100_FLOW.trigger_type, 'manual_enroll');
+  assert.equal(LEAD_MAGNET_100_FLOW.steps.length, 4);
+  assert.deepEqual(
+    LEAD_MAGNET_100_FLOW.steps.map((s) => s.delayHours),
+    [0, 48, 120, 192]
+  );
+
+  for (const step of LEAD_MAGNET_100_FLOW.steps) {
+    assert.doesNotMatch((step.bodyParagraphs || []).join('\n'), /\*\*/);
+    const rendered = renderBrandedEmail({
+      subject: step.subject,
+      previewText: step.previewText,
+      badge: step.badge,
+      headline: step.headline,
+      bodyParagraphs: step.bodyParagraphs,
+      ctaLabel: step.ctaLabel,
+      ctaUrl: step.ctaUrl,
+      firstName: 'Sam',
+      toEmail: 'sam@example.com',
+    });
+    assert.match(rendered.html, /\/api\/email\/unsubscribe/);
+    assert.match(rendered.text, /\/api\/email\/unsubscribe/);
+  }
+});
+
+test('cookie consent normalization and GDPR/lead-magnet wiring checks pass', () => {
+  assert.equal(normalizeConsent(null), null);
+  const coerced = normalizeConsent({ analytics: 1, marketing: 0 });
+  assert.equal(coerced.necessary, true);
+  assert.equal(coerced.analytics, true);
+  assert.equal(coerced.marketing, false);
+  assert.equal(coerced.version, 1);
+
+  const leadRoute = fs.readFileSync(path.join(ROOT, 'app/api/email/lead-magnet/route.js'), 'utf8');
+  assert.match(leadRoute, /enrollLeadMagnetContact/);
+  assert.match(leadRoute, /website/);
+  assert.match(leadRoute, /isRateLimited/);
+
+  const pixelScripts = fs.readFileSync(path.join(ROOT, 'app/components/PixelScripts.js'), 'utf8');
+  assert.match(pixelScripts, /google-consent-default/);
+  assert.match(pixelScripts, /allowAnalytics/);
+  assert.match(pixelScripts, /allowMarketing/);
+
+  const banner = fs.readFileSync(path.join(ROOT, 'app/components/CookieConsentBanner.js'), 'utf8');
+  assert.match(banner, /Accept all/);
+  assert.match(banner, /Reject non-essential/);
+  assert.match(banner, /Customize/);
+
+  const popup = fs.readFileSync(path.join(ROOT, 'app/components/LeadMagnetPopup.js'), 'utf8');
+  assert.match(popup, /\/api\/email\/lead-magnet/);
+  assert.match(popup, /\/assets\/nanobanana\/free-100-laser-pack\.jpg/);
+
+  const footer = fs.readFileSync(path.join(ROOT, 'app/components/Footer.js'), 'utf8');
+  assert.match(footer, /openCookieSettings/);
 });

@@ -18,7 +18,7 @@ import {
   parseContactsCsv,
   renderBrandedEmail,
 } from '../../../lib/email-templates.js';
-import { sanitizeContactItems } from '../../../lib/contacts-csv.js';
+import { normalizeTagName, sanitizeContactItems } from '../../../lib/contacts-csv.js';
 import {
   dispatchEmailQueueBatch,
   enrollContactsInFlow,
@@ -115,12 +115,46 @@ export async function GET(req) {
       supabaseAdmin.from('email_brand_settings').select('*').eq('id', 'default').maybeSingle(),
     ]);
 
-    const tagSet = new Set(['past_buyer', 'checkout_lead', 'paid_customer']);
+    const tagStatsMap = new Map();
+    let tagPageFrom = 0;
+    const TAG_PAGE_SIZE = 1000;
+    while (tagPageFrom < 50000) {
+      const { data: tagRows, error: tagErr } = await supabaseAdmin
+        .from('email_contacts')
+        .select('tags, status')
+        .range(tagPageFrom, tagPageFrom + TAG_PAGE_SIZE - 1);
+      if (tagErr || !tagRows || tagRows.length === 0) break;
+      for (const row of tagRows) {
+        const isSubscribed = row.status === 'subscribed';
+        for (const t of row.tags || []) {
+          if (!t) continue;
+          const prev = tagStatsMap.get(t) || { tag: t, total: 0, subscribed: 0 };
+          prev.total += 1;
+          if (isSubscribed) prev.subscribed += 1;
+          tagStatsMap.set(t, prev);
+        }
+      }
+      if (tagRows.length < TAG_PAGE_SIZE) break;
+      tagPageFrom += TAG_PAGE_SIZE;
+    }
+
+    const defaultTags = ['past_buyer', 'free_100_designs', 'checkout_lead', 'paid_customer'];
+    const tagSet = new Set(defaultTags);
     for (const c of contactsRows || []) {
       for (const t of c.tags || []) {
         if (t) tagSet.add(t);
       }
     }
+    for (const t of tagStatsMap.keys()) {
+      tagSet.add(t);
+    }
+
+    const tagCounts = Array.from(tagStatsMap.values()).sort((a, b) =>
+      a.tag.localeCompare(b.tag, undefined, { numeric: true })
+    );
+    const sortedTags = Array.from(tagSet).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true })
+    );
 
     const recoveredRevenueUsd = (recoveredAmountRows || []).reduce(
       (sum, row) => sum + Number(row.amount_usd || 0),
@@ -134,7 +168,8 @@ export async function GET(req) {
       campaigns: campaignRows || [],
       abandonedCheckouts: checkoutRows || [],
       contacts: contactsRows || [],
-      tags: Array.from(tagSet),
+      tags: sortedTags,
+      tagCounts,
       recentLogs: queueLogs || [],
       brand: brandRow ? normalizeBrandProfile(brandRow) : { ...DEFAULT_EMAIL_BRAND },
       stats: {
@@ -321,7 +356,7 @@ export async function POST(req) {
     }
 
     if (action === 'import_contacts') {
-      const tag = String(body.tag || 'past_buyer').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 40) || 'past_buyer';
+      const topLevelTag = body.tag ? normalizeTagName(body.tag, '') : '';
       const parsed = Array.isArray(body.contacts)
         ? sanitizeContactItems(body.contacts)
         : parseContactsCsv(String(body.csvText || ''));
@@ -347,13 +382,25 @@ export async function POST(req) {
         }
       }
 
+      const usedTags = new Set();
       let importedCount = 0;
       const UPSERT_CHUNK = 250;
       const nowIso = new Date().toISOString();
       for (let i = 0; i < parsed.contacts.length; i += UPSERT_CHUNK) {
         const chunk = parsed.contacts.slice(i, i + UPSERT_CHUNK).map((c) => {
           const prev = existingStatusMap.get(c.email);
-          const mergedTags = Array.from(new Set([...(prev?.tags || []), tag]));
+          const itemTags = Array.isArray(c.tags) ? c.tags : [];
+          const mergedSet = new Set([
+            ...(prev?.tags || []),
+            ...itemTags,
+            ...(topLevelTag ? [topLevelTag] : []),
+          ]);
+          if (mergedSet.size === 0) {
+            mergedSet.add('past_buyer');
+          }
+          for (const t of itemTags) usedTags.add(t);
+          if (topLevelTag) usedTags.add(topLevelTag);
+          const mergedTags = Array.from(mergedSet).slice(0, 20);
           return {
             email: c.email,
             first_name: c.first_name,
@@ -376,7 +423,8 @@ export async function POST(req) {
         importedCount,
         invalidCount: parsed.invalidCount,
         duplicateCount: parsed.duplicateCount,
-        tag,
+        tag: topLevelTag || Array.from(usedTags)[0] || 'past_buyer',
+        groupsCount: usedTags.size,
       });
     }
 
@@ -427,8 +475,9 @@ export async function POST(req) {
     if (action === 'enroll_flow') {
       const flowId = String(body.flowId || '').trim();
       const tag = String(body.tag || 'all').trim();
-      const dailyCap = Number(body.dailyCap) || 500;
-      const result = await enrollContactsInFlow(supabaseAdmin, { flowId, tag, dailyCap });
+      const dailyCap = Number(body.dailyCap) || 200;
+      const splitDays = Number(body.splitDays) || 0;
+      const result = await enrollContactsInFlow(supabaseAdmin, { flowId, tag, dailyCap, splitDays });
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
@@ -506,8 +555,9 @@ export async function POST(req) {
 
     if (action === 'queue_campaign') {
       const campaignId = String(body.campaignId || '').trim();
-      const dailyCap = Number(body.dailyCap) || 500;
-      const result = await queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap });
+      const dailyCap = Number(body.dailyCap) || 200;
+      const splitDays = Number(body.splitDays) || 0;
+      const result = await queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap, splitDays });
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
@@ -515,7 +565,7 @@ export async function POST(req) {
     }
 
     if (action === 'dispatch_batch') {
-      const batchSize = Math.max(1, Math.min(80, Number(body.batchSize) || 40));
+      const batchSize = Math.max(1, Math.min(80, Number(body.batchSize) || 25));
       const result = await dispatchEmailQueueBatch(supabaseAdmin, { batchSize });
       return NextResponse.json(result);
     }

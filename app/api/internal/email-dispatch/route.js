@@ -72,8 +72,42 @@ async function handleDispatch(req) {
   }
 
   try {
-    const result = await dispatchEmailQueueBatch(supabaseAdmin, { batchSize: 60 });
-    return NextResponse.json({ ...result, actor: auth.actor });
+    const MAX_ROUNDS = 10;
+    const startedAt = Date.now();
+    let rounds = 0;
+    let processed = 0;
+    let sent = 0;
+    let failed = 0;
+    let skipped = 0;
+    let remainingDue = 0;
+
+    for (let r = 0; r < MAX_ROUNDS; r += 1) {
+      const res = await dispatchEmailQueueBatch(supabaseAdmin, {
+        batchSize: 25,
+        waveDelayMs: 250,
+      });
+      rounds += 1;
+      processed += res.processed || 0;
+      sent += res.sent || 0;
+      failed += res.failed || 0;
+      skipped += res.skipped || 0;
+      remainingDue = res.remainingDue || 0;
+
+      if (!res.processed || remainingDue === 0 || Date.now() - startedAt > 45_000) {
+        break;
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      rounds,
+      processed,
+      sent,
+      failed,
+      skipped,
+      remainingDue,
+      actor: auth.actor,
+    });
   } catch (err) {
     console.error('[EMAIL DISPATCH ERROR]:', err?.message || err);
     return NextResponse.json({ error: 'Email queue dispatch failed.' }, { status: 500 });

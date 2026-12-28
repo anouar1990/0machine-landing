@@ -2,6 +2,7 @@
 import Link from "next/link";
 import AppLink from "./AppLink";
 import AnimatedLogo from "./AnimatedLogo";
+import { openCookieSettings } from "../lib/cookie-consent";
 
 export default function Footer() {
   const productLinks = [
@@ -123,6 +124,15 @@ export default function Footer() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={openCookieSettings}
+                  className="text-sm text-[#9AA5B6] hover:text-white transition-colors cursor-pointer"
+                >
+                  Cookie Settings
+                </button>
+              </li>
             </ul>
           </div>
         </div>

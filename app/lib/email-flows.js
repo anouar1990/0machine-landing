@@ -20,7 +20,86 @@ export async function loadEmailBrandSettings(supabaseAdmin) {
   }
 }
 
-const INSERT_CHUNK_SIZE = 500;
+const INSERT_CHUNK_SIZE = 250;
+
+export function resolveDailyCap({ totalContacts, splitDays = 0, dailyCap = 200 } = {}) {
+  const numericDays = Number(splitDays);
+  if (Number.isFinite(numericDays) && numericDays >= 1) {
+    const clampedDays = Math.min(365, Math.max(1, Math.round(numericDays)));
+    const safeTotal = Math.max(1, Number(totalContacts) || 0);
+    return Math.max(1, Math.min(50000, Math.ceil(safeTotal / clampedDays)));
+  }
+  return Math.max(1, Math.min(50000, Math.round(Number(dailyCap) || 200)));
+}
+
+export const LEAD_MAGNET_100_FLOW = {
+  id: 'lead_magnet_100_designs',
+  name: '100 Free Designs -> Pro Conversion (4 Emails)',
+  description: 'Automatic 8-day sequence delivering the 100 free laser designs immediately and converting new leads to a 0Machine Starter or Pro plan.',
+  trigger_type: 'manual_enroll',
+  steps: [
+    {
+      delayHours: 0,
+      badge: '100 FREE DESIGNS',
+      subject: 'Your 100 free laser-cut SVG & DXF designs are ready',
+      previewText: 'Open the 0Machine Design Vault and free CAD generators for LightBurn, xTool, and Glowforge.',
+      headline: 'Your 100 free laser designs are ready',
+      bodyParagraphs: [
+        'Hi {{first_name}},',
+        'Thanks for grabbing the 0Machine starter pack. Your free laser-cut SVG and DXF designs are waiting inside the 0Machine Design Vault.',
+        'Create your free browser account to open, download, and start cutting on LightBurn, xTool Creative Space, or Glowforge.',
+        'While you are inside, try the free CAD generators for finger-joint boxes, living hinges, halftones, and photo-to-SVG right from the same workspace.',
+      ],
+      ctaLabel: 'Open My 100 Free Designs →',
+      ctaUrl: 'https://app.0machine.com',
+    },
+    {
+      delayHours: 48,
+      badge: 'CUSTOM FILES IN SECONDS',
+      subject: 'Need a custom size that is not in the 100-pack?',
+      previewText: 'Generate exact finger-joint boxes, living hinges, halftones, and AI cut vectors in your browser.',
+      headline: 'Turn any custom order into a cut-ready file',
+      bodyParagraphs: [
+        'Hi {{first_name}},',
+        'Starter packs cover common projects fast. Custom client orders are different: a 145mm by 92mm box in 3.2mm birch, a living hinge sized for one bottle, or clean line art from a short prompt.',
+        'With 0Machine CAD Tools and LaserAI Studio, you generate those exact SVG and DXF files in under a minute with kerf compensation built in.',
+        'Test any free generator in your browser now and drop the output straight into LightBurn or xTool.',
+      ],
+      ctaLabel: 'Try Free CAD & LaserAI Tools →',
+      ctaUrl: 'https://www.0machine.com/tools',
+    },
+    {
+      delayHours: 120,
+      badge: 'STOP WASTING PLYWOOD',
+      subject: 'Fit more parts on every sheet before you cut',
+      previewText: 'Auto-nest SVG and DXF parts for your exact laser bed and calculate real job profit in seconds.',
+      headline: 'Save plywood and price every job with confidence',
+      bodyParagraphs: [
+        'Hi {{first_name}},',
+        'Good Baltic birch and acrylic cost too much to leave big empty gaps across every sheet.',
+        '0Machine Nesting rotates and packs your SVG or DXF parts automatically for your exact laser bed and kerf so you fit more pieces on every cut sheet.',
+        'Pair that with the built-in Cost Calculator to factor in material, machine time, and margin before quoting your next customer.',
+      ],
+      ctaLabel: 'Test Auto-Nesting Free →',
+      ctaUrl: 'https://app.0machine.com',
+    },
+    {
+      delayHours: 192,
+      badge: 'UPGRADE TO 0MACHINE PRO',
+      subject: 'Ready to unlock unlimited nesting and LaserAI?',
+      previewText: 'Upgrade to a 0Machine plan for unlimited Auto-Nesting, full Design Vault access, and LaserAI credits.',
+      headline: 'Run your whole laser workshop in one place',
+      bodyParagraphs: [
+        'Hi {{first_name}},',
+        'If you have been testing the 100 free designs and CAD tools, upgrading to a 0Machine plan unlocks the full workshop operating system.',
+        'You get unlimited Auto-Nesting exports, monthly LaserAI Studio vector credits, complete commercial Design Vault access, and quoting tools built for laser makers.',
+        'Compare plans and pick the one that fits your shop today. You can cancel anytime from your billing portal.',
+      ],
+      ctaLabel: 'Compare 0Machine Plans →',
+      ctaUrl: 'https://www.0machine.com/#pricing',
+    },
+  ],
+};
 
 export const DEFAULT_EMAIL_FLOWS = [
   {
@@ -40,6 +119,12 @@ export const DEFAULT_EMAIL_FLOWS = [
     name: 'Welcome Onboarding (2 Emails)',
     description: 'Friendly onboarding sequence introducing new makers to 0Machine tools and Cut the Beaver.',
     trigger_type: 'signup',
+  },
+  {
+    id: LEAD_MAGNET_100_FLOW.id,
+    name: LEAD_MAGNET_100_FLOW.name,
+    description: LEAD_MAGNET_100_FLOW.description,
+    trigger_type: LEAD_MAGNET_100_FLOW.trigger_type,
   },
 ];
 
@@ -83,6 +168,159 @@ async function upsertContactTags(supabaseAdmin, { email, firstName = null, fullN
     .select('id, status')
     .single();
   return inserted;
+}
+
+export async function enrollLeadMagnetContact(supabaseAdmin, {
+  email,
+  firstName = '',
+  source = 'lead_magnet_popup',
+  tag = 'free_100_designs',
+  flowId = LEAD_MAGNET_100_FLOW.id,
+} = {}) {
+  const normalized = normalizeEmail(email);
+  if (!normalized) {
+    return { ok: false, error: 'Valid email address is required.' };
+  }
+
+  const safeFirstName = String(firstName || '').trim().slice(0, 60) || null;
+  const contact = await upsertContactTags(supabaseAdmin, {
+    email: normalized,
+    firstName: safeFirstName,
+    fullName: safeFirstName,
+    source,
+    addTags: [tag],
+  });
+
+  if (contact && contact.status !== 'subscribed') {
+    return { ok: true, skipped: contact.status, deliveredNow: false, queuedFollowups: 0 };
+  }
+
+  const { data: flow } = await supabaseAdmin
+    .from('email_flows')
+    .select('*')
+    .eq('id', flowId)
+    .maybeSingle();
+
+  if (flow && flow.enabled === false) {
+    return { ok: true, skipped: 'flow_disabled', deliveredNow: false, queuedFollowups: 0 };
+  }
+
+  const steps = Array.isArray(flow?.steps) && flow.steps.length > 0
+    ? flow.steps
+    : LEAD_MAGNET_100_FLOW.steps;
+
+  const step0Key = `flow:${flowId}:${normalized}:step:0`;
+  const { data: existingStep0 } = await supabaseAdmin
+    .from('email_send_queue')
+    .select('id')
+    .eq('dedupe_key', step0Key)
+    .maybeSingle();
+
+  if (existingStep0) {
+    return { ok: true, alreadyEnrolled: true, deliveredNow: false, queuedFollowups: 0 };
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const step0 = steps[0];
+  let deliveredNow = false;
+  let sendRes = null;
+
+  if (step0) {
+    const brand = await loadEmailBrandSettings(supabaseAdmin);
+    const rendered = renderBrandedEmail({
+      subject: step0.subject || 'Your 100 free laser-cut SVG & DXF designs are ready',
+      previewText: step0.previewText || '',
+      badge: step0.badge || '100 FREE DESIGNS',
+      headline: step0.headline || 'Your 100 free laser designs are ready',
+      bodyParagraphs: Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [],
+      ctaLabel: step0.ctaLabel || 'Open My 100 Free Designs →',
+      ctaUrl: step0.ctaUrl || 'https://app.0machine.com',
+      firstName: safeFirstName || '',
+      toEmail: normalized,
+      brand,
+    });
+
+    try {
+      sendRes = await sendWithProviderFailover(supabaseAdmin, {
+        toEmail: normalized,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        unsubscribeUrl: rendered.unsubscribeUrl,
+      });
+      deliveredNow = Boolean(sendRes?.ok);
+    } catch (err) {
+      sendRes = { ok: false, error: err?.message || 'immediate_send_failed' };
+    }
+
+    await supabaseAdmin.from('email_send_queue').upsert(
+      {
+        dedupe_key: step0Key,
+        contact_id: contact?.id || null,
+        to_email: normalized,
+        source_type: 'flow',
+        source_id: flowId,
+        step_index: 0,
+        subject: String(step0.subject || 'Your 100 free laser-cut SVG & DXF designs are ready'),
+        preview_text: String(step0.previewText || ''),
+        payload: {
+          badge: step0.badge || '100 FREE DESIGNS',
+          headline: step0.headline || 'Your 100 free laser designs are ready',
+          bodyParagraphs: Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [],
+          ctaLabel: step0.ctaLabel || 'Open My 100 Free Designs →',
+          ctaUrl: step0.ctaUrl || 'https://app.0machine.com',
+          firstName: safeFirstName || '',
+        },
+        status: deliveredNow ? 'sent' : 'pending',
+        sent_at: deliveredNow ? nowIso : null,
+        provider_used: deliveredNow ? sendRes.provider || null : null,
+        provider_message_id: deliveredNow ? sendRes.messageId || null : null,
+        attempts: 1,
+        last_error: deliveredNow ? null : String(sendRes?.error || 'send_pending').slice(0, 300),
+        scheduled_for: nowIso,
+      },
+      { onConflict: 'dedupe_key', ignoreDuplicates: true }
+    );
+  }
+
+  const followupRows = steps.slice(1).map((step, offset) => {
+    const stepIndex = offset + 1;
+    const delayHours = Math.max(1, Number(step.delayHours || stepIndex * 48));
+    return {
+      dedupe_key: `flow:${flowId}:${normalized}:step:${stepIndex}`,
+      contact_id: contact?.id || null,
+      to_email: normalized,
+      source_type: 'flow',
+      source_id: flowId,
+      step_index: stepIndex,
+      subject: String(step.subject || '0Machine Workshop Update'),
+      preview_text: String(step.previewText || ''),
+      payload: {
+        badge: step.badge || '0MACHINE WORKSHOP',
+        headline: step.headline || step.subject || '0Machine',
+        bodyParagraphs: Array.isArray(step.bodyParagraphs) ? step.bodyParagraphs : [],
+        ctaLabel: step.ctaLabel || 'Open 0Machine →',
+        ctaUrl: step.ctaUrl || 'https://www.0machine.com/#pricing',
+        firstName: safeFirstName || '',
+      },
+      status: 'pending',
+      scheduled_for: new Date(nowMs + delayHours * 60 * 60 * 1000).toISOString(),
+    };
+  });
+
+  if (followupRows.length > 0) {
+    await supabaseAdmin
+      .from('email_send_queue')
+      .upsert(followupRows, { onConflict: 'dedupe_key', ignoreDuplicates: true });
+  }
+
+  return {
+    ok: true,
+    alreadyEnrolled: false,
+    deliveredNow,
+    queuedFollowups: followupRows.length,
+  };
 }
 
 export async function recordCheckoutAttempt(supabaseAdmin, {
@@ -271,7 +509,7 @@ async function fetchAllSubscribedContacts(supabaseAdmin, tag = 'all') {
   return all;
 }
 
-export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all', dailyCap = 500 }) {
+export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all', dailyCap = 200, splitDays = 0 }) {
   const { data: flow, error: flowErr } = await supabaseAdmin
     .from('email_flows')
     .select('*')
@@ -292,7 +530,7 @@ export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all',
     return { ok: false, error: 'No subscribed contacts match the selected tag.' };
   }
 
-  const safeCap = Math.max(10, Math.min(50000, Number(dailyCap) || 500));
+  const safeCap = resolveDailyCap({ totalContacts: contacts.length, splitDays, dailyCap });
   const nowMs = Date.now();
   const queueRows = [];
 
@@ -349,7 +587,7 @@ export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all',
   };
 }
 
-export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap = 500 }) {
+export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap = 200, splitDays = 0 }) {
   const { data: campaign, error: campErr } = await supabaseAdmin
     .from('email_campaigns')
     .select('*')
@@ -365,7 +603,7 @@ export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap =
     return { ok: false, error: 'No subscribed contacts match this campaign audience.' };
   }
 
-  const safeCap = Math.max(10, Math.min(50000, Number(dailyCap) || 500));
+  const safeCap = resolveDailyCap({ totalContacts: contacts.length, splitDays, dailyCap });
   const nowMs = Date.now();
   const queueRows = contacts.map((contact, idx) => {
     const dayOffset = Math.floor(idx / safeCap);
@@ -417,8 +655,9 @@ export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap =
   };
 }
 
-export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 40 } = {}) {
-  const safeBatch = Math.max(1, Math.min(100, Number(batchSize) || 40));
+export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 25, waveDelayMs = 250 } = {}) {
+  const safeBatch = Math.max(1, Math.min(100, Number(batchSize) || 25));
+  const safeDelay = Math.max(0, Math.min(2000, Number(waveDelayMs) || 0));
   const nowIso = new Date().toISOString();
 
   const { data: dueRows, error: dueErr } = await supabaseAdmin
@@ -454,6 +693,9 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 40 } 
 
   const WAVE_SIZE = 5;
   for (let i = 0; i < rows.length; i += WAVE_SIZE) {
+    if (i > 0 && safeDelay > 0) {
+      await new Promise((resolve) => setTimeout(resolve, safeDelay));
+    }
     const wave = rows.slice(i, i + WAVE_SIZE);
     await Promise.all(
       wave.map(async (item) => {
