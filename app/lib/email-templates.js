@@ -1,6 +1,7 @@
 import crypto from 'crypto';
+import { normalizeEmail, parseContactsCsv } from './contacts-csv.js';
 
-const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+export { normalizeEmail, parseContactsCsv };
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -9,11 +10,6 @@ export function escapeHtml(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-export function normalizeEmail(value) {
-  const email = String(value ?? '').trim().toLowerCase();
-  return EMAIL_REGEX.test(email) ? email : null;
 }
 
 export function sanitizeCtaUrl(rawUrl, fallback = 'https://app.0machine.com') {
@@ -353,112 +349,4 @@ export function renderBrandedEmail({
     text: textParts.join('\n'),
     unsubscribeUrl,
   };
-}
-
-function splitCsvLine(line, delimiter) {
-  const result = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === delimiter && !inQuotes) {
-      result.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  result.push(current.trim());
-  return result;
-}
-
-export function parseContactsCsv(rawText) {
-  const text = String(rawText ?? '').replace(/^\uFEFF/, '').trim();
-  if (!text) {
-    return { contacts: [], invalidCount: 0, duplicateCount: 0 };
-  }
-
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  if (lines.length === 0) {
-    return { contacts: [], invalidCount: 0, duplicateCount: 0 };
-  }
-
-  const firstLine = lines[0];
-  const delimiter = firstLine.includes(';') && !firstLine.includes(',') ? ';' : firstLine.includes('\t') && !firstLine.includes(',') ? '\t' : ',';
-  const headerCells = splitCsvLine(firstLine, delimiter).map((h) => h.toLowerCase().replace(/[^a-z0-9_]/g, ''));
-
-  const emailIdxCandidate = headerCells.findIndex((h) => h === 'email' || h === 'emailaddress' || h === 'buyeremail' || h === 'customeremail' || h.includes('email'));
-  const hasHeaderRow = emailIdxCandidate !== -1 && !normalizeEmail(splitCsvLine(firstLine, delimiter)[emailIdxCandidate]);
-
-  const emailIdx = hasHeaderRow ? emailIdxCandidate : 0;
-  const firstNameIdx = hasHeaderRow
-    ? headerCells.findIndex((h) => h === 'firstname' || h === 'first_name' || h === 'fname' || h === 'first')
-    : -1;
-  const fullNameIdx = hasHeaderRow
-    ? headerCells.findIndex((h) => h === 'fullname' || h === 'full_name' || h === 'name' || h === 'customer' || h === 'buyer')
-    : -1;
-
-  const dataLines = hasHeaderRow ? lines.slice(1) : lines;
-  const seen = new Set();
-  const contacts = [];
-  let invalidCount = 0;
-  let duplicateCount = 0;
-
-  for (const line of dataLines) {
-    const cells = splitCsvLine(line, delimiter);
-    let email = normalizeEmail(cells[emailIdx] || '');
-
-    if (!email && !hasHeaderRow) {
-      const found = cells.find((c) => normalizeEmail(c));
-      email = found ? normalizeEmail(found) : null;
-    }
-
-    if (!email) {
-      invalidCount += 1;
-      continue;
-    }
-
-    if (seen.has(email)) {
-      duplicateCount += 1;
-      continue;
-    }
-    seen.add(email);
-
-    let fullName = '';
-    let firstName = '';
-
-    if (hasHeaderRow) {
-      firstName = firstNameIdx !== -1 ? String(cells[firstNameIdx] || '').trim() : '';
-      fullName = fullNameIdx !== -1 ? String(cells[fullNameIdx] || '').trim() : '';
-    } else if (cells.length >= 2 && normalizeEmail(cells[0])) {
-      fullName = String(cells[1] || '').trim();
-    }
-
-    if (!firstName && fullName) {
-      firstName = fullName.split(/\s+/)[0] || '';
-    }
-    if (!fullName && firstName) {
-      fullName = firstName;
-    }
-
-    contacts.push({
-      email,
-      first_name: firstName.slice(0, 80) || null,
-      full_name: fullName.slice(0, 120) || null,
-    });
-  }
-
-  return { contacts, invalidCount, duplicateCount };
 }

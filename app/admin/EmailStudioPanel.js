@@ -16,6 +16,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { parseProviderCredentialsCsv, resolveDefaultSmtpHost } from "../lib/smtp-csv-parser";
+import { parseContactsCsv } from "../lib/contacts-csv";
 import { DEFAULT_EMAIL_BRAND, normalizeBrandProfile } from "../lib/email-templates";
 
 const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
@@ -108,19 +109,11 @@ function buildPreviewHtml(draft, brand, logoUrl = "https://www.0machine.com/logo
   </div></body></html>`;
 }
 
-function parseQuickCsvStats(raw) {
-  const lines = String(raw || "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length === 0) return { lines: 0, emails: 0 };
-  const emailRegex = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
-  const set = new Set();
-  for (const line of lines) {
-    const match = line.match(emailRegex);
-    if (match) set.add(match[0].toLowerCase());
-  }
-  return { lines: lines.length, emails: set.size };
+function formatFileSize(bytes) {
+  const num = Number(bytes || 0);
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function StatusDot({ color = "muted" }) {
@@ -273,6 +266,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [testEmailTarget, setTestEmailTarget] = useState(adminEmail || "");
 
   const [csvText, setCsvText] = useState("");
+  const [uploadedCsv, setUploadedCsv] = useState(null);
+  const [importProgress, setImportProgress] = useState("");
   const [importTag, setImportTag] = useState("past_buyer");
   const [contactSearch, setContactSearch] = useState("");
   const [contactTagFilter, setContactTagFilter] = useState("all");
@@ -282,7 +277,10 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [expandedProviderId, setExpandedProviderId] = useState("aws_ses");
   const [brandDraft, setBrandDraft] = useState(() => ({ ...DEFAULT_EMAIL_BRAND }));
 
-  const csvPreviewStats = useMemo(() => parseQuickCsvStats(csvText), [csvText]);
+  const activeImport = useMemo(() => {
+    if (uploadedCsv) return uploadedCsv;
+    return parseContactsCsv(csvText);
+  }, [uploadedCsv, csvText]);
   const effectiveTestEmail = testEmailTarget || adminEmail || "";
 
   const notify = useCallback(
@@ -491,8 +489,27 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => setCsvText(String(reader.result || ""));
+    reader.onload = () => {
+      const parsed = parseContactsCsv(String(reader.result || ""));
+      if (parsed.contacts.length === 0) {
+        setUploadedCsv(null);
+        notify("No valid email addresses found in that CSV file", "error");
+        return;
+      }
+      setCsvText("");
+      setUploadedCsv({
+        fileName: file.name,
+        fileSizeBytes: file.size,
+        contacts: parsed.contacts,
+        invalidCount: parsed.invalidCount,
+        duplicateCount: parsed.duplicateCount,
+      });
+      notify(
+        `Ready to import ${parsed.contacts.length.toLocaleString()} unique contacts from ${file.name}`
+      );
+    };
     reader.readAsText(file);
+    e.target.value = "";
   };
 
   const handleProviderCsvUpload = (provider, e) => {
@@ -551,26 +568,49 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   };
 
   const handleImportContacts = async () => {
-    if (!csvText.trim()) {
+    const contacts = activeImport?.contacts || [];
+    if (contacts.length === 0) {
       notify("Upload a CSV file or paste email rows first", "error");
       return;
     }
+    const targetTag = importTag || "past_buyer";
+    const BATCH_SIZE = 400;
+    let totalImported = 0;
+    let totalDuplicates = activeImport.duplicateCount || 0;
+    let totalInvalid = activeImport.invalidCount || 0;
+
     setBusyAction("import");
+    setImportProgress(`Importing 0 / ${contacts.length.toLocaleString()}...`);
     try {
-      const res = await apiPost("/api/admin/email", {
-        action: "import_contacts",
-        csvText,
-        tag: importTag || "past_buyer",
-      });
-      if (!res) return;
+      for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
+        const batch = contacts.slice(i, i + BATCH_SIZE);
+        const res = await apiPost("/api/admin/email", {
+          action: "import_contacts",
+          contacts: batch,
+          tag: targetTag,
+        });
+        if (!res) return;
+        totalImported += res.importedCount || 0;
+        totalDuplicates += res.duplicateCount || 0;
+        totalInvalid += res.invalidCount || 0;
+        const done = Math.min(i + batch.length, contacts.length);
+        setImportProgress(`Importing ${done.toLocaleString()} / ${contacts.length.toLocaleString()}...`);
+      }
       notify(
-        `Imported ${res.importedCount} contacts (tag: ${res.tag}) · skipped ${res.duplicateCount} duplicates, ${res.invalidCount} invalid`
+        `Imported ${totalImported.toLocaleString()} contacts (tag: ${targetTag}) · skipped ${totalDuplicates.toLocaleString()} duplicates, ${totalInvalid.toLocaleString()} invalid`
       );
       setCsvText("");
+      setUploadedCsv(null);
       await loadData();
     } catch (err) {
-      notify(err.message, "error");
+      notify(
+        totalImported > 0
+          ? `Imported ${totalImported.toLocaleString()} before error: ${err.message}`
+          : err.message,
+        "error"
+      );
     } finally {
+      setImportProgress("");
       setBusyAction("");
     }
   };
@@ -1744,13 +1784,41 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               </label>
             </div>
 
+            {uploadedCsv && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#4CC38A]/30 bg-[#4CC38A]/[0.07] px-3.5 py-2.5 text-[12px]">
+                <div className="flex flex-wrap items-center gap-2 text-[#EDEDED]">
+                  <CheckCircle2 size={15} strokeWidth={1.75} className="text-[#4CC38A] flex-shrink-0" />
+                  <span className="font-mono font-medium">{uploadedCsv.fileName}</span>
+                  <span className="text-[#85858B]">({formatFileSize(uploadedCsv.fileSizeBytes)})</span>
+                  <span className="text-[#4CC38A] font-mono tabular-nums">
+                    {uploadedCsv.contacts.length.toLocaleString()} unique
+                  </span>
+                  {(uploadedCsv.duplicateCount > 0 || uploadedCsv.invalidCount > 0) && (
+                    <span className="text-[#A1A1A6] font-mono tabular-nums">
+                      · {uploadedCsv.duplicateCount.toLocaleString()} dup, {uploadedCsv.invalidCount.toLocaleString()} invalid
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUploadedCsv(null)}
+                  className="text-[12px] text-[#A1A1A6] hover:text-[#EDEDED] underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
             <div>
               <label htmlFor="csv-paste" className="sr-only">CSV contact rows</label>
               <textarea
                 id="csv-paste"
                 rows={5}
                 value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
+                onChange={(e) => {
+                  if (uploadedCsv) setUploadedCsv(null);
+                  setCsvText(e.target.value);
+                }}
                 placeholder={"email,first_name\njohn@example.com,John\nsarah@woodshop.com,Sarah"}
                 className={`${TEXTAREA_CLASS} font-mono text-[12px]`}
               />
@@ -1768,20 +1836,23 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>
-                {csvPreviewStats.lines > 0 && (
+                {activeImport.contacts.length > 0 && !uploadedCsv && (
                   <div className="h-9 flex items-center text-[12px] font-mono text-[#4CC38A] tabular-nums">
-                    {csvPreviewStats.emails.toLocaleString()} unique emails across {csvPreviewStats.lines.toLocaleString()} lines
+                    {activeImport.contacts.length.toLocaleString()} unique emails ready
+                    {(activeImport.duplicateCount > 0 || activeImport.invalidCount > 0)
+                      ? ` · ${activeImport.duplicateCount.toLocaleString()} dup, ${activeImport.invalidCount.toLocaleString()} invalid`
+                      : ""}
                   </div>
                 )}
               </div>
               <button
                 type="button"
                 onClick={handleImportContacts}
-                disabled={busyAction === "import" || csvPreviewStats.emails === 0}
+                disabled={busyAction === "import" || activeImport.contacts.length === 0}
                 className={BTN_PRIMARY}
               >
                 <Upload size={16} strokeWidth={1.5} />
-                {busyAction === "import" ? "Importing..." : "Import contacts"}
+                {busyAction === "import" ? importProgress || "Importing..." : "Import contacts"}
               </button>
             </div>
           </div>

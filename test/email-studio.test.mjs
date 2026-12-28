@@ -19,6 +19,7 @@ import {
   sendViaProvider,
 } from '../app/lib/email-providers.js';
 import { parseProviderCredentialsCsv } from '../app/lib/smtp-csv-parser.js';
+import { sanitizeContactItems } from '../app/lib/contacts-csv.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -386,4 +387,82 @@ test('parseProviderCredentialsCsv parses AWS Mail Manager 6-column SMTP CSV with
   assert.equal(parsed.publicConfig.smtpPort, 587);
   assert.equal(parsed.secrets.smtpUsername, 'inp-dummyuser');
   assert.equal(parsed.secrets.smtpPassword, 'dummyPass123');
+});
+
+test('parseContactsCsv handles Shopify exports with marketing flag before Email, First/Last Name, and multiline quoted fields', () => {
+  const shopifyCsv = [
+    'Customer ID,Accepts Email Marketing,Email Marketing Status,First Name,Last Name,Email,Note',
+    '1001,yes,subscribed,Sara,Lopez,Sara.Lopez@Shop.com,"Line 1, Portland\nLine 2"',
+    '1002,no,unsubscribed,Omar,Bennani,omar@wood.io,"Wants 3mm birch"',
+    '1003,yes,subscribed,Sara,Lopez,sara.lopez@shop.com,"Duplicate"',
+  ].join('\n');
+
+  const res = parseContactsCsv(shopifyCsv);
+  assert.equal(res.contacts.length, 2);
+  assert.equal(res.duplicateCount, 1);
+  assert.equal(res.invalidCount, 0);
+  assert.deepEqual(res.contacts[0], {
+    email: 'sara.lopez@shop.com',
+    first_name: 'Sara',
+    full_name: 'Sara Lopez',
+  });
+  assert.deepEqual(res.contacts[1], {
+    email: 'omar@wood.io',
+    first_name: 'Omar',
+    full_name: 'Omar Bennani',
+  });
+});
+
+test('parseContactsCsv falls back to data-driven column detection for non-English headers', () => {
+  const frCsv = [
+    'Nom,Adresse,Courriel',
+    'Youssef,Casablanca,youssef@atelier.ma',
+    'Lina,Rabat,lina@laser.ma',
+  ].join('\n');
+
+  const res = parseContactsCsv(frCsv);
+  assert.equal(res.contacts.length, 2);
+  assert.equal(res.contacts[0].email, 'youssef@atelier.ma');
+  assert.equal(res.contacts[1].email, 'lina@laser.ma');
+});
+
+test('parseContactsCsv handles UTF-8 BOM and semicolon delimiter', () => {
+  const semiCsv = '\uFEFFEmail;First Name;Last Name\n"maker@cooldelo.com";"Anouar";"K"\n"bad-row";"Test";"User"';
+  const res = parseContactsCsv(semiCsv);
+  assert.equal(res.contacts.length, 1);
+  assert.equal(res.invalidCount, 1);
+  assert.deepEqual(res.contacts[0], {
+    email: 'maker@cooldelo.com',
+    first_name: 'Anouar',
+    full_name: 'Anouar K',
+  });
+});
+
+test('sanitizeContactItems validates, clamps, derives names, and deduplicates pre-parsed contacts', () => {
+  const longName = 'A'.repeat(150);
+  const res = sanitizeContactItems([
+    { email: ' TEST@Example.com ', first_name: '', full_name: longName },
+    { email: 'test@example.com', first_name: 'Dup', full_name: 'Dup User' },
+    { email: 'invalid-email', first_name: 'Bad' },
+    { email: 'ali@shop.com', first_name: 'Ali', full_name: '' },
+  ]);
+  assert.equal(res.contacts.length, 2);
+  assert.equal(res.duplicateCount, 1);
+  assert.equal(res.invalidCount, 1);
+  assert.equal(res.contacts[0].email, 'test@example.com');
+  assert.equal(res.contacts[0].first_name.length, 80);
+  assert.equal(res.contacts[0].full_name.length, 120);
+  assert.deepEqual(res.contacts[1], {
+    email: 'ali@shop.com',
+    first_name: 'Ali',
+    full_name: 'Ali',
+  });
+});
+
+test('import_contacts route uses chunked lookup (LOOKUP_CHUNK = 100) and sanitizeContactItems', () => {
+  const adminEmailRoute = fs.readFileSync(path.join(ROOT, 'app/api/admin/email/route.js'), 'utf8');
+  assert.match(adminEmailRoute, /LOOKUP_CHUNK = 100/);
+  assert.match(adminEmailRoute, /UPSERT_CHUNK = 250/);
+  assert.match(adminEmailRoute, /sanitizeContactItems/);
+  assert.match(adminEmailRoute, /if \(selectErr\) throw selectErr/);
 });

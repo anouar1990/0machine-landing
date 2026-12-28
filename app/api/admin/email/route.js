@@ -18,6 +18,7 @@ import {
   parseContactsCsv,
   renderBrandedEmail,
 } from '../../../lib/email-templates.js';
+import { sanitizeContactItems } from '../../../lib/contacts-csv.js';
 import {
   dispatchEmailQueueBatch,
   enrollContactsInFlow,
@@ -320,9 +321,10 @@ export async function POST(req) {
     }
 
     if (action === 'import_contacts') {
-      const rawCsv = String(body.csvText || '');
       const tag = String(body.tag || 'past_buyer').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 40) || 'past_buyer';
-      const parsed = parseContactsCsv(rawCsv);
+      const parsed = Array.isArray(body.contacts)
+        ? sanitizeContactItems(body.contacts)
+        : parseContactsCsv(String(body.csvText || ''));
 
       if (parsed.contacts.length === 0) {
         return NextResponse.json(
@@ -332,22 +334,24 @@ export async function POST(req) {
       }
 
       const existingStatusMap = new Map();
-      const CHUNK = 500;
-      for (let i = 0; i < parsed.contacts.length; i += CHUNK) {
-        const emailSlice = parsed.contacts.slice(i, i + CHUNK).map((c) => c.email);
-        const { data: existingRows } = await supabaseAdmin
+      const LOOKUP_CHUNK = 100;
+      for (let i = 0; i < parsed.contacts.length; i += LOOKUP_CHUNK) {
+        const emailSlice = parsed.contacts.slice(i, i + LOOKUP_CHUNK).map((c) => c.email);
+        const { data: existingRows, error: selectErr } = await supabaseAdmin
           .from('email_contacts')
           .select('email, tags, status')
           .in('email', emailSlice);
+        if (selectErr) throw selectErr;
         for (const r of existingRows || []) {
           existingStatusMap.set(r.email, r);
         }
       }
 
       let importedCount = 0;
+      const UPSERT_CHUNK = 250;
       const nowIso = new Date().toISOString();
-      for (let i = 0; i < parsed.contacts.length; i += CHUNK) {
-        const chunk = parsed.contacts.slice(i, i + CHUNK).map((c) => {
+      for (let i = 0; i < parsed.contacts.length; i += UPSERT_CHUNK) {
+        const chunk = parsed.contacts.slice(i, i + UPSERT_CHUNK).map((c) => {
           const prev = existingStatusMap.get(c.email);
           const mergedTags = Array.from(new Set([...(prev?.tags || []), tag]));
           return {
