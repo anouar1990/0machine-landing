@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import EmailStudioPanel from "./EmailStudioPanel";
 import TeamAdminsPanel from "./TeamAdminsPanel";
+import AdminAgentDrawer from "./AdminAgentDrawer";
 import { ALL_ADMIN_TABS } from "../lib/admin-roles";
 import {
   Users,
@@ -42,6 +43,7 @@ import {
   Bell,
   Volume2,
   Send,
+  Bot,
 } from "lucide-react";
 
 const ADMIN_EMAILS = [
@@ -157,6 +159,20 @@ export default function AdminDashboard() {
   const [messages, setMessages] = useState([]);
   const [designs, setDesigns] = useState([]);
   const [blogs, setBlogs] = useState([]);
+  const [blogAgentOpen, setBlogAgentOpen] = useState(false);
+  const [autoBlogConfig, setAutoBlogConfig] = useState({
+    enabled: false,
+    cadenceDays: 3,
+    focusTopic: "",
+    notifyBark: true,
+    lastRunAt: null,
+    lastSlug: null,
+    lastTitle: null,
+    lastError: null,
+  });
+  const [autoBlogDueInfo, setAutoBlogDueInfo] = useState(null);
+  const [autoBlogBusy, setAutoBlogBusy] = useState("");
+  const autoBlogLoadedRef = useRef(false);
   const [analyticsEvents, setAnalyticsEvents] = useState([]);
   const [aiSummary, setAiSummary] = useState({
     totalBalance: 0,
@@ -1369,6 +1385,143 @@ export default function AdminDashboard() {
       showNotification("Blog post deleted successfully");
     } catch (err) {
       showNotification(err.message, "error");
+    }
+  };
+
+  const handleExecuteBlogAgentAction = async (action, overrideType = "") => {
+    if (!action) return;
+    const effectiveType = overrideType || action.type;
+
+    if (effectiveType === "fill_blog_form") {
+      setBlogForm({
+        title: action.title || "",
+        slug: action.slug || "",
+        excerpt: action.excerpt || "",
+        content: action.content || "",
+        cover_image: action.cover_image || "",
+      });
+      setBlogAgentOpen(false);
+      showNotification("Draft loaded into the blog editor");
+      return;
+    }
+
+    if (effectiveType === "publish_blog") {
+      await callAdminApi({
+        action: "create_blog",
+        title: action.title,
+        slug: action.slug,
+        excerpt: action.excerpt || null,
+        content: action.content,
+        cover_image: action.cover_image || null,
+        author: action.author || "0Machine Engineering Team",
+      });
+      showNotification(`Published /blog/${action.slug}`);
+      await fetchAdminSectionPage("blogs", {
+        page: "1",
+        pageSize: String(paginations.blogs.pageSize || 25),
+      });
+      return;
+    }
+
+    if (effectiveType === "update_blog") {
+      await callAdminApi({
+        action: "update_blog",
+        id: action.id,
+        title: action.title,
+        slug: action.slug,
+        excerpt: action.excerpt || null,
+        content: action.content,
+        cover_image: action.cover_image || null,
+        author: action.author || "0Machine Engineering Team",
+      });
+      showNotification(`Updated /blog/${action.slug}`);
+      await fetchAdminSectionPage("blogs", {
+        page: String(paginations.blogs.page || 1),
+        pageSize: String(paginations.blogs.pageSize || 25),
+      });
+      return;
+    }
+
+    throw new Error(`Unsupported blog agent action: ${effectiveType}`);
+  };
+
+  useEffect(() => {
+    if (activeTab !== "blogs" || !session?.access_token || autoBlogLoadedRef.current) return;
+    autoBlogLoadedRef.current = true;
+    fetch("/api/admin/blogs/agent", {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+      .then(async (res) => {
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.ok) return;
+        if (json.config) setAutoBlogConfig(json.config);
+        setAutoBlogDueInfo(json.dueInfo || null);
+      })
+      .catch(() => {
+        autoBlogLoadedRef.current = false;
+      });
+  }, [activeTab, session?.access_token]);
+
+  const handleSaveAutoBlog = async (patch = {}) => {
+    if (!session?.access_token) return;
+    setAutoBlogBusy("save");
+    try {
+      const next = { ...autoBlogConfig, ...patch };
+      const res = await fetch("/api/admin/blogs/agent", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          action: "save_autopilot",
+          enabled: next.enabled,
+          cadenceDays: Number(next.cadenceDays) || 3,
+          focusTopic: next.focusTopic || "",
+          notifyBark: next.notifyBark !== false,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to save Auto-Blog settings");
+      if (json.config) setAutoBlogConfig(json.config);
+      setAutoBlogDueInfo(json.dueInfo || null);
+      showNotification(
+        json.config?.enabled
+          ? `Auto-Blog enabled (every ${json.config.cadenceDays}d at 14:00 UTC)`
+          : "Auto-Blog paused"
+      );
+    } catch (err) {
+      showNotification(err.message || "Could not save Auto-Blog settings", "error");
+    } finally {
+      setAutoBlogBusy("");
+    }
+  };
+
+  const handleRunAutoBlogNow = async () => {
+    if (!session?.access_token) return;
+    setAutoBlogBusy("run");
+    try {
+      const res = await fetch("/api/admin/blogs/agent", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: "run_autopilot_now" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Auto-Blog generation failed");
+      if (json.config) setAutoBlogConfig(json.config);
+      setAutoBlogDueInfo({ due: false, reason: "waiting_cadence", nextDueAt: null });
+      showNotification(`Published /blog/${json.article?.slug}`);
+      await fetchAdminSectionPage("blogs", {
+        page: "1",
+        pageSize: String(paginations.blogs.pageSize || 25),
+      });
+    } catch (err) {
+      showNotification(err.message || "Auto-Blog publish failed", "error");
+    } finally {
+      setAutoBlogBusy("");
     }
   };
 
@@ -4531,7 +4684,128 @@ export default function AdminDashboard() {
           {/* 7. BLOG CMS TAB */}
           {/* ========================================== */}
           {activeTab === "blogs" && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[13px] text-[#A1A1A6]">
+                  Publish SEO guides linked to your tools or let Groq draft and update posts
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setBlogAgentOpen(true)}
+                  className="h-9 px-4 rounded-lg bg-[#18181B] hover:bg-[#232326] border border-white/[0.08] hover:border-white/[0.16] text-[#EDEDED] text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-colors duration-150"
+                >
+                  <Bot size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
+                  SEO Blog Agent
+                </button>
+              </div>
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          autoBlogConfig.enabled ? "bg-[#4CC38A]" : "bg-[#6B6B73]"
+                        }`}
+                      />
+                      <h4 className="text-[14px] font-medium text-[#EDEDED]">
+                        Auto-Blog Auto-Pilot
+                      </h4>
+                      <span className="text-[12px] font-mono text-[#85858B]">
+                        {autoBlogConfig.enabled ? "ON" : "OFF"}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-[#85858B]">
+                      Runs automatically at 14:00 UTC via existing daily cron · Sends Bark push on publish
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSaveAutoBlog({ enabled: !autoBlogConfig.enabled })
+                      }
+                      disabled={autoBlogBusy === "save"}
+                      className={`h-9 px-3 rounded-lg border text-[13px] font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-colors duration-150 ${
+                        autoBlogConfig.enabled
+                          ? "bg-[#27272A] border-white/[0.16] text-[#EDEDED]"
+                          : "bg-[#18181B] border-white/[0.08] text-[#A1A1A6] hover:text-[#EDEDED]"
+                      }`}
+                    >
+                      {autoBlogConfig.enabled ? "Pause" : "Enable"}
+                    </button>
+                    <select
+                      aria-label="Auto-Blog cadence"
+                      value={autoBlogConfig.cadenceDays}
+                      onChange={(e) =>
+                        setAutoBlogConfig((prev) => ({
+                          ...prev,
+                          cadenceDays: Number(e.target.value) || 3,
+                        }))
+                      }
+                      className="h-9 rounded-lg bg-[#18181B] border border-white/[0.08] px-3 text-[12px] font-mono text-[#EDEDED] focus:outline-none focus:border-[#FE7733]/60"
+                    >
+                      <option value={1}>Daily</option>
+                      <option value={2}>Every 2 days</option>
+                      <option value={3}>Every 3 days</option>
+                      <option value={7}>Weekly</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={autoBlogConfig.focusTopic}
+                      onChange={(e) =>
+                        setAutoBlogConfig((prev) => ({
+                          ...prev,
+                          focusTopic: e.target.value,
+                        }))
+                      }
+                      placeholder="Optional focus topic"
+                      className="h-9 w-48 rounded-lg bg-[#18181B] border border-white/[0.08] px-3 text-[12px] text-[#EDEDED] placeholder-[#6B6B73] focus:outline-none focus:border-[#FE7733]/60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveAutoBlog()}
+                      disabled={autoBlogBusy === "save"}
+                      className="h-9 px-3 rounded-lg bg-[#18181B] hover:bg-[#232326] border border-white/[0.08] hover:border-white/[0.16] text-[#EDEDED] text-[13px] cursor-pointer disabled:opacity-50"
+                    >
+                      {autoBlogBusy === "save" ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRunAutoBlogNow}
+                      disabled={autoBlogBusy === "run"}
+                      className="h-9 px-4 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] disabled:bg-[#232326] disabled:text-[#6B6B73] text-[#111113] text-[13px] font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-colors duration-150"
+                    >
+                      {autoBlogBusy === "run" ? "Writing…" : "Auto-Write & Publish 1 Now"}
+                    </button>
+                  </div>
+                </div>
+                {(autoBlogConfig.lastSlug || autoBlogDueInfo?.nextDueAt || autoBlogConfig.lastError) && (
+                  <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/[0.06] text-[12px] font-mono text-[#85858B] tabular-nums">
+                    {autoBlogConfig.lastSlug && (
+                      <span>
+                        Last published:{" "}
+                        <a
+                          href={`/blog/${autoBlogConfig.lastSlug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#EDEDED] hover:text-[#FE7733] underline"
+                        >
+                          /blog/{autoBlogConfig.lastSlug}
+                        </a>
+                      </span>
+                    )}
+                    {autoBlogDueInfo?.nextDueAt && (
+                      <span>
+                        Next due: {new Date(autoBlogDueInfo.nextDueAt).toLocaleDateString()}
+                      </span>
+                    )}
+                    {autoBlogConfig.lastError && (
+                      <span className="text-[#E5484D]">Error: {autoBlogConfig.lastError}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 h-fit lg:col-span-1">
                 <h3 className="text-lg font-bold text-white font-[Outfit] mb-4">Write Blog Post</h3>
                 <form onSubmit={handleAddBlog} className="space-y-4">
@@ -4571,10 +4845,10 @@ export default function AdminDashboard() {
                       Cover Image Link (URL)
                     </label>
                     <input
-                      type="url"
+                      type="text"
                       value={blogForm.cover_image}
                       onChange={(e) => setBlogForm({ ...blogForm, cover_image: e.target.value })}
-                      placeholder="https://image-hosting.com/blog-cover.jpg"
+                      placeholder="/assets/nanobanana/hero-laser-os.webp"
                       className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-4 py-2 text-white focus:outline-none focus:border-accent-500 text-xs"
                     />
                   </div>
@@ -4670,6 +4944,7 @@ export default function AdminDashboard() {
                   })
                 )}
               </div>
+            </div>
             </div>
           )}
 
@@ -5651,6 +5926,14 @@ export default function AdminDashboard() {
           </form>
         </div>
       )}
+      <AdminAgentDrawer
+        open={blogAgentOpen}
+        onClose={() => setBlogAgentOpen(false)}
+        mode="blog"
+        accessToken={session?.access_token}
+        onExecuteAction={handleExecuteBlogAgentAction}
+        notify={showNotification}
+      />
     </div>
   );
 }

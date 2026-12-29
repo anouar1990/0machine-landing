@@ -730,6 +730,35 @@ export async function POST(req) {
       return NextResponse.json({ ok: true, flow: updated });
     }
 
+    if (action === 'update_flow_step') {
+      const flowId = String(body.flowId || '').trim();
+      const stepIndex = Math.floor(Number(body.stepIndex));
+      const patch = body.patch && typeof body.patch === 'object' ? body.patch : null;
+      if (!flowId || !Number.isFinite(stepIndex) || stepIndex < 0 || !patch) {
+        return NextResponse.json({ error: 'Invalid flow step update request.' }, { status: 400 });
+      }
+      const { data: existingFlow, error: loadErr } = await supabaseAdmin
+        .from('email_flows')
+        .select('id, steps')
+        .eq('id', flowId)
+        .maybeSingle();
+      if (loadErr) throw loadErr;
+      if (!existingFlow || !Array.isArray(existingFlow.steps) || stepIndex >= existingFlow.steps.length) {
+        return NextResponse.json({ error: 'Flow or step not found.' }, { status: 404 });
+      }
+      const nextSteps = existingFlow.steps.map((step, idx) =>
+        idx === stepIndex ? { ...step, ...patch } : step
+      );
+      const { data: updatedFlow, error: saveErr } = await supabaseAdmin
+        .from('email_flows')
+        .update({ steps: nextSteps, updated_at: new Date().toISOString() })
+        .eq('id', flowId)
+        .select('*')
+        .single();
+      if (saveErr) throw saveErr;
+      return NextResponse.json({ ok: true, flow: updatedFlow });
+    }
+
     if (action === 'enroll_flow') {
       const flowId = String(body.flowId || '').trim();
       const tag = String(body.tag || 'all').trim();

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/payment-vault.js';
 import { dispatchEmailQueueBatch } from '../../../lib/email-flows.js';
+import { runAutoBlogOnce } from '../../../lib/auto-blog.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -98,6 +99,15 @@ async function handleDispatch(req) {
       }
     }
 
+    let autoBlog = { skipped: true, reason: 'time_budget' };
+    if (Date.now() - startedAt < 25_000) {
+      try {
+        autoBlog = await runAutoBlogOnce(supabaseAdmin, { force: false });
+      } catch (blogErr) {
+        autoBlog = { ok: false, error: blogErr?.message || 'auto_blog_failed' };
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       rounds,
@@ -106,6 +116,7 @@ async function handleDispatch(req) {
       failed,
       skipped,
       remainingDue,
+      autoBlog,
       actor: auth.actor,
     });
   } catch (err) {

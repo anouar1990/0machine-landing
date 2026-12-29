@@ -26,6 +26,10 @@ import {
   canRunConsoleAction,
   requireAdminAccess,
 } from '../../../lib/admin-auth';
+import {
+  sanitizeBlogHtml,
+  sanitizeBlogSlug,
+} from '../../../lib/admin-agents';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -1280,20 +1284,55 @@ export async function POST(req) {
           { status: 400 }
         );
       }
-      const cleanSlug = String(slug)
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, '-');
+      const cleanSlug = sanitizeBlogSlug(slug) || sanitizeBlogSlug(title);
+      const safeContent = sanitizeBlogHtml(content);
+      if (!cleanSlug || !safeContent) {
+        return NextResponse.json(
+          { error: 'Valid blog slug and content are required.' },
+          { status: 400 }
+        );
+      }
       const { error } = await supabaseAdmin.from('blogs').insert([
         {
           title: String(title).trim(),
           slug: cleanSlug,
           excerpt: excerpt ? String(excerpt).trim() : null,
-          content: String(content),
+          content: safeContent,
           cover_image: cover_image ? String(cover_image).trim() : null,
-          author: '0Machine Team',
+          author: body.author ? String(body.author).trim().slice(0, 80) : '0Machine Engineering Team',
         },
       ]);
+      if (error) throw error;
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'update_blog') {
+      const { id, title, slug, excerpt, content, cover_image } = body;
+      if (!id || !title || !slug || !content) {
+        return NextResponse.json(
+          { error: 'Blog id, title, slug, and content are required.' },
+          { status: 400 }
+        );
+      }
+      const cleanSlug = sanitizeBlogSlug(slug) || sanitizeBlogSlug(title);
+      const safeContent = sanitizeBlogHtml(content);
+      if (!cleanSlug || !safeContent) {
+        return NextResponse.json(
+          { error: 'Valid blog slug and content are required.' },
+          { status: 400 }
+        );
+      }
+      const { error } = await supabaseAdmin
+        .from('blogs')
+        .update({
+          title: String(title).trim(),
+          slug: cleanSlug,
+          excerpt: excerpt ? String(excerpt).trim() : null,
+          content: safeContent,
+          cover_image: cover_image ? String(cover_image).trim() : null,
+          ...(body.author ? { author: String(body.author).trim().slice(0, 80) } : {}),
+        })
+        .eq('id', id);
       if (error) throw error;
       return NextResponse.json({ ok: true });
     }

@@ -14,6 +14,7 @@ import {
   Save,
   ChevronDown,
   ChevronUp,
+  Bot,
 } from "lucide-react";
 import { parseProviderCredentialsCsv, resolveDefaultSmtpHost } from "../lib/smtp-csv-parser";
 import {
@@ -24,16 +25,16 @@ import {
 import { DEFAULT_EMAIL_BRAND, normalizeBrandProfile } from "../lib/email-templates";
 import { SEGMENT_PREFIX } from "../lib/email-segments";
 import ContactProfileDrawer from "./ContactProfileDrawer";
+import AdminAgentDrawer from "./AdminAgentDrawer";
 
 const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
 const SUB_TABS = [
-  { id: "overview", label: "Overview & queue" },
+  { id: "overview", label: "Dashboard" },
+  { id: "campaigns", label: "Campaigns" },
   { id: "flows", label: "Flows", countKey: "flows" },
-  { id: "campaigns", label: "Campaigns & AI" },
-  { id: "contacts", label: "Contacts" },
-  { id: "providers", label: "Providers", countKey: "providers" },
-  { id: "brand", label: "Brand & footer" },
+  { id: "contacts", label: "Audience" },
+  { id: "settings", label: "Settings" },
 ];
 
 const INPUT_CLASS =
@@ -269,14 +270,25 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [dispatchStatus, setDispatchStatus] = useState("");
   const stopAutoDispatchRef = useRef(false);
 
-  const [expandedFlowId, setExpandedFlowId] = useState("past_buyers_launch");
+  const [expandedFlowId, setExpandedFlowId] = useState("");
+  const [enrollPanelFlowId, setEnrollPanelFlowId] = useState("");
+  const [showFlowAdvanced, setShowFlowAdvanced] = useState(false);
   const [activeStepIdxByFlow, setActiveStepIdxByFlow] = useState({});
   const [enrollTag, setEnrollTag] = useState("past_buyer");
+  const [enrollSendSpeed, setEnrollSendSpeed] = useState("warmup");
   const [enrollDailyCap, setEnrollDailyCap] = useState(200);
   const [enrollSplitDays, setEnrollSplitDays] = useState(25);
   const [enrollExitOnPaid, setEnrollExitOnPaid] = useState(true);
   const [enrollSmartSend, setEnrollSmartSend] = useState(true);
   const [campaignSmartSend, setCampaignSmartSend] = useState(true);
+  const [showCampaignWizard, setShowCampaignWizard] = useState(false);
+  const [campaignStep, setCampaignStep] = useState(1);
+  const [campaignSendSpeed, setCampaignSendSpeed] = useState("warmup");
+  const [showCampaignAdvanced, setShowCampaignAdvanced] = useState(false);
+  const [showCampaignMore, setShowCampaignMore] = useState(false);
+  const [showImportCsv, setShowImportCsv] = useState(false);
+  const [showTechQueue, setShowTechQueue] = useState(false);
+  const [settingsSubTab, setSettingsSubTab] = useState("providers");
   const [confirmBlastFlowId, setConfirmBlastFlowId] = useState("");
   const [confirmBlastCampaign, setConfirmBlastCampaign] = useState(false);
   const [flowAiPrompt, setFlowAiPrompt] = useState("");
@@ -317,6 +329,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [contactTagFilter, setContactTagFilter] = useState("all");
   const [contactSegmentFilter, setContactSegmentFilter] = useState("");
   const [selectedContactId, setSelectedContactId] = useState("");
+  const [agentOpen, setAgentOpen] = useState(false);
   const [contactPage, setContactPage] = useState(1);
   const [contactPageSize, setContactPageSize] = useState(100);
   const [contactPageInput, setContactPageInput] = useState("1");
@@ -1088,6 +1101,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       });
       if (!queued) return;
       setConfirmBlastCampaign(false);
+      setShowCampaignWizard(false);
+      setCampaignStep(1);
       notify(
         blastAll
           ? `Queued ALL ${queued.totalRecipients.toLocaleString()} contacts for immediate blast (no split)`
@@ -1121,6 +1136,85 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     } catch (err) {
       notify(err.message, "error");
     }
+  };
+
+  const handleExecuteEmailAgentAction = async (action) => {
+    if (!action?.type) return;
+    if (action.type === "create_and_queue_campaign") {
+      const created = await apiPost("/api/admin/email", {
+        action: "create_campaign",
+        name: action.name,
+        targetTag: action.targetTag,
+        subject: action.subject,
+        previewText: action.previewText,
+        badge: action.badge,
+        headline: action.headline,
+        bodyParagraphs: action.bodyParagraphs,
+        ctaLabel: action.ctaLabel,
+        ctaUrl: action.ctaUrl,
+      });
+      if (!created?.campaign?.id) {
+        throw new Error("Could not create campaign draft");
+      }
+      const queued = await apiPost("/api/admin/email", {
+        action: "queue_campaign",
+        campaignId: created.campaign.id,
+        dailyCap: Number(action.dailyCap) || 200,
+        splitDays: Number(action.splitDays) || 0,
+        smartSendHours: action.smartSendHours !== undefined ? Number(action.smartSendHours) : 24,
+      });
+      if (!queued) throw new Error("Could not queue campaign");
+      notify(
+        `Campaign queued for ${queued.totalRecipients.toLocaleString()} contacts (~${queued.estimatedDays} days)`
+      );
+      await loadData();
+      return;
+    }
+
+    if (action.type === "enroll_flow") {
+      const res = await apiPost("/api/admin/email", {
+        action: "enroll_flow",
+        flowId: action.flowId,
+        tag: action.tag || "all",
+        dailyCap: Number(action.dailyCap) || 200,
+        splitDays: Number(action.splitDays) || 0,
+        exitOnPaid: action.exitOnPaid !== false,
+        smartSendHours: action.smartSendHours !== undefined ? Number(action.smartSendHours) : 24,
+      });
+      if (!res) throw new Error("Could not enroll flow");
+      notify(
+        `Enrolled ${res.contactsCount.toLocaleString()} contacts (${res.queuedRows.toLocaleString()} emails queued)`
+      );
+      await loadData();
+      return;
+    }
+
+    if (action.type === "update_flow_step") {
+      const res = await apiPost("/api/admin/email", {
+        action: "update_flow_step",
+        flowId: action.flowId,
+        stepIndex: action.stepIndex,
+        patch: action.patch,
+      });
+      if (!res) throw new Error("Could not update flow step");
+      notify(`Updated ${action.flowId} · Email ${action.stepIndex + 1}`);
+      await loadData();
+      return;
+    }
+
+    if (action.type === "send_test_email") {
+      const res = await apiPost("/api/admin/email", {
+        action: "send_test_email",
+        toEmail: effectiveTestEmail,
+        draft: action.draft,
+        brand: brandDraft,
+      });
+      if (!res) throw new Error("Could not send test email");
+      notify(`Test email sent via ${res.provider} to ${res.toEmail}`);
+      return;
+    }
+
+    throw new Error(`Unsupported agent action: ${action.type}`);
   };
 
   const activeProvider = useMemo(
@@ -1185,14 +1279,37 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           </span>
         </div>
 
-        <div className="w-full md:w-64 space-y-2">
-          <div className="flex items-center justify-between text-[12px] font-mono tabular-nums">
-            <span className="text-[#85858B]">Daily quota</span>
-            <span className="text-[#EDEDED]">
-              {sentToday.toLocaleString()} / {dailyLimit.toLocaleString()}
-            </span>
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+          <div className="w-44 space-y-1">
+            <div className="flex items-center justify-between text-[12px] font-mono tabular-nums">
+              <span className="text-[#85858B]">Today</span>
+              <span className="text-[#EDEDED]">
+                {sentToday.toLocaleString()} / {dailyLimit.toLocaleString()}
+              </span>
+            </div>
+            <QuotaBar sent={sentToday} limit={dailyLimit} />
           </div>
-          <QuotaBar sent={sentToday} limit={dailyLimit} />
+          <button
+            type="button"
+            onClick={() => setAgentOpen(true)}
+            className={BTN_SECONDARY}
+          >
+            <Bot size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
+            Email Agent
+          </button>
+          {!(subTab === "campaigns" && showCampaignWizard) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab("campaigns");
+                setShowCampaignWizard(true);
+                setCampaignStep(1);
+              }}
+              className={BTN_PRIMARY}
+            >
+              + New Campaign
+            </button>
+          )}
         </div>
       </div>
 
@@ -1240,97 +1357,69 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       </nav>
 
       {/* ==================================== */}
-      {/* 1. OVERVIEW & QUEUE                  */}
+      {/* 1. DASHBOARD                         */}
       {/* ==================================== */}
       {subTab === "overview" && (
         <div className="space-y-6">
-          {/* Numbers-only KPI row */}
+          {/* 4 Calm Business KPIs (Mailchimp/Klaviyo style) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
-              <div className="text-[12px] text-[#85858B]">Subscribed contacts</div>
+              <div className="text-[12px] text-[#85858B]">Audience</div>
               <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
                 {data.stats.subscribedContacts.toLocaleString()}
               </div>
               <div className="text-[12px] text-[#85858B] tabular-nums">
-                {data.stats.unsubscribedContacts.toLocaleString()} unsubscribed or suppressed
+                {data.stats.unsubscribedContacts.toLocaleString()} unsubscribed
               </div>
             </div>
 
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
-              <div className="text-[12px] text-[#85858B]">Queued &amp; due</div>
+              <div className="text-[12px] text-[#85858B]">Open rate</div>
+              <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
+                {Number(data.analytics?.overall?.openRate || 0).toFixed(1)}%
+              </div>
+              <div className="text-[12px] text-[#85858B] tabular-nums">
+                {(data.analytics?.overall?.opened || 0).toLocaleString()} / {(data.analytics?.overall?.sent || 0).toLocaleString()} opened
+              </div>
+            </div>
+
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
+              <div className="text-[12px] text-[#85858B]">Click rate</div>
               <div className="text-[28px] leading-none font-medium tabular-nums text-[#FE7733]">
-                {data.stats.dueQueueCount.toLocaleString()}
+                {Number(data.analytics?.overall?.clickRate || 0).toFixed(1)}%
               </div>
               <div className="text-[12px] text-[#85858B] tabular-nums">
-                {data.stats.pendingQueueCount.toLocaleString()} total pending
-              </div>
-            </div>
-
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
-              <div className="text-[12px] text-[#85858B]">Sent total</div>
-              <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
-                {data.stats.sentQueueCount.toLocaleString()}
-              </div>
-              <div className="text-[12px] text-[#85858B] tabular-nums">
-                {data.stats.failedQueueCount.toLocaleString()} failed
-              </div>
-            </div>
-
-            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
-              <div className="text-[12px] text-[#85858B]">Recovered checkouts</div>
-              <div className="text-[28px] leading-none font-medium tabular-nums text-[#EDEDED]">
-                ${data.stats.recoveredRevenueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-              <div className="text-[12px] text-[#85858B] tabular-nums">
-                {data.stats.recoveredCount} recovered · {data.stats.openCheckoutsCount} open
-              </div>
-            </div>
-          </div>
-
-          {/* Email performance strip (Open / Click / Attributed revenue) */}
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[12px] text-[#85858B]">Open rate</div>
-                <div className="text-[20px] font-medium tabular-nums text-[#EDEDED] mt-1">
-                  {Number(data.analytics?.overall?.openRate || 0).toFixed(1)}%
-                </div>
-              </div>
-              <div className="text-[12px] font-mono text-[#85858B] tabular-nums text-right">
-                {(data.analytics?.overall?.opened || 0).toLocaleString()} / {(data.analytics?.overall?.sent || 0).toLocaleString()}
-              </div>
-            </div>
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[12px] text-[#85858B]">Click rate</div>
-                <div className="text-[20px] font-medium tabular-nums text-[#FE7733] mt-1">
-                  {Number(data.analytics?.overall?.clickRate || 0).toFixed(1)}%
-                </div>
-              </div>
-              <div className="text-[12px] font-mono text-[#85858B] tabular-nums text-right">
                 {(data.analytics?.overall?.clicked || 0).toLocaleString()} clicks
               </div>
             </div>
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[12px] text-[#85858B]">Attributed revenue</div>
-                <div className="text-[20px] font-medium tabular-nums text-[#4CC38A] mt-1">
-                  ${Number(data.analytics?.overall?.attributedRevenueUsd || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
+
+            <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col justify-between gap-3">
+              <div className="text-[12px] text-[#85858B]">Revenue</div>
+              <div className="text-[28px] leading-none font-medium tabular-nums text-[#4CC38A]">
+                ${(
+                  Number(data.analytics?.overall?.attributedRevenueUsd || 0) +
+                  Number(data.stats.recoveredRevenueUsd || 0)
+                ).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <div className="text-[12px] font-mono text-[#85858B] tabular-nums text-right">
-                {data.analytics?.overall?.attributedOrders || 0} orders (5d)
+              <div className="text-[12px] text-[#85858B] tabular-nums">
+                {data.analytics?.overall?.attributedOrders || 0} email orders · {data.stats.recoveredCount} recovered carts
               </div>
             </div>
           </div>
 
-          {/* Send Engine Control Row */}
+          {/* Single Calm Action Bar ("What to do next") */}
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h4 className="text-[15px] font-medium text-[#EDEDED]">Send engine &amp; daily cron</h4>
+              <div className="flex items-center gap-2">
+                <StatusDot color={data.stats.dueQueueCount > 0 ? "orange" : "green"} />
+                <h4 className="text-[15px] font-medium text-[#EDEDED]">
+                  {data.stats.dueQueueCount > 0
+                    ? `${data.stats.dueQueueCount.toLocaleString()} emails ready to send`
+                    : "All caught up"}
+                </h4>
+              </div>
               <p className="text-[13px] text-[#A1A1A6]">
-                Runs automatically at <span className="font-mono text-[#EDEDED]">14:00 UTC</span> via{" "}
-                <span className="font-mono text-[#A1A1A6]">/api/internal/email-dispatch</span> · Send due queue items immediately
+                Daily auto-send runs at <span className="font-mono text-[#EDEDED]">14:00 UTC</span> · {data.stats.sentQueueCount.toLocaleString()} sent total · {data.stats.pendingQueueCount.toLocaleString()} scheduled
               </p>
               {dispatchStatus && (
                 <p className="text-[12px] font-mono text-[#4CC38A] pt-1 tabular-nums">{dispatchStatus}</p>
@@ -1339,12 +1428,11 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
               <button
                 type="button"
-                onClick={handleDispatchBatch}
-                disabled={busyAction === "dispatch" || autoDispatching}
+                onClick={() => setAgentOpen(true)}
                 className={BTN_SECONDARY}
               >
-                <Send size={16} strokeWidth={1.5} className="text-[#85858B]" />
-                {busyAction === "dispatch" ? "Sending..." : "Dispatch batch (25)"}
+                <Bot size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
+                Ask Email Agent
               </button>
               {autoDispatching ? (
                 <button
@@ -1354,20 +1442,71 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   }}
                   className={BTN_SECONDARY}
                 >
-                  Stop
+                  Stop sending
                 </button>
-              ) : (
+              ) : data.stats.dueQueueCount > 0 ? (
                 <button
                   type="button"
                   onClick={handleAutoSendAllDue}
                   className={BTN_PRIMARY}
                 >
                   <Play size={16} strokeWidth={1.5} />
-                  Auto-send all due
+                  Send {data.stats.dueQueueCount.toLocaleString()} due now
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubTab("campaigns");
+                    setShowCampaignWizard(true);
+                    setCampaignStep(1);
+                  }}
+                  className={BTN_PRIMARY}
+                >
+                  + New Campaign
                 </button>
               )}
             </div>
           </div>
+
+          {/* Quiet Collapsible Technical Queue & Abandoned Checkouts */}
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => setShowTechQueue((v) => !v)}
+              className="inline-flex items-center gap-2 text-[13px] text-[#85858B] hover:text-[#EDEDED] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 rounded-sm transition-colors duration-150"
+            >
+              {showTechQueue ? (
+                <ChevronUp size={16} strokeWidth={1.5} />
+              ) : (
+                <ChevronDown size={16} strokeWidth={1.5} />
+              )}
+              {showTechQueue ? "Hide" : "Show"} queue &amp; abandoned checkouts ({data.stats.pendingQueueCount.toLocaleString()} pending · {data.stats.openCheckoutsCount} open carts)
+            </button>
+
+            {showTechQueue && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDispatchBatch}
+                    disabled={busyAction === "dispatch" || autoDispatching}
+                    className={BTN_SECONDARY}
+                  >
+                    <Send size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                    {busyAction === "dispatch" ? "Sending..." : "Dispatch batch (25)"}
+                  </button>
+                  {!autoDispatching && (
+                    <button
+                      type="button"
+                      onClick={handleAutoSendAllDue}
+                      className={BTN_SECONDARY}
+                    >
+                      <Play size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                      Auto-send all due
+                    </button>
+                  )}
+                </div>
 
           {/* Abandoned Checkouts Table */}
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
@@ -1478,6 +1617,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               </table>
             </div>
           </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1486,118 +1628,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       {/* ==================================== */}
       {subTab === "flows" && (
         <div className="space-y-4">
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="w-56">
-                <label htmlFor="flow-enroll-tag" className={LABEL_CLASS}>Audience (segment or tag)</label>
-                <select
-                  id="flow-enroll-tag"
-                  value={enrollTag}
-                  onChange={(e) => setEnrollTag(e.target.value)}
-                  className={INPUT_CLASS}
-                >
-                  <option value="all">
-                    All subscribed ({data.stats.subscribedContacts.toLocaleString()})
-                  </option>
-                  {(data.segments || []).length > 0 && (
-                    <optgroup label="Smart segments">
-                      {data.segments.map((seg) => (
-                        <option key={seg.id} value={`${SEGMENT_PREFIX}${seg.id}`}>
-                          {seg.label} ({(seg.count || 0).toLocaleString()})
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="Tags">
-                    {data.tags.map((t) => (
-                      <option key={t} value={t}>
-                        {formatTagOption(t)}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-              <div className="w-28">
-                <label htmlFor="flow-split-days" className={LABEL_CLASS}>Split days</label>
-                <input
-                  id="flow-split-days"
-                  type="number"
-                  min={0}
-                  max={365}
-                  value={enrollSplitDays}
-                  onChange={(e) => {
-                    const days = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
-                    setEnrollSplitDays(days);
-                    if (days >= 1) {
-                      const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
-                      setEnrollDailyCap(Math.max(1, Math.ceil(sample / days)));
-                    }
-                  }}
-                  className={`${INPUT_CLASS} font-mono tabular-nums`}
-                />
-              </div>
-              <div className="w-28">
-                <label htmlFor="flow-daily-cap" className={LABEL_CLASS}>Daily cap</label>
-                <input
-                  id="flow-daily-cap"
-                  type="number"
-                  min={1}
-                  max={50000}
-                  value={enrollDailyCap}
-                  onChange={(e) => {
-                    setEnrollSplitDays(0);
-                    setEnrollDailyCap(Math.max(1, Number(e.target.value) || 200));
-                  }}
-                  className={`${INPUT_CLASS} font-mono tabular-nums`}
-                />
-              </div>
-              <div className="h-9 flex items-center text-[12px] font-mono text-[#85858B] tabular-nums">
-                {(() => {
-                  const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
-                  if (enrollSplitDays >= 1) {
-                    const perDay = Math.max(1, Math.ceil(sample / enrollSplitDays));
-                    return `${sample.toLocaleString()} ÷ ${enrollSplitDays} days = ${perDay.toLocaleString()}/day · waves of 25`;
-                  }
-                  return `${sample.toLocaleString()} @ ${enrollDailyCap.toLocaleString()}/day ≈ ${Math.ceil(sample / Math.max(1, enrollDailyCap))} days · waves of 25`;
-                })()}
-              </div>
-            </div>
-            <div className="w-full sm:w-64">
-              <label htmlFor="flow-test-email" className={LABEL_CLASS}>Test recipient</label>
-              <input
-                id="flow-test-email"
-                type="email"
-                value={testEmailTarget}
-                onChange={(e) => setTestEmailTarget(e.target.value)}
-                placeholder="you@domain.com"
-                className={`${INPUT_CLASS} font-mono`}
-              />
-            </div>
-            <div className="w-full flex flex-wrap items-center gap-5 pt-2 border-t border-white/[0.06] text-[12px] text-[#A1A1A6]">
-              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={enrollExitOnPaid}
-                  onChange={(e) => setEnrollExitOnPaid(e.target.checked)}
-                  className="accent-[#FE7733]"
-                />
-                Smart Exit (stop sequence if contact upgrades to paid)
-              </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={enrollSmartSend}
-                  onChange={(e) => setEnrollSmartSend(e.target.checked)}
-                  className="accent-[#FE7733]"
-                />
-                Smart Sending (skip if emailed in last 24h)
-              </label>
-            </div>
-          </div>
-
           {data.flows.length === 0 && !loading && (
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-8 text-center text-[13px] text-[#85858B]">
-              Sign in as Admin to inspect and edit the 3 seeded flows (Past Buyers Launch, Abandoned Checkout Recovery, Welcome Onboarding)
+              Sign in as Admin to inspect and edit the seeded flows (Past Buyers Launch, Abandoned Checkout Recovery, Welcome Onboarding)
             </div>
           )}
 
@@ -1639,64 +1672,185 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       {flow.enabled ? "Pause" : "Enable"}
                     </button>
                     {flow.trigger_type === "manual_enroll" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleEnrollFlow(flow.id)}
-                          disabled={busyAction === `enroll_${flow.id}` || busyAction === `enroll_all_${flow.id}`}
-                          className={BTN_PRIMARY}
-                        >
-                          {busyAction === `enroll_${flow.id}`
-                            ? "Enrolling..."
-                            : `Enroll ${enrollTag.startsWith(SEGMENT_PREFIX) ? enrollTag.slice(SEGMENT_PREFIX.length) : enrollTag}`}
-                        </button>
-                        {confirmBlastFlowId === flow.id ? (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleEnrollFlow(flow.id, { blastAll: true })}
-                              disabled={busyAction === `enroll_all_${flow.id}`}
-                              className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#ee5b60] active:scale-[0.98] text-white text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5484D]/50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
-                            >
-                              {busyAction === `enroll_all_${flow.id}`
-                                ? "Queueing..."
-                                : `Confirm all ${data.stats.subscribedContacts.toLocaleString()} now`}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmBlastFlowId("")}
-                              className={BTN_SECONDARY}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmBlastFlowId(flow.id)}
-                            disabled={busyAction === `enroll_${flow.id}` || busyAction === `enroll_all_${flow.id}`}
-                            className={BTN_SECONDARY}
-                          >
-                            Enroll all ({data.stats.subscribedContacts.toLocaleString()}) now
-                          </button>
-                        )}
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEnrollPanelFlowId(enrollPanelFlowId === flow.id ? "" : flow.id);
+                          setConfirmBlastFlowId("");
+                        }}
+                        className={enrollPanelFlowId === flow.id ? BTN_SECONDARY : BTN_PRIMARY}
+                      >
+                        {enrollPanelFlowId === flow.id ? "Close" : "Enroll audience"}
+                      </button>
                     )}
                     <button
                       type="button"
                       onClick={() => setExpandedFlowId(expanded ? "" : flow.id)}
                       aria-label={expanded ? `Collapse ${flow.name}` : `Expand ${flow.name}`}
                       aria-expanded={expanded}
-                      className={`${BTN_SECONDARY} px-2.5`}
+                      className={BTN_SECONDARY}
                     >
-                      {expanded ? (
-                        <ChevronUp size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
-                      ) : (
-                        <ChevronDown size={16} strokeWidth={1.5} className="text-[#A1A1A6]" />
-                      )}
+                      {expanded ? "Hide emails" : "Edit emails"}
                     </button>
                   </div>
                 </div>
+
+                {enrollPanelFlowId === flow.id && flow.trigger_type === "manual_enroll" && (
+                  <div className="border-t border-white/[0.08] px-5 py-4 bg-[#0D0D0F] space-y-3">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="w-60">
+                        <label htmlFor={`enroll-aud-${flow.id}`} className={LABEL_CLASS}>Who should get this flow?</label>
+                        <select
+                          id={`enroll-aud-${flow.id}`}
+                          value={enrollTag}
+                          onChange={(e) => setEnrollTag(e.target.value)}
+                          className={INPUT_CLASS}
+                        >
+                          <option value="all">
+                            All subscribed ({data.stats.subscribedContacts.toLocaleString()})
+                          </option>
+                          {(data.segments || []).length > 0 && (
+                            <optgroup label="Smart segments">
+                              {data.segments.map((seg) => (
+                                <option key={seg.id} value={`${SEGMENT_PREFIX}${seg.id}`}>
+                                  {seg.label} ({(seg.count || 0).toLocaleString()})
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Tags">
+                            {data.tags.map((t) => (
+                              <option key={t} value={t}>
+                                {formatTagOption(t)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </div>
+                      <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#18181B] p-1 gap-1 h-9 items-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEnrollSendSpeed("warmup");
+                            setConfirmBlastFlowId("");
+                          }}
+                          className={`h-7 px-3 rounded-[6px] text-[12px] font-medium cursor-pointer transition-colors duration-150 ${
+                            enrollSendSpeed === "warmup"
+                              ? "bg-[#27272A] text-[#EDEDED]"
+                              : "text-[#85858B] hover:text-[#EDEDED]"
+                          }`}
+                        >
+                          Safe warmup ({enrollDailyCap}/day)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEnrollSendSpeed("all")}
+                          className={`h-7 px-3 rounded-[6px] text-[12px] font-medium cursor-pointer transition-colors duration-150 ${
+                            enrollSendSpeed === "all"
+                              ? "bg-[#27272A] text-[#EDEDED]"
+                              : "text-[#85858B] hover:text-[#EDEDED]"
+                          }`}
+                        >
+                          All at once
+                        </button>
+                      </div>
+                      {enrollSendSpeed === "all" && confirmBlastFlowId === flow.id ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleEnrollFlow(flow.id, { blastAll: true })}
+                            disabled={busyAction === `enroll_all_${flow.id}`}
+                            className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#ee5b60] text-white text-[13px] font-medium cursor-pointer"
+                          >
+                            {busyAction === `enroll_all_${flow.id}` ? "Queueing..." : "Confirm send all"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmBlastFlowId("")}
+                            className={BTN_SECONDARY}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (enrollSendSpeed === "all") setConfirmBlastFlowId(flow.id);
+                            else handleEnrollFlow(flow.id);
+                          }}
+                          disabled={busyAction === `enroll_${flow.id}` || busyAction === `enroll_all_${flow.id}`}
+                          className={BTN_PRIMARY}
+                        >
+                          {busyAction === `enroll_${flow.id}` ? "Starting..." : "Start flow"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowFlowAdvanced((v) => !v)}
+                        className="text-[12px] text-[#85858B] hover:text-[#EDEDED] underline cursor-pointer ml-auto"
+                      >
+                        {showFlowAdvanced ? "Hide advanced" : "Advanced"}
+                      </button>
+                    </div>
+                    {showFlowAdvanced && (
+                      <div className="flex flex-wrap items-end gap-4 pt-3 border-t border-white/[0.06]">
+                        <div className="w-28">
+                          <label htmlFor={`flow-split-${flow.id}`} className={LABEL_CLASS}>Split days</label>
+                          <input
+                            id={`flow-split-${flow.id}`}
+                            type="number"
+                            min={0}
+                            max={365}
+                            value={enrollSplitDays}
+                            onChange={(e) => {
+                              const days = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
+                              setEnrollSplitDays(days);
+                              if (days >= 1) {
+                                const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
+                                setEnrollDailyCap(Math.max(1, Math.ceil(sample / days)));
+                              }
+                            }}
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
+                          />
+                        </div>
+                        <div className="w-28">
+                          <label htmlFor={`flow-cap-${flow.id}`} className={LABEL_CLASS}>Daily cap</label>
+                          <input
+                            id={`flow-cap-${flow.id}`}
+                            type="number"
+                            min={1}
+                            max={50000}
+                            value={enrollDailyCap}
+                            onChange={(e) => {
+                              setEnrollSplitDays(0);
+                              setEnrollDailyCap(Math.max(1, Number(e.target.value) || 200));
+                            }}
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
+                          />
+                        </div>
+                        <label className="inline-flex items-center gap-2 h-9 text-[12px] text-[#A1A1A6] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={enrollExitOnPaid}
+                            onChange={(e) => setEnrollExitOnPaid(e.target.checked)}
+                            className="accent-[#FE7733]"
+                          />
+                          Smart Exit (stop if paid)
+                        </label>
+                        <label className="inline-flex items-center gap-2 h-9 text-[12px] text-[#A1A1A6] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={enrollSmartSend}
+                            onChange={(e) => setEnrollSmartSend(e.target.checked)}
+                            className="accent-[#FE7733]"
+                          />
+                          Smart Sending (24h)
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {expanded && steps.length > 0 && (
                   <div className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-5">
@@ -1905,15 +2059,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => handleSaveFlowSteps(flow)}
-                            disabled={busyAction === `flow_save_${flow.id}`}
-                            className={BTN_PRIMARY}
-                          >
-                            <Save size={16} strokeWidth={1.5} /> Save flow
-                          </button>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <input
+                            type="email"
+                            aria-label="Test recipient email"
+                            value={testEmailTarget}
+                            onChange={(e) => setTestEmailTarget(e.target.value)}
+                            placeholder="Test email"
+                            className={`${INPUT_CLASS} font-mono w-56`}
+                          />
                           <button
                             type="button"
                             onClick={() => handleSendDraftTest(activeStep)}
@@ -1921,6 +2075,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                             className={BTN_SECONDARY}
                           >
                             <Mail size={16} strokeWidth={1.5} className="text-[#85858B]" /> Send test
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveFlowSteps(flow)}
+                            disabled={busyAction === `flow_save_${flow.id}`}
+                            className={BTN_PRIMARY}
+                          >
+                            <Save size={16} strokeWidth={1.5} /> Save flow
                           </button>
                         </div>
                       </div>
@@ -1944,106 +2106,136 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       )}
 
       {/* ==================================== */}
-      {/* 3. CAMPAIGNS & GROQ AI WRITER        */}
+      {/* 3. CAMPAIGNS (LIST + 3-STEP WIZARD)  */}
       {/* ==================================== */}
       {subTab === "campaigns" && (
         <div className="space-y-6">
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <PenLine size={16} strokeWidth={1.5} className="text-[#85858B]" />
-                <h4 className="text-[15px] font-medium text-[#EDEDED]">Groq email writer</h4>
-              </div>
-              <span className="font-mono text-[12px] text-[#85858B]">qwen3.8-27b · gpt-oss-20b fallback</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label htmlFor="ai-goal" className={LABEL_CLASS}>Goal</label>
-                <select
-                  id="ai-goal"
-                  value={aiGoal}
-                  onChange={(e) => setAiGoal(e.target.value)}
-                  className={INPUT_CLASS}
-                >
-                  <option>Past-Buyer Launch Offer</option>
-                  <option>48-Hour Flash Discount</option>
-                  <option>New Tool Announcement</option>
-                  <option>Abandoned Checkout Follow-Up</option>
-                  <option>AI Credits Bonus Promo</option>
-                  <option>Customer Reactivation</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="ai-lang" className={LABEL_CLASS}>Output language</label>
-                <select
-                  id="ai-lang"
-                  value={aiLanguage}
-                  onChange={(e) => setAiLanguage(e.target.value)}
-                  className={INPUT_CLASS}
-                >
-                  <option>English</option>
-                  <option>French</option>
-                  <option>Spanish</option>
-                  <option>Arabic</option>
-                  <option>Moroccan Darija</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="camp-test-email" className={LABEL_CLASS}>Test recipient</label>
-                <input
-                  id="camp-test-email"
-                  type="email"
-                  value={testEmailTarget}
-                  onChange={(e) => setTestEmailTarget(e.target.value)}
-                  placeholder="you@domain.com"
-                  className={`${INPUT_CLASS} font-mono`}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
-              <div className="flex-1">
-                <label htmlFor="ai-prompt" className={LABEL_CLASS}>Brief (Darija, English, French, or Arabic)</label>
-                <textarea
-                  id="ai-prompt"
-                  rows={2}
-                  value={aiPrompt}
-                  onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="Describe the offer or announcement"
-                  className={TEXTAREA_CLASS}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleGenerateCampaignWithGroq}
-                disabled={busyAction === "ai_campaign"}
-                className={`${BTN_OFFWHITE} flex-shrink-0 sm:mb-0.5`}
-              >
-                <PenLine size={16} strokeWidth={1.5} />
-                {busyAction === "ai_campaign" ? "Writing..." : "Generate draft"}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          {!showCampaignWizard ? (
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
-              <h4 className="text-[15px] font-medium text-[#EDEDED]">Campaign editor</h4>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-[15px] font-medium text-[#EDEDED]">Campaigns</h4>
+                  <p className="text-[12px] text-[#85858B] mt-1">
+                    One-time promos and announcements sent safely with Smart Sending (24h)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCampaignWizard(true);
+                    setCampaignStep(1);
+                    setConfirmBlastCampaign(false);
+                  }}
+                  className={BTN_PRIMARY}
+                >
+                  + New Campaign
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] text-[12px] text-[#85858B]">
+                      <th className="py-2 pr-4 font-normal">Name</th>
+                      <th className="py-2 pr-4 font-normal">Audience</th>
+                      <th className="py-2 pr-4 font-normal">Status</th>
+                      <th className="py-2 pr-4 font-normal text-right">Sent</th>
+                      <th className="py-2 pr-4 font-normal text-right">Open %</th>
+                      <th className="py-2 pr-4 font-normal text-right">Click %</th>
+                      <th className="py-2 pr-4 font-normal text-right">Revenue</th>
+                      <th className="py-2 font-normal text-right">Created</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {data.campaigns.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-10 text-center text-[13px] text-[#85858B]">
+                          No campaigns yet — click &ldquo;+ New Campaign&rdquo; to send your first email
+                        </td>
+                      </tr>
+                    ) : (
+                      data.campaigns.map((c) => {
+                        const cs = data.analytics?.byCampaign?.[c.id];
+                        return (
+                          <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
+                            <td className="py-3 pr-4 font-medium">{c.name}</td>
+                            <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1A6]">{c.target_tag}</td>
+                            <td className="py-3 pr-4">
+                              <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
+                                <StatusDot color={c.status === "completed" ? "green" : c.status === "paused" ? "muted" : "orange"} />
+                                {c.status}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#A1A1A6]">
+                              {c.sent_count}/{c.total_recipients}
+                            </td>
+                            <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#EDEDED]">
+                              {cs ? `${cs.openRate.toFixed(1)}%` : "—"}
+                            </td>
+                            <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#FE7733]">
+                              {cs ? `${cs.clickRate.toFixed(1)}%` : "—"}
+                            </td>
+                            <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#4CC38A]">
+                              {cs && cs.attributedRevenueUsd > 0 ? `$${cs.attributedRevenueUsd.toFixed(2)}` : "—"}
+                            </td>
+                            <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
+                              {new Date(c.created_at).toLocaleDateString()}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {/* Quiet 3-step Wizard Bar */}
+              <div className="bg-[#111113] border border-white/[0.08] rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCampaignWizard(false);
+                    setConfirmBlastCampaign(false);
+                  }}
+                  className="text-[13px] text-[#A1A1A6] hover:text-[#EDEDED] cursor-pointer"
+                >
+                  ← Back to Campaigns
+                </button>
+                <div className="flex items-center gap-2 text-[12px] font-mono">
+                  {[
+                    { step: 1, label: "1. Who" },
+                    { step: 2, label: "2. Write" },
+                    { step: 3, label: "3. Review & Send" },
+                  ].map((item, idx) => (
+                    <span key={item.step} className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCampaignStep(item.step)}
+                        className={`px-3 py-1 rounded-md border cursor-pointer transition-colors duration-150 ${
+                          campaignStep === item.step
+                            ? "border-white/[0.16] bg-[#27272A] text-[#EDEDED]"
+                            : "border-transparent text-[#85858B] hover:text-[#EDEDED]"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                      {idx < 2 && <span className="text-[#52525B]">→</span>}
+                    </span>
+                  ))}
+                </div>
+              </div>
 
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* STEP 1: WHO */}
+              {campaignStep === 1 && (
+                <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 max-w-2xl space-y-5">
                   <div>
-                    <label htmlFor="camp-name" className={LABEL_CLASS}>Campaign name</label>
-                    <input
-                      id="camp-name"
-                      type="text"
-                      value={campaignDraft.name}
-                      onChange={(e) => setCampaignDraft((p) => ({ ...p, name: e.target.value }))}
-                      className={INPUT_CLASS}
-                    />
+                    <h4 className="text-[16px] font-medium text-[#EDEDED]">Who should receive this email?</h4>
+                    <p className="text-[13px] text-[#85858B] mt-1">Pick a smart segment or tag and choose a safe sending speed</p>
                   </div>
+
                   <div>
-                    <label htmlFor="camp-tag" className={LABEL_CLASS}>Target audience</label>
+                    <label htmlFor="camp-tag" className={LABEL_CLASS}>Audience</label>
                     <select
                       id="camp-tag"
                       value={campaignDraft.targetTag}
@@ -2071,274 +2263,455 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       </optgroup>
                     </select>
                   </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label htmlFor="camp-split-days" className={LABEL_CLASS}>Split days</label>
-                    <input
-                      id="camp-split-days"
-                      type="number"
-                      min={0}
-                      max={365}
-                      value={campaignDraft.splitDays}
-                      onChange={(e) => {
-                        const days = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
-                        const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
-                        setCampaignDraft((p) => ({
-                          ...p,
-                          splitDays: days,
-                          dailyCap: days >= 1 ? Math.max(1, Math.ceil(sample / days)) : p.dailyCap,
-                        }));
-                      }}
-                      className={`${INPUT_CLASS} font-mono tabular-nums`}
-                    />
+
+                  <div className="space-y-2">
+                    <div className="text-[12px] text-[#A1A1A6]">Sending speed</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setCampaignSendSpeed("warmup")}
+                        className={`text-left rounded-lg border p-4 space-y-1 cursor-pointer transition-colors duration-150 ${
+                          campaignSendSpeed === "warmup"
+                            ? "border-[#FE7733]/60 bg-[#18181B]"
+                            : "border-white/[0.08] bg-[#141416] hover:border-white/[0.16]"
+                        }`}
+                      >
+                        <div className="text-[13px] font-medium text-[#EDEDED]">
+                          Safe warmup (Recommended)
+                        </div>
+                        <div className="text-[12px] text-[#85858B]">
+                          {campaignDraft.dailyCap}/day in waves of 25 · Protects AWS SES
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCampaignSendSpeed("all")}
+                        className={`text-left rounded-lg border p-4 space-y-1 cursor-pointer transition-colors duration-150 ${
+                          campaignSendSpeed === "all"
+                            ? "border-[#FE7733]/60 bg-[#18181B]"
+                            : "border-white/[0.08] bg-[#141416] hover:border-white/[0.16]"
+                        }`}
+                      >
+                        <div className="text-[13px] font-medium text-[#EDEDED]">
+                          Send all at once
+                        </div>
+                        <div className="text-[12px] text-[#85858B]">
+                          Queue everyone immediately without daily cap
+                        </div>
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <label htmlFor="camp-cap" className={LABEL_CLASS}>Daily cap</label>
-                    <input
-                      id="camp-cap"
-                      type="number"
-                      min={1}
-                      max={50000}
-                      value={campaignDraft.dailyCap}
-                      onChange={(e) =>
-                        setCampaignDraft((p) => ({
-                          ...p,
-                          splitDays: 0,
-                          dailyCap: Math.max(1, Number(e.target.value) || 200),
-                        }))
-                      }
-                      className={`${INPUT_CLASS} font-mono tabular-nums`}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="camp-badge" className={LABEL_CLASS}>Badge</label>
-                    <input
-                      id="camp-badge"
-                      type="text"
-                      value={campaignDraft.badge}
-                      onChange={(e) => setCampaignDraft((p) => ({ ...p, badge: e.target.value }))}
-                      className={INPUT_CLASS}
-                    />
-                  </div>
-                </div>
-              </div>
 
-              {/* Full-width Subject so template tags never clip at 1440px */}
-              <div>
-                <label htmlFor="camp-subject" className={LABEL_CLASS}>Subject</label>
-                <input
-                  id="camp-subject"
-                  type="text"
-                  value={campaignDraft.subject}
-                  onChange={(e) => setCampaignDraft((p) => ({ ...p, subject: e.target.value }))}
-                  className={INPUT_CLASS}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="camp-headline" className={LABEL_CLASS}>Headline</label>
-                <input
-                  id="camp-headline"
-                  type="text"
-                  value={campaignDraft.headline}
-                  onChange={(e) => setCampaignDraft((p) => ({ ...p, headline: e.target.value }))}
-                  className={INPUT_CLASS}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="camp-body" className={LABEL_CLASS}>Body paragraphs</label>
-                <textarea
-                  id="camp-body"
-                  rows={9}
-                  value={campaignDraft.bodyText}
-                  onChange={(e) => setCampaignDraft((p) => ({ ...p, bodyText: e.target.value }))}
-                  className={TEXTAREA_CLASS}
-                />
-              </div>
-
-              {/* Stacked CTA label and full-width CTA URL so URLs never clip */}
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="camp-cta-label" className={LABEL_CLASS}>CTA label</label>
-                  <input
-                    id="camp-cta-label"
-                    type="text"
-                    value={campaignDraft.ctaLabel}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, ctaLabel: e.target.value }))}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="camp-cta-url" className={LABEL_CLASS}>CTA URL</label>
-                  <input
-                    id="camp-cta-url"
-                    type="url"
-                    value={campaignDraft.ctaUrl}
-                    onChange={(e) => setCampaignDraft((p) => ({ ...p, ctaUrl: e.target.value }))}
-                    className={`${INPUT_CLASS} font-mono`}
-                  />
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={campaignSmartSend}
-                  onChange={(e) => setCampaignSmartSend(e.target.checked)}
-                  className="accent-[#FE7733]"
-                />
-                Smart Sending (skip if emailed in last 24h)
-              </label>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleSendDraftTest(campaignDraft)}
-                  disabled={busyAction === "send_test"}
-                  className={BTN_SECONDARY}
-                >
-                  <Mail size={16} strokeWidth={1.5} className="text-[#85858B]" /> Send test
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCreateAndQueueCampaign()}
-                  disabled={busyAction === "create_campaign" || busyAction === "blast_campaign"}
-                  className={BTN_PRIMARY}
-                >
-                  <Send size={16} strokeWidth={1.5} />
-                  {busyAction === "create_campaign"
-                    ? "Queueing..."
-                    : `Queue for ${
-                        campaignDraft.targetTag.startsWith(SEGMENT_PREFIX)
-                          ? campaignDraft.targetTag.slice(SEGMENT_PREFIX.length)
-                          : campaignDraft.targetTag
-                      }`}
-                </button>
-                {confirmBlastCampaign ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleCreateAndQueueCampaign({ blastAll: true })}
-                      disabled={busyAction === "blast_campaign"}
-                      className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#ee5b60] active:scale-[0.98] text-white text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5484D]/50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
-                    >
-                      {busyAction === "blast_campaign"
-                        ? "Queueing..."
-                        : `Confirm blast all ${data.stats.subscribedContacts.toLocaleString()} now`}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmBlastCampaign(false)}
-                      className={BTN_SECONDARY}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmBlastCampaign(true)}
-                    disabled={busyAction === "create_campaign" || busyAction === "blast_campaign"}
-                    className={BTN_SECONDARY}
+                    onClick={() => setShowCampaignAdvanced((v) => !v)}
+                    className="text-[12px] text-[#85858B] hover:text-[#EDEDED] underline cursor-pointer"
                   >
-                    Blast all ({data.stats.subscribedContacts.toLocaleString()}) at once
+                    {showCampaignAdvanced ? "Hide custom limits" : "Customize limits"}
                   </button>
-                )}
-              </div>
-            </div>
 
-            <InboxPreviewFrame
-              fromName={activeFromName}
-              fromEmail={activeFromEmail}
-              draft={campaignPreviewDraft}
-              brand={brandDraft}
-              title="Campaign Email Preview"
-              heightClass="h-[640px]"
-              className="xl:sticky xl:top-20"
-            />
-          </div>
-
-          <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
-            <h4 className="text-[15px] font-medium text-[#EDEDED]">Campaign history</h4>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13px]">
-                <thead>
-                  <tr className="border-b border-white/[0.08] text-[12px] text-[#85858B]">
-                    <th className="py-2 pr-4 font-normal">Name</th>
-                    <th className="py-2 pr-4 font-normal">Tag</th>
-                    <th className="py-2 pr-4 font-normal">Status</th>
-                    <th className="py-2 pr-4 font-normal text-right">Progress</th>
-                    <th className="py-2 pr-4 font-normal text-right">Open %</th>
-                    <th className="py-2 pr-4 font-normal text-right">Click %</th>
-                    <th className="py-2 pr-4 font-normal text-right">Revenue</th>
-                    <th className="py-2 font-normal text-right">Created</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06]">
-                  {data.campaigns.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-8 text-center text-[13px] text-[#85858B]">
-                        No campaigns created yet
-                      </td>
-                    </tr>
-                  ) : (
-                    data.campaigns.map((c) => {
-                      const cs = data.analytics?.byCampaign?.[c.id];
-                      return (
-                        <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
-                          <td className="py-3 pr-4 font-medium">{c.name}</td>
-                          <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1A6]">{c.target_tag}</td>
-                          <td className="py-3 pr-4">
-                            <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
-                              <StatusDot color={c.status === "completed" ? "green" : c.status === "paused" ? "muted" : "orange"} />
-                              {c.status}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#A1A1A6]">
-                            {c.sent_count}/{c.total_recipients} sent · {c.failed_count} failed
-                          </td>
-                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#EDEDED]">
-                            {cs ? `${cs.openRate.toFixed(1)}%` : "—"}
-                          </td>
-                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#FE7733]">
-                            {cs ? `${cs.clickRate.toFixed(1)}%` : "—"}
-                          </td>
-                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#4CC38A]">
-                            {cs && cs.attributedRevenueUsd > 0 ? `$${cs.attributedRevenueUsd.toFixed(2)}` : "—"}
-                          </td>
-                          <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
-                            {new Date(c.created_at).toLocaleString()}
-                          </td>
-                        </tr>
-                      );
-                    })
+                  {showCampaignAdvanced && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/[0.06]">
+                      <div>
+                        <label htmlFor="camp-split-days" className={LABEL_CLASS}>Split days</label>
+                        <input
+                          id="camp-split-days"
+                          type="number"
+                          min={0}
+                          max={365}
+                          value={campaignDraft.splitDays}
+                          onChange={(e) => {
+                            const days = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
+                            const sample = data.stats.subscribedContacts > 0 ? data.stats.subscribedContacts : 5000;
+                            setCampaignDraft((p) => ({
+                              ...p,
+                              splitDays: days,
+                              dailyCap: days >= 1 ? Math.max(1, Math.ceil(sample / days)) : p.dailyCap,
+                            }));
+                          }}
+                          className={`${INPUT_CLASS} font-mono tabular-nums`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="camp-cap" className={LABEL_CLASS}>Daily cap</label>
+                        <input
+                          id="camp-cap"
+                          type="number"
+                          min={1}
+                          max={50000}
+                          value={campaignDraft.dailyCap}
+                          onChange={(e) =>
+                            setCampaignDraft((p) => ({
+                              ...p,
+                              splitDays: 0,
+                              dailyCap: Math.max(1, Number(e.target.value) || 200),
+                            }))
+                          }
+                          className={`${INPUT_CLASS} font-mono tabular-nums`}
+                        />
+                      </div>
+                      <label className="inline-flex items-center gap-2 sm:pt-6 text-[12px] text-[#A1A1A6] cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={campaignSmartSend}
+                          onChange={(e) => setCampaignSmartSend(e.target.checked)}
+                          className="accent-[#FE7733]"
+                        />
+                        Smart Sending (24h)
+                      </label>
+                    </div>
                   )}
-                </tbody>
-              </table>
+
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setCampaignStep(2)}
+                      className={BTN_PRIMARY}
+                    >
+                      Continue to Write →
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2: WRITE */}
+              {campaignStep === 2 && (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                  <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
+                    {/* Compact Groq AI Writer Strip */}
+                    <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                        <span className="inline-flex items-center gap-2 text-[#EDEDED] font-medium">
+                          <PenLine size={16} strokeWidth={1.5} className="text-[#85858B]" />
+                          Write with AI (Groq)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label="AI goal"
+                            value={aiGoal}
+                            onChange={(e) => setAiGoal(e.target.value)}
+                            className="h-7 rounded-md bg-[#18181B] border border-white/[0.08] px-2 text-[12px] text-[#A1A1A6]"
+                          >
+                            <option>Past-Buyer Launch Offer</option>
+                            <option>48-Hour Flash Discount</option>
+                            <option>New Tool Announcement</option>
+                            <option>Customer Reactivation</option>
+                          </select>
+                          <select
+                            aria-label="Output language"
+                            value={aiLanguage}
+                            onChange={(e) => setAiLanguage(e.target.value)}
+                            className="h-7 rounded-md bg-[#18181B] border border-white/[0.08] px-2 text-[12px] text-[#A1A1A6]"
+                          >
+                            <option>English</option>
+                            <option>French</option>
+                            <option>Arabic</option>
+                            <option>Moroccan Darija</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+                        <textarea
+                          id="ai-prompt"
+                          rows={2}
+                          value={aiPrompt}
+                          onChange={(e) => setAiPrompt(e.target.value)}
+                          placeholder="Describe your offer (Darija, English, French, or Arabic)"
+                          className={`${TEXTAREA_CLASS} flex-1 py-2`}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleGenerateCampaignWithGroq}
+                          disabled={busyAction === "ai_campaign"}
+                          className={`${BTN_OFFWHITE} flex-shrink-0`}
+                        >
+                          {busyAction === "ai_campaign" ? "Writing..." : "Generate"}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="camp-subject" className={LABEL_CLASS}>Subject</label>
+                      <input
+                        id="camp-subject"
+                        type="text"
+                        value={campaignDraft.subject}
+                        onChange={(e) => setCampaignDraft((p) => ({ ...p, subject: e.target.value }))}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="camp-headline" className={LABEL_CLASS}>Headline</label>
+                      <input
+                        id="camp-headline"
+                        type="text"
+                        value={campaignDraft.headline}
+                        onChange={(e) => setCampaignDraft((p) => ({ ...p, headline: e.target.value }))}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="camp-body" className={LABEL_CLASS}>Message body</label>
+                      <textarea
+                        id="camp-body"
+                        rows={8}
+                        value={campaignDraft.bodyText}
+                        onChange={(e) => setCampaignDraft((p) => ({ ...p, bodyText: e.target.value }))}
+                        className={TEXTAREA_CLASS}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="camp-cta-label" className={LABEL_CLASS}>Button label</label>
+                        <input
+                          id="camp-cta-label"
+                          type="text"
+                          value={campaignDraft.ctaLabel}
+                          onChange={(e) => setCampaignDraft((p) => ({ ...p, ctaLabel: e.target.value }))}
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="camp-cta-url" className={LABEL_CLASS}>Button link</label>
+                        <input
+                          id="camp-cta-url"
+                          type="url"
+                          value={campaignDraft.ctaUrl}
+                          onChange={(e) => setCampaignDraft((p) => ({ ...p, ctaUrl: e.target.value }))}
+                          className={`${INPUT_CLASS} font-mono`}
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowCampaignMore((v) => !v)}
+                      className="text-[12px] text-[#85858B] hover:text-[#EDEDED] underline cursor-pointer"
+                    >
+                      {showCampaignMore ? "Hide more options" : "More options (name, badge, preview text)"}
+                    </button>
+
+                    {showCampaignMore && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/[0.06]">
+                        <div>
+                          <label htmlFor="camp-name" className={LABEL_CLASS}>Campaign name</label>
+                          <input
+                            id="camp-name"
+                            type="text"
+                            value={campaignDraft.name}
+                            onChange={(e) => setCampaignDraft((p) => ({ ...p, name: e.target.value }))}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="camp-badge" className={LABEL_CLASS}>Badge</label>
+                          <input
+                            id="camp-badge"
+                            type="text"
+                            value={campaignDraft.badge}
+                            onChange={(e) => setCampaignDraft((p) => ({ ...p, badge: e.target.value }))}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label htmlFor="camp-preview" className={LABEL_CLASS}>Inbox preview text</label>
+                          <input
+                            id="camp-preview"
+                            type="text"
+                            value={campaignDraft.previewText}
+                            onChange={(e) => setCampaignDraft((p) => ({ ...p, previewText: e.target.value }))}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setCampaignStep(1)}
+                        className={BTN_SECONDARY}
+                      >
+                        ← Back
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCampaignStep(3)}
+                        className={BTN_PRIMARY}
+                      >
+                        Continue to Review →
+                      </button>
+                    </div>
+                  </div>
+
+                  <InboxPreviewFrame
+                    fromName={activeFromName}
+                    fromEmail={activeFromEmail}
+                    draft={campaignPreviewDraft}
+                    brand={brandDraft}
+                    title="Campaign Email Preview"
+                    heightClass="h-[640px]"
+                    className="xl:sticky xl:top-20"
+                  />
+                </div>
+              )}
+
+              {/* STEP 3: REVIEW & SEND */}
+              {campaignStep === 3 && (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                  <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-6 space-y-5">
+                    <div>
+                      <h4 className="text-[16px] font-medium text-[#EDEDED]">Ready to launch?</h4>
+                      <p className="text-[13px] text-[#85858B] mt-1">
+                        Always send a quick test to your inbox before launching to subscribers
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-white/[0.08] bg-[#18181B] divide-y divide-white/[0.06] text-[13px]">
+                      <div className="px-4 py-3 flex justify-between gap-3">
+                        <span className="text-[#85858B]">Audience</span>
+                        <span className="font-mono text-[#EDEDED]">
+                          {campaignSendSpeed === "all"
+                            ? `All subscribed (${data.stats.subscribedContacts.toLocaleString()})`
+                            : campaignDraft.targetTag}
+                        </span>
+                      </div>
+                      <div className="px-4 py-3 flex justify-between gap-3">
+                        <span className="text-[#85858B]">Speed</span>
+                        <span className="font-mono text-[#EDEDED] tabular-nums">
+                          {campaignSendSpeed === "all"
+                            ? "All at once (immediate)"
+                            : `Safe warmup (${campaignDraft.dailyCap}/day · waves of 25)`}
+                        </span>
+                      </div>
+                      <div className="px-4 py-3 flex justify-between gap-3">
+                        <span className="text-[#85858B]">Smart Sending</span>
+                        <span className="font-mono text-[#4CC38A]">
+                          {campaignSmartSend ? "ON (skip emailed in 24h)" : "OFF"}
+                        </span>
+                      </div>
+                      <div className="px-4 py-3 flex justify-between gap-3">
+                        <span className="text-[#85858B]">Subject</span>
+                        <span className="text-[#EDEDED] text-right truncate max-w-[260px]">
+                          {campaignDraft.subject}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="camp-test-email" className={LABEL_CLASS}>Send test to</label>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          id="camp-test-email"
+                          type="email"
+                          value={testEmailTarget}
+                          onChange={(e) => setTestEmailTarget(e.target.value)}
+                          placeholder="you@domain.com"
+                          className={`${INPUT_CLASS} font-mono flex-1`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSendDraftTest(campaignDraft)}
+                          disabled={busyAction === "send_test"}
+                          className={BTN_SECONDARY}
+                        >
+                          <Mail size={16} strokeWidth={1.5} className="text-[#85858B]" /> Send test
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                      <button
+                        type="button"
+                        onClick={() => setCampaignStep(2)}
+                        className={BTN_SECONDARY}
+                      >
+                        ← Back
+                      </button>
+
+                      {campaignSendSpeed === "all" && confirmBlastCampaign ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCreateAndQueueCampaign({ blastAll: true })}
+                            disabled={busyAction === "blast_campaign"}
+                            className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#ee5b60] text-white text-[13px] font-medium cursor-pointer"
+                          >
+                            {busyAction === "blast_campaign"
+                              ? "Queueing..."
+                              : `Confirm send all ${data.stats.subscribedContacts.toLocaleString()}`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmBlastCampaign(false)}
+                            className={BTN_SECONDARY}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (campaignSendSpeed === "all") setConfirmBlastCampaign(true);
+                            else handleCreateAndQueueCampaign({ blastAll: false });
+                          }}
+                          disabled={busyAction === "create_campaign" || busyAction === "blast_campaign"}
+                          className={BTN_PRIMARY}
+                        >
+                          <Send size={16} strokeWidth={1.5} />
+                          {busyAction === "create_campaign" ? "Launching..." : "Launch campaign"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <InboxPreviewFrame
+                    fromName={activeFromName}
+                    fromEmail={activeFromEmail}
+                    draft={campaignPreviewDraft}
+                    brand={brandDraft}
+                    title="Final Campaign Preview"
+                    heightClass="h-[640px]"
+                    className="xl:sticky xl:top-20"
+                  />
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
       {/* ==================================== */}
-      {/* 4. CONTACTS & CSV IMPORT             */}
+      {/* 4. AUDIENCE (DIRECTORY + CSV MODAL)  */}
       {/* ==================================== */}
       {subTab === "contacts" && (
         <div className="space-y-6">
+          {showImportCsv && (
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
-                <h4 className="text-[15px] font-medium text-[#EDEDED]">Import past buyers CSV</h4>
+                <h4 className="text-[15px] font-medium text-[#EDEDED]">Import CSV subscribers</h4>
                 <p className="text-[13px] text-[#A1A1A6]">
                   Accepts headers (<span className="font-mono text-[#EDEDED]">email,first_name,full_name</span>) or one email per line. Deduplicates automatically and keeps unsubscribes.
                 </p>
               </div>
-              <label className={`${BTN_SECONDARY} flex-shrink-0`}>
-                <Upload size={16} strokeWidth={1.5} className="text-[#85858B]" /> Choose CSV
-                <input type="file" accept=".csv,.txt" onChange={handleCsvFileUpload} className="hidden" />
-              </label>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <label className={BTN_SECONDARY}>
+                  <Upload size={16} strokeWidth={1.5} className="text-[#85858B]" /> Choose CSV
+                  <input type="file" accept=".csv,.txt" onChange={handleCsvFileUpload} className="hidden" />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowImportCsv(false)}
+                  className={BTN_SECONDARY}
+                >
+                  Close
+                </button>
+              </div>
             </div>
 
             {uploadedCsv && (
@@ -2549,11 +2922,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
               </button>
             </div>
           </div>
+          )}
 
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className="text-[15px] font-medium text-[#EDEDED]">
-                Contacts directory{" "}
+                Audience{" "}
                 <span className="font-mono text-[12px] text-[#85858B] font-normal ml-1 tabular-nums">
                   {(data.contactsPagination?.totalCount || 0) > 0
                     ? `${(data.contactsPagination.showingFrom || 0).toLocaleString()}–${(data.contactsPagination.showingTo || 0).toLocaleString()} of ${(data.contactsPagination.totalCount || 0).toLocaleString()}`
@@ -2561,6 +2935,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </span>
               </h4>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowImportCsv((v) => !v)}
+                  className={showImportCsv ? BTN_SECONDARY : BTN_PRIMARY}
+                >
+                  <Upload size={16} strokeWidth={1.5} />
+                  {showImportCsv ? "Hide importer" : "+ Import CSV"}
+                </button>
                 <div className="relative w-52">
                   <label htmlFor="contact-search" className="sr-only">Search email</label>
                   <Search size={16} strokeWidth={1.5} className="absolute left-3 top-2.5 text-[#85858B] pointer-events-none" />
@@ -2608,7 +2990,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     ))}
                   </select>
                 </div>
-                <div className="w-28">
+                <div className="w-36">
                   <label htmlFor="contact-page-size" className="sr-only">Contacts per page</label>
                   <select
                     id="contact-page-size"
@@ -2845,10 +3227,37 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       )}
 
       {/* ==================================== */}
-      {/* 5. PROVIDERS (6 MAX)                 */}
+      {/* 5. SETTINGS (PROVIDERS + BRAND)      */}
       {/* ==================================== */}
-      {subTab === "providers" && (
+      {subTab === "settings" && (
         <div className="space-y-4">
+          <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#111113] p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => setSettingsSubTab("providers")}
+              className={`h-8 px-4 rounded-[6px] text-[13px] font-medium cursor-pointer transition-colors duration-150 ${
+                settingsSubTab === "providers"
+                  ? "bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                  : "text-[#85858B] hover:text-[#EDEDED]"
+              }`}
+            >
+              Sending Providers ({data.providers.length || 6})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsSubTab("brand")}
+              className={`h-8 px-4 rounded-[6px] text-[13px] font-medium cursor-pointer transition-colors duration-150 ${
+                settingsSubTab === "brand"
+                  ? "bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                  : "text-[#85858B] hover:text-[#EDEDED]"
+              }`}
+            >
+              Logo &amp; Email Footer
+            </button>
+          </div>
+
+          {settingsSubTab === "providers" && (
+            <div className="space-y-4">
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="flex items-center gap-3 text-[13px] text-[#A1A1A6] h-9">
               <Lock size={16} strokeWidth={1.5} className="text-[#85858B] flex-shrink-0" />
@@ -3260,13 +3669,10 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             );
           })}
         </div>
-      )}
+          )}
 
-      {/* ==================================== */}
-      {/* 6. BRAND, CEO SIGNATURE & FOOTER     */}
-      {/* ==================================== */}
-      {subTab === "brand" && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+          {settingsSubTab === "brand" && (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
           <div className="space-y-6">
             {/* Small Signature Card */}
             <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
@@ -3481,6 +3887,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             heightClass="h-[640px]"
             className="xl:sticky xl:top-20"
           />
+            </div>
+          )}
         </div>
       )}
 
@@ -3493,6 +3901,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           notify={notify}
         />
       )}
+
+      <AdminAgentDrawer
+        open={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        mode="email"
+        accessToken={accessToken}
+        onExecuteAction={handleExecuteEmailAgentAction}
+        notify={notify}
+      />
     </div>
   );
 }
