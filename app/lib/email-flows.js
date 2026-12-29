@@ -1,5 +1,7 @@
 import { normalizeBrandProfile, normalizeEmail, renderBrandedEmail } from './email-templates.js';
 import { sendWithProviderFailover } from './email-providers.js';
+import { computeEmailAnalytics } from './email-tracking.js';
+import { contactMatchesSegment, parseAudienceTarget } from './email-segments.js';
 
 export async function loadEmailBrandSettings(supabaseAdmin) {
   if (!supabaseAdmin) return normalizeBrandProfile({});
@@ -273,6 +275,44 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
   let sendRes = null;
 
   if (step0) {
+    const baseParagraphs = Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [];
+    const sanitizedStep0Payload = {
+      badge: step0.badge || '100 FREE DESIGNS',
+      headline: step0.headline || 'Your 100 free laser designs are ready',
+      bodyParagraphs: baseParagraphs,
+      ctaLabel: step0.ctaLabel || 'Open My 100 Free Designs →',
+      ctaUrl: 'https://app.0machine.com',
+      firstName: safeFirstName || '',
+      exitOnPaid: true,
+      smartSendHours: 0,
+    };
+
+    // Pre-insert sanitized Step 0 row so we have a queueId for the open pixel
+    // (never persist one-time magicLinkUrl in DB queue)
+    const { data: step0Inserted } = await supabaseAdmin
+      .from('email_send_queue')
+      .upsert(
+        {
+          dedupe_key: step0Key,
+          contact_id: contact?.id || null,
+          to_email: normalized,
+          source_type: 'flow',
+          source_id: flowId,
+          step_index: 0,
+          subject: String(step0.subject || 'Your 100 free laser-cut SVG & DXF designs are ready'),
+          preview_text: String(step0.previewText || ''),
+          payload: sanitizedStep0Payload,
+          status: 'pending',
+          attempts: 0,
+          scheduled_for: nowIso,
+        },
+        { onConflict: 'dedupe_key', ignoreDuplicates: true }
+      )
+      .select('id')
+      .maybeSingle();
+
+    const step0QueueId = step0Inserted?.id || '';
+
     const provisioned = await provisionLeadMagnetMagicLink(supabaseAdmin, {
       email: normalized,
       firstName: safeFirstName || '',
@@ -281,7 +321,6 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
     accountCreated = provisioned.accountCreated;
     magicLinkUrl = provisioned.magicLinkUrl;
 
-    const baseParagraphs = Array.isArray(step0.bodyParagraphs) ? step0.bodyParagraphs : [];
     const emailParagraphs = magicLinkUrl
       ? [
           ...baseParagraphs,
@@ -305,6 +344,7 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
       firstName: safeFirstName || '',
       toEmail: normalized,
       brand,
+      tracking: step0QueueId ? { queueId: step0QueueId } : null,
     });
 
     try {
@@ -320,35 +360,19 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
       sendRes = { ok: false, error: err?.message || 'immediate_send_failed' };
     }
 
-    // Store sanitized fallback URL & paragraphs only — never persist one-time magicLinkUrl in DB queue
-    await supabaseAdmin.from('email_send_queue').upsert(
-      {
-        dedupe_key: step0Key,
-        contact_id: contact?.id || null,
-        to_email: normalized,
-        source_type: 'flow',
-        source_id: flowId,
-        step_index: 0,
-        subject: String(step0.subject || 'Your 100 free laser-cut SVG & DXF designs are ready'),
-        preview_text: String(step0.previewText || ''),
-        payload: {
-          badge: step0.badge || '100 FREE DESIGNS',
-          headline: step0.headline || 'Your 100 free laser designs are ready',
-          bodyParagraphs: baseParagraphs,
-          ctaLabel: step0.ctaLabel || 'Open My 100 Free Designs →',
-          ctaUrl: 'https://app.0machine.com',
-          firstName: safeFirstName || '',
-        },
-        status: deliveredNow ? 'sent' : 'pending',
-        sent_at: deliveredNow ? nowIso : null,
-        provider_used: deliveredNow ? sendRes.provider || null : null,
-        provider_message_id: deliveredNow ? sendRes.messageId || null : null,
-        attempts: 1,
-        last_error: deliveredNow ? null : String(sendRes?.error || 'send_pending').slice(0, 300),
-        scheduled_for: nowIso,
-      },
-      { onConflict: 'dedupe_key', ignoreDuplicates: true }
-    );
+    if (step0QueueId) {
+      await supabaseAdmin
+        .from('email_send_queue')
+        .update({
+          status: deliveredNow ? 'sent' : 'pending',
+          sent_at: deliveredNow ? nowIso : null,
+          provider_used: deliveredNow ? sendRes.provider || null : null,
+          provider_message_id: deliveredNow ? sendRes.messageId || null : null,
+          attempts: 1,
+          last_error: deliveredNow ? null : String(sendRes?.error || 'send_pending').slice(0, 300),
+        })
+        .eq('id', step0QueueId);
+    }
   }
 
   const followupRows = steps.slice(1).map((step, offset) => {
@@ -370,6 +394,8 @@ export async function enrollLeadMagnetContact(supabaseAdmin, {
         ctaLabel: step.ctaLabel || 'Open 0Machine →',
         ctaUrl: step.ctaUrl || 'https://www.0machine.com/#pricing',
         firstName: safeFirstName || '',
+        exitOnPaid: true,
+        smartSendHours: 24,
       },
       status: 'pending',
       scheduled_for: new Date(nowMs + delayHours * 60 * 60 * 1000).toISOString(),
@@ -478,7 +504,93 @@ export async function recordCheckoutAttempt(supabaseAdmin, {
   return { ok: true, queued: rows.length };
 }
 
-export async function markCheckoutRecovered(supabaseAdmin, { sessionId = '', email = '' }) {
+export async function attributeEmailRevenue(
+  supabaseAdmin,
+  { email = '', amountUsd = 0, orderId = '', windowDays = 5 } = {}
+) {
+  const normalized = normalizeEmail(email);
+  const amount = Number(amountUsd || 0);
+  if (!normalized || !Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, skipped: 'invalid_input' };
+  }
+
+  const safeWindowDays = Math.max(1, Math.min(30, Number(windowDays) || 5));
+  const cutoffIso = new Date(Date.now() - safeWindowDays * 24 * 60 * 60 * 1000).toISOString();
+
+  const { data: recentRows, error } = await supabaseAdmin
+    .from('email_send_queue')
+    .select('id, source_type, source_id, sent_at, payload')
+    .eq('to_email', normalized)
+    .eq('status', 'sent')
+    .gte('sent_at', cutoffIso)
+    .order('sent_at', { ascending: false })
+    .limit(15);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const rows = Array.isArray(recentRows) ? recentRows : [];
+  if (rows.length === 0) {
+    return { ok: true, attributed: false, reason: 'no_recent_email' };
+  }
+
+  const cleanOrderId = String(orderId || '').trim();
+  if (cleanOrderId) {
+    for (const r of rows) {
+      const existingIds = Array.isArray(r?.payload?.tracking?.attributedOrderIds)
+        ? r.payload.tracking.attributedOrderIds
+        : [];
+      if (existingIds.includes(cleanOrderId)) {
+        return { ok: true, attributed: false, duplicate: true };
+      }
+    }
+  }
+
+  // Klaviyo priority: most recent clicked -> most recent opened -> most recent sent
+  const clicked = rows.find((r) => Boolean(r?.payload?.tracking?.clickedAt || Number(r?.payload?.tracking?.clickCount || 0) > 0));
+  const opened = rows.find((r) => Boolean(r?.payload?.tracking?.openedAt || Number(r?.payload?.tracking?.openCount || 0) > 0));
+  const winner = clicked || opened || rows[0];
+
+  const payload = winner.payload && typeof winner.payload === 'object' ? winner.payload : {};
+  const prev = payload.tracking && typeof payload.tracking === 'object' ? payload.tracking : {};
+  const prevOrders = Array.isArray(prev.attributedOrderIds) ? prev.attributedOrderIds : [];
+  const nextOrders = cleanOrderId ? [...prevOrders, cleanOrderId].slice(-50) : prevOrders;
+
+  const nextPayload = {
+    ...payload,
+    tracking: {
+      ...prev,
+      attributedRevenueUsd: Number((Number(prev.attributedRevenueUsd || 0) + amount).toFixed(2)),
+      attributedOrderCount: Number(prev.attributedOrderCount || 0) + 1,
+      attributedOrderIds: nextOrders,
+      lastAttributedAt: new Date().toISOString(),
+    },
+  };
+
+  const { error: upErr } = await supabaseAdmin
+    .from('email_send_queue')
+    .update({ payload: nextPayload })
+    .eq('id', winner.id);
+
+  if (upErr) {
+    return { ok: false, error: upErr.message };
+  }
+
+  return {
+    ok: true,
+    attributed: true,
+    queueId: winner.id,
+    sourceType: winner.source_type,
+    sourceId: winner.source_id,
+    basis: clicked ? 'click' : opened ? 'open' : 'send',
+    amountUsd: Number(amount.toFixed(2)),
+  };
+}
+
+export async function markCheckoutRecovered(
+  supabaseAdmin,
+  { sessionId = '', email = '', amountUsd = 0, orderId = '' }
+) {
   const nowIso = new Date().toISOString();
   const normalized = normalizeEmail(email);
 
@@ -511,11 +623,44 @@ export async function markCheckoutRecovered(supabaseAdmin, { sessionId = '', ema
       .eq('to_email', normalized)
       .eq('status', 'pending');
 
+    // Smart Exit: cancel pending flow emails marked exitOnPaid !== false
+    const { data: pendingFlowRows } = await supabaseAdmin
+      .from('email_send_queue')
+      .select('id, payload')
+      .eq('source_type', 'flow')
+      .eq('to_email', normalized)
+      .eq('status', 'pending');
+
+    const exitIds = (pendingFlowRows || [])
+      .filter((r) => r?.payload?.exitOnPaid !== false)
+      .map((r) => r.id);
+
+    if (exitIds.length > 0) {
+      await supabaseAdmin
+        .from('email_send_queue')
+        .update({
+          status: 'cancelled',
+          last_error: 'Smart Exit: customer upgraded to paid',
+        })
+        .in('id', exitIds);
+    }
+
     await upsertContactTags(supabaseAdmin, {
       email: normalized,
       source: 'stripe_purchase',
       addTags: ['paid_customer'],
     });
+
+    const numericAmount = Number(amountUsd || 0);
+    if (numericAmount > 0) {
+      await attributeEmailRevenue(supabaseAdmin, {
+        email: normalized,
+        amountUsd: numericAmount,
+        orderId: orderId || sessionId || '',
+      }).catch((err) => {
+        console.warn('[EMAIL REVENUE ATTRIBUTION WARNING]:', err?.message || err);
+      });
+    }
   }
 
   return { ok: true };
@@ -550,7 +695,8 @@ export async function handleCheckoutExpired(supabaseAdmin, { sessionId = '', ema
   return { ok: true };
 }
 
-async function fetchAllSubscribedContacts(supabaseAdmin, tag = 'all') {
+async function fetchAllSubscribedContacts(supabaseAdmin, target = 'all', context = {}) {
+  const parsed = parseAudienceTarget(target);
   const all = [];
   let from = 0;
   const pageSize = 1000;
@@ -558,13 +704,13 @@ async function fetchAllSubscribedContacts(supabaseAdmin, tag = 'all') {
   while (true) {
     let query = supabaseAdmin
       .from('email_contacts')
-      .select('id, email, first_name, full_name, tags')
+      .select('id, email, first_name, full_name, tags, status')
       .eq('status', 'subscribed')
       .order('created_at', { ascending: true })
       .range(from, from + pageSize - 1);
 
-    if (tag && tag !== 'all') {
-      query = query.contains('tags', [tag]);
+    if (parsed.kind === 'tag') {
+      query = query.contains('tags', [parsed.value]);
     }
 
     const { data, error } = await query;
@@ -575,10 +721,36 @@ async function fetchAllSubscribedContacts(supabaseAdmin, tag = 'all') {
     from += pageSize;
   }
 
-  return all;
+  if (parsed.kind !== 'segment') {
+    return all;
+  }
+
+  let engagedEmails30d = context.engagedEmails30d;
+  let emailedEmails = context.emailedEmails;
+  if (
+    (parsed.value === 'engaged_30d' && !engagedEmails30d) ||
+    (parsed.value === 'never_emailed' && !emailedEmails)
+  ) {
+    const { data: sentRows } = await supabaseAdmin
+      .from('email_send_queue')
+      .select('to_email, status, payload')
+      .eq('status', 'sent')
+      .order('sent_at', { ascending: false })
+      .limit(5000);
+    const analytics = computeEmailAnalytics(sentRows || []);
+    engagedEmails30d = analytics.engagedEmails30d;
+    emailedEmails = analytics.emailedEmails;
+  }
+
+  return all.filter((contact) =>
+    contactMatchesSegment(contact, parsed.value, { engagedEmails30d, emailedEmails })
+  );
 }
 
-export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all', dailyCap = 200, splitDays = 0 }) {
+export async function enrollContactsInFlow(
+  supabaseAdmin,
+  { flowId, tag = 'all', dailyCap = 200, splitDays = 0, smartSendHours = 24, exitOnPaid = true }
+) {
   const { data: flow, error: flowErr } = await supabaseAdmin
     .from('email_flows')
     .select('*')
@@ -596,10 +768,12 @@ export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all',
 
   const contacts = await fetchAllSubscribedContacts(supabaseAdmin, tag);
   if (contacts.length === 0) {
-    return { ok: false, error: 'No subscribed contacts match the selected tag.' };
+    return { ok: false, error: 'No subscribed contacts match the selected audience.' };
   }
 
   const safeCap = resolveDailyCap({ totalContacts: contacts.length, splitDays, dailyCap });
+  const safeSmartSendHours = Math.max(0, Math.min(168, Math.round(Number(smartSendHours) || 0)));
+  const safeExitOnPaid = Boolean(exitOnPaid);
   const nowMs = Date.now();
   const queueRows = [];
 
@@ -626,6 +800,8 @@ export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all',
           ctaLabel: step.ctaLabel || 'Open 0Machine →',
           ctaUrl: step.ctaUrl || 'https://app.0machine.com',
           firstName: contact.first_name || '',
+          exitOnPaid: safeExitOnPaid,
+          smartSendHours: safeSmartSendHours,
         },
         status: 'pending',
         scheduled_for: scheduledFor,
@@ -653,10 +829,15 @@ export async function enrollContactsInFlow(supabaseAdmin, { flowId, tag = 'all',
     queuedRows,
     dailyCap: safeCap,
     estimatedDays,
+    smartSendHours: safeSmartSendHours,
+    exitOnPaid: safeExitOnPaid,
   };
 }
 
-export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap = 200, splitDays = 0 }) {
+export async function queueCampaignBlast(
+  supabaseAdmin,
+  { campaignId, dailyCap = 200, splitDays = 0, smartSendHours = 24 }
+) {
   const { data: campaign, error: campErr } = await supabaseAdmin
     .from('email_campaigns')
     .select('*')
@@ -673,6 +854,7 @@ export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap =
   }
 
   const safeCap = resolveDailyCap({ totalContacts: contacts.length, splitDays, dailyCap });
+  const safeSmartSendHours = Math.max(0, Math.min(168, Math.round(Number(smartSendHours) || 0)));
   const nowMs = Date.now();
   const queueRows = contacts.map((contact, idx) => {
     const dayOffset = Math.floor(idx / safeCap);
@@ -693,6 +875,7 @@ export async function queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap =
         ctaLabel: campaign.cta_label || 'Open 0Machine →',
         ctaUrl: campaign.cta_url || 'https://app.0machine.com',
         firstName: contact.first_name || '',
+        smartSendHours: safeSmartSendHours,
       },
       status: 'pending',
       scheduled_for: scheduledFor,
@@ -749,11 +932,38 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 25, w
   const uniqueEmails = Array.from(new Set(rows.map((r) => r.to_email)));
   const { data: contactRows } = await supabaseAdmin
     .from('email_contacts')
-    .select('email, status, first_name')
+    .select('email, status, first_name, tags')
     .in('email', uniqueEmails);
 
   const contactMap = new Map((contactRows || []).map((c) => [c.email, c]));
+
+  // One batched Smart Sending lookup for all recipients in this batch
+  let maxSmartSendHours = 0;
+  for (const r of rows) {
+    const hrs = Number(r?.payload?.smartSendHours || 0);
+    if (Number.isFinite(hrs) && hrs > maxSmartSendHours) {
+      maxSmartSendHours = hrs;
+    }
+  }
+  const recentSentByEmail = new Map();
+  if (maxSmartSendHours > 0 && uniqueEmails.length > 0) {
+    const cutoffIso = new Date(Date.now() - maxSmartSendHours * 60 * 60 * 1000).toISOString();
+    const { data: recentSentRows } = await supabaseAdmin
+      .from('email_send_queue')
+      .select('to_email, sent_at')
+      .in('to_email', uniqueEmails)
+      .eq('status', 'sent')
+      .gte('sent_at', cutoffIso);
+    for (const rs of recentSentRows || []) {
+      const ts = new Date(rs.sent_at || 0).getTime();
+      if (!Number.isFinite(ts) || !rs.to_email) continue;
+      const prevTs = recentSentByEmail.get(rs.to_email) || 0;
+      if (ts > prevTs) recentSentByEmail.set(rs.to_email, ts);
+    }
+  }
+
   const brand = await loadEmailBrandSettings(supabaseAdmin);
+  const sentThisBatch = new Set();
 
   let sent = 0;
   let failed = 0;
@@ -779,6 +989,46 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 25, w
         }
 
         const payload = item.payload && typeof item.payload === 'object' ? item.payload : {};
+
+        // Smart Exit: skip pending flow emails if the contact is already a paid_customer
+        const contactTags = Array.isArray(contact?.tags) ? contact.tags : [];
+        if (
+          item.source_type === 'flow' &&
+          payload.exitOnPaid !== false &&
+          contactTags.includes('paid_customer')
+        ) {
+          await supabaseAdmin
+            .from('email_send_queue')
+            .update({
+              status: 'cancelled',
+              last_error: 'Smart Exit: already paid_customer',
+            })
+            .eq('id', item.id);
+          skipped += 1;
+          return;
+        }
+
+        // Smart Sending: skip if emailed inside the recipient's smartSendHours window
+        const smartSendHours = Math.max(0, Number(payload.smartSendHours || 0));
+        const isExemptFromSmartSend =
+          item.source_type === 'test' ||
+          (item.source_type === 'abandoned_checkout' && Number(item.step_index || 0) === 0);
+        if (!isExemptFromSmartSend && smartSendHours > 0) {
+          const lastSentTs = recentSentByEmail.get(item.to_email) || 0;
+          const windowMs = smartSendHours * 60 * 60 * 1000;
+          if (sentThisBatch.has(item.to_email) || (lastSentTs > 0 && lastSentTs >= Date.now() - windowMs)) {
+            await supabaseAdmin
+              .from('email_send_queue')
+              .update({
+                status: 'cancelled',
+                last_error: `Smart Sending: emailed within ${smartSendHours}h`,
+              })
+              .eq('id', item.id);
+            skipped += 1;
+            return;
+          }
+        }
+
         const rendered = renderBrandedEmail({
           subject: item.subject,
           previewText: item.preview_text || '',
@@ -790,6 +1040,7 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 25, w
           firstName: payload.firstName || contact?.first_name || '',
           toEmail: item.to_email,
           brand,
+          tracking: item.id ? { queueId: item.id } : null,
         });
 
         const nextAttempts = Number(item.attempts || 0) + 1;
@@ -806,6 +1057,8 @@ export async function dispatchEmailQueueBatch(supabaseAdmin, { batchSize = 25, w
         }
 
         if (result.ok) {
+          sentThisBatch.add(item.to_email);
+          recentSentByEmail.set(item.to_email, Date.now());
           await supabaseAdmin
             .from('email_send_queue')
             .update({

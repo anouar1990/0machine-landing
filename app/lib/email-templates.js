@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { normalizeEmail, parseContactsCsv } from './contacts-csv.js';
+import { buildClickTrackUrl, buildOpenPixelUrl } from './email-tracking.js';
 
 export { normalizeEmail, parseContactsCsv };
 
@@ -191,6 +192,7 @@ export function renderBrandedEmail({
   baseUrl = 'https://www.0machine.com',
   brand = null,
   logoUrl = '',
+  tracking = null,
 } = {}) {
   const b = normalizeBrandProfile(brand || {});
   const cleanBase = String(baseUrl || 'https://www.0machine.com').replace(/\/+$/, '');
@@ -203,6 +205,14 @@ export function renderBrandedEmail({
   const finalHeadline = personalizeText(headline, { firstName });
   const finalCtaLabel = personalizeText(ctaLabel, { firstName });
   const safeCtaUrl = sanitizeCtaUrl(ctaUrl);
+  const trackingQueueId = tracking && typeof tracking === 'object' ? String(tracking.queueId || '').trim() : '';
+  const trackingBaseUrl = tracking && typeof tracking === 'object' && tracking.baseUrl ? tracking.baseUrl : cleanBase;
+  const htmlCtaUrl = trackingQueueId
+    ? buildClickTrackUrl(trackingQueueId, safeCtaUrl, trackingBaseUrl)
+    : safeCtaUrl;
+  const openPixelHtml = trackingQueueId
+    ? `<img src="${escapeHtml(buildOpenPixelUrl(trackingQueueId, trackingBaseUrl))}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0;" />`
+    : '';
 
   const paragraphs = Array.isArray(bodyParagraphs)
     ? bodyParagraphs
@@ -279,7 +289,7 @@ export function renderBrandedEmail({
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:22px 0 4px;">
                 <tr>
                   <td style="border-radius:10px;background-color:#FE7733;">
-                    <a href="${escapeHtml(safeCtaUrl)}" target="_blank" style="display:inline-block;padding:12px 22px;font-size:13px;font-weight:700;color:#111113;text-decoration:none;border-radius:10px;">
+                    <a href="${escapeHtml(htmlCtaUrl)}" target="_blank" style="display:inline-block;padding:12px 22px;font-size:13px;font-weight:700;color:#111113;text-decoration:none;border-radius:10px;">
                       ${escapeHtml(finalCtaLabel)}
                     </a>
                   </td>
@@ -313,7 +323,7 @@ export function renderBrandedEmail({
       </td>
     </tr>
   </table>
-</body>
+${openPixelHtml ? `  ${openPixelHtml}\n` : ''}</body>
 </html>`;
 
   const ceoTextParts = b.showCeoSignature

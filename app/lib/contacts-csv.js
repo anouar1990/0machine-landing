@@ -438,3 +438,52 @@ export function sanitizeContactItems(items) {
 
   return { contacts, invalidCount, duplicateCount };
 }
+
+export function normalizeContactsPagination({
+  page = 1,
+  pageSize = 100,
+  totalCount = null,
+} = {}) {
+  const parsedSize = Math.floor(Number(pageSize));
+  const safePageSize = Number.isFinite(parsedSize) && parsedSize > 0
+    ? Math.max(25, Math.min(200, parsedSize))
+    : 100;
+
+  const parsedPage = Math.floor(Number(page));
+  const requestedPage = Number.isFinite(parsedPage) && parsedPage >= 1
+    ? parsedPage
+    : 1;
+
+  if (totalCount !== null && totalCount !== undefined) {
+    const safeTotal = Math.max(0, Math.floor(Number(totalCount) || 0));
+    const totalPages = Math.max(1, Math.ceil(safeTotal / safePageSize));
+    const safePage = Math.min(requestedPage, totalPages);
+    const from = (safePage - 1) * safePageSize;
+    const to = from + safePageSize - 1;
+    const showingFrom = safeTotal === 0 ? 0 : from + 1;
+    const showingTo = safeTotal === 0 ? 0 : Math.min(safeTotal, from + safePageSize);
+    return {
+      page: safePage,
+      pageSize: safePageSize,
+      from,
+      to,
+      totalCount: safeTotal,
+      totalPages,
+      showingFrom,
+      showingTo,
+    };
+  }
+
+  const from = (requestedPage - 1) * safePageSize;
+  const to = from + safePageSize - 1;
+  return {
+    page: requestedPage,
+    pageSize: safePageSize,
+    from,
+    to,
+    totalCount: null,
+    totalPages: 1,
+    showingFrom: 0,
+    showingTo: 0,
+  };
+}

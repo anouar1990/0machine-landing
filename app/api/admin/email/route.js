@@ -18,7 +18,17 @@ import {
   parseContactsCsv,
   renderBrandedEmail,
 } from '../../../lib/email-templates.js';
-import { normalizeTagName, sanitizeContactItems } from '../../../lib/contacts-csv.js';
+import {
+  normalizeContactsPagination,
+  normalizeTagName,
+  sanitizeContactItems,
+} from '../../../lib/contacts-csv.js';
+import { computeEmailAnalytics } from '../../../lib/email-tracking.js';
+import {
+  EMAIL_SEGMENTS,
+  contactMatchesSegment,
+  isValidSegmentId,
+} from '../../../lib/email-segments.js';
 import {
   dispatchEmailQueueBatch,
   enrollContactsInFlow,
@@ -58,30 +68,212 @@ export async function GET(req) {
 
   try {
     const { searchParams } = new URL(req.url);
+    const contactProfileId = String(searchParams.get('contactProfile') || '').trim();
+
+    if (contactProfileId) {
+      const { data: contact, error: contactErr } = await supabaseAdmin
+        .from('email_contacts')
+        .select('id, email, first_name, full_name, source, tags, status, unsubscribed_at, created_at, updated_at')
+        .eq('id', contactProfileId)
+        .maybeSingle();
+      if (contactErr) throw contactErr;
+      if (!contact) {
+        return NextResponse.json({ error: 'Contact not found.' }, { status: 404 });
+      }
+
+      const [{ data: historyRows }, { data: checkoutRows }] = await Promise.all([
+        supabaseAdmin
+          .from('email_send_queue')
+          .select('id, source_type, source_id, step_index, subject, status, scheduled_for, sent_at, provider_used, last_error, attempts, payload, created_at')
+          .eq('to_email', contact.email)
+          .order('created_at', { ascending: false })
+          .limit(40),
+        supabaseAdmin
+          .from('email_abandoned_checkouts')
+          .select('id, checkout_session_id, plan_key, amount_usd, status, recovered_at, created_at')
+          .eq('email', contact.email)
+          .order('created_at', { ascending: false })
+          .limit(15),
+      ]);
+
+      const history = (historyRows || []).map((row) => {
+        const tracking = row?.payload?.tracking && typeof row.payload.tracking === 'object'
+          ? row.payload.tracking
+          : {};
+        return {
+          id: row.id,
+          source_type: row.source_type,
+          source_id: row.source_id,
+          step_index: row.step_index,
+          subject: row.subject,
+          status: row.status,
+          scheduled_for: row.scheduled_for,
+          sent_at: row.sent_at,
+          provider_used: row.provider_used,
+          last_error: row.last_error,
+          attempts: row.attempts,
+          created_at: row.created_at,
+          openedAt: tracking.openedAt || null,
+          openCount: Number(tracking.openCount || 0),
+          clickedAt: tracking.clickedAt || null,
+          clickCount: Number(tracking.clickCount || 0),
+          lastClickedUrl: tracking.lastClickedUrl || null,
+          attributedRevenueUsd: Number(tracking.attributedRevenueUsd || 0),
+        };
+      });
+
+      const summary = history.reduce(
+        (acc, item) => {
+          if (item.status === 'sent') acc.sent += 1;
+          if (item.status === 'pending') acc.pending += 1;
+          if (item.openedAt || item.openCount > 0) acc.opened += 1;
+          if (item.clickedAt || item.clickCount > 0) acc.clicked += 1;
+          acc.revenueUsd += Number(item.attributedRevenueUsd || 0);
+          return acc;
+        },
+        { sent: 0, pending: 0, opened: 0, clicked: 0, revenueUsd: 0 }
+      );
+      summary.revenueUsd = Number(summary.revenueUsd.toFixed(2));
+
+      return NextResponse.json({
+        ok: true,
+        profile: {
+          contact,
+          history,
+          checkouts: checkoutRows || [],
+          summary,
+        },
+      });
+    }
+
     const search = String(searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
     const tagFilter = String(searchParams.get('tag') || 'all').trim();
+    const rawSegment = String(searchParams.get('segment') || '').trim();
+    const segmentFilter = isValidSegmentId(rawSegment) ? rawSegment : '';
+    const rawPage = searchParams.get('page');
+    const rawPageSize = searchParams.get('pageSize');
+    const contactsOnly =
+      searchParams.get('contactsOnly') === '1' ||
+      searchParams.get('contactsOnly') === 'true';
+    const { page, pageSize, from, to } = normalizeContactsPagination({
+      page: rawPage,
+      pageSize: rawPageSize,
+    });
     const nowIso = new Date().toISOString();
 
-    let contactsQuery = supabaseAdmin
-      .from('email_contacts')
-      .select('id, email, first_name, full_name, source, tags, status, unsubscribed_at, created_at')
-      .order('created_at', { ascending: false })
-      .limit(100);
+    const loadSegmentContactsPage = async (segId, pageNum, sizeNum) => {
+      let analyticsSets = { engagedEmails30d: new Set(), emailedEmails: new Set() };
+      if (segId === 'engaged_30d' || segId === 'never_emailed') {
+        const { data: sentRows } = await supabaseAdmin
+          .from('email_send_queue')
+          .select('to_email, status, payload')
+          .eq('status', 'sent')
+          .order('sent_at', { ascending: false })
+          .limit(5000);
+        const roll = computeEmailAnalytics(sentRows || []);
+        analyticsSets = {
+          engagedEmails30d: roll.engagedEmails30d,
+          emailedEmails: roll.emailedEmails,
+        };
+      }
 
-    if (search) {
-      contactsQuery = contactsQuery.ilike('email', `%${search}%`);
+      const matched = [];
+      let cursor = 0;
+      const SCAN_SIZE = 1000;
+      while (cursor < 50000) {
+        let q = supabaseAdmin
+          .from('email_contacts')
+          .select('id, email, first_name, full_name, source, tags, status, unsubscribed_at, created_at')
+          .eq('status', 'subscribed')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(cursor, cursor + SCAN_SIZE - 1);
+        if (search) q = q.ilike('email', `%${search}%`);
+        const { data: chunk, error: chunkErr } = await q;
+        if (chunkErr) throw chunkErr;
+        if (!chunk || chunk.length === 0) break;
+        for (const row of chunk) {
+          if (contactMatchesSegment(row, segId, analyticsSets)) {
+            matched.push(row);
+          }
+        }
+        if (chunk.length < SCAN_SIZE) break;
+        cursor += SCAN_SIZE;
+      }
+
+      const pagination = normalizeContactsPagination({
+        page: pageNum,
+        pageSize: sizeNum,
+        totalCount: matched.length,
+      });
+      return {
+        rows: matched.slice(pagination.from, pagination.to + 1),
+        pagination,
+      };
+    };
+
+    const buildContactsQuery = (fromIdx, toIdx) => {
+      let q = supabaseAdmin
+        .from('email_contacts')
+        .select(
+          'id, email, first_name, full_name, source, tags, status, unsubscribed_at, created_at',
+          { count: 'exact' }
+        )
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(fromIdx, toIdx);
+      if (search) {
+        q = q.ilike('email', `%${search}%`);
+      }
+      if (tagFilter && tagFilter !== 'all') {
+        q = q.contains('tags', [tagFilter]);
+      }
+      return q;
+    };
+
+    if (contactsOnly) {
+      if (segmentFilter) {
+        const segRes = await loadSegmentContactsPage(segmentFilter, page, pageSize);
+        return NextResponse.json({
+          ok: true,
+          contacts: segRes.rows,
+          contactsPagination: segRes.pagination,
+        });
+      }
+      const { data: rows, count, error } = await buildContactsQuery(from, to);
+      if (error) throw error;
+      const safeCount = count || 0;
+      const contactsPagination = normalizeContactsPagination({
+        page,
+        pageSize,
+        totalCount: safeCount,
+      });
+      let finalRows = rows || [];
+      if (contactsPagination.page !== page && safeCount > 0) {
+        const { data: clampedRows, error: clampedErr } = await buildContactsQuery(
+          contactsPagination.from,
+          contactsPagination.to
+        );
+        if (clampedErr) throw clampedErr;
+        finalRows = clampedRows || [];
+      }
+      return NextResponse.json({
+        ok: true,
+        contacts: finalRows,
+        contactsPagination,
+      });
     }
-    if (tagFilter && tagFilter !== 'all') {
-      contactsQuery = contactsQuery.contains('tags', [tagFilter]);
-    }
+
+    const contactsQuery = buildContactsQuery(from, to);
 
     const [
       { data: providerRows },
       { data: flowRows },
       { data: campaignRows },
       { data: checkoutRows },
-      { data: contactsRows },
+      { data: contactsRows, count: filteredContactsCount },
       { data: queueLogs },
+      { data: sentAnalyticsRows },
       { count: totalContacts },
       { count: subscribedContacts },
       { count: unsubscribedContacts },
@@ -103,6 +295,12 @@ export async function GET(req) {
         .select('id, to_email, source_type, source_id, step_index, subject, status, scheduled_for, sent_at, provider_used, last_error, attempts')
         .order('created_at', { ascending: false })
         .limit(40),
+      supabaseAdmin
+        .from('email_send_queue')
+        .select('source_type, source_id, status, to_email, sent_at, payload')
+        .eq('status', 'sent')
+        .order('sent_at', { ascending: false })
+        .limit(5000),
       supabaseAdmin.from('email_contacts').select('*', { count: 'exact', head: true }),
       supabaseAdmin.from('email_contacts').select('*', { count: 'exact', head: true }).eq('status', 'subscribed'),
       supabaseAdmin.from('email_contacts').select('*', { count: 'exact', head: true }).neq('status', 'subscribed'),
@@ -115,13 +313,16 @@ export async function GET(req) {
       supabaseAdmin.from('email_brand_settings').select('*').eq('id', 'default').maybeSingle(),
     ]);
 
+    const emailAnalytics = computeEmailAnalytics(sentAnalyticsRows || []);
+    const segmentCountsMap = new Map(EMAIL_SEGMENTS.map((s) => [s.id, 0]));
+
     const tagStatsMap = new Map();
     let tagPageFrom = 0;
     const TAG_PAGE_SIZE = 1000;
     while (tagPageFrom < 50000) {
       const { data: tagRows, error: tagErr } = await supabaseAdmin
         .from('email_contacts')
-        .select('tags, status')
+        .select('email, tags, status')
         .range(tagPageFrom, tagPageFrom + TAG_PAGE_SIZE - 1);
       if (tagErr || !tagRows || tagRows.length === 0) break;
       for (const row of tagRows) {
@@ -133,10 +334,22 @@ export async function GET(req) {
           if (isSubscribed) prev.subscribed += 1;
           tagStatsMap.set(t, prev);
         }
+        if (isSubscribed) {
+          for (const seg of EMAIL_SEGMENTS) {
+            if (contactMatchesSegment(row, seg.id, emailAnalytics)) {
+              segmentCountsMap.set(seg.id, (segmentCountsMap.get(seg.id) || 0) + 1);
+            }
+          }
+        }
       }
       if (tagRows.length < TAG_PAGE_SIZE) break;
       tagPageFrom += TAG_PAGE_SIZE;
     }
+
+    const segments = EMAIL_SEGMENTS.map((s) => ({
+      ...s,
+      count: segmentCountsMap.get(s.id) || 0,
+    }));
 
     const defaultTags = ['past_buyer', 'free_100_designs', 'checkout_lead', 'paid_customer'];
     const tagSet = new Set(defaultTags);
@@ -161,15 +374,41 @@ export async function GET(req) {
       0
     );
 
+    let finalContactsRows = contactsRows || [];
+    let finalContactsPagination = normalizeContactsPagination({
+      page,
+      pageSize,
+      totalCount: filteredContactsCount || 0,
+    });
+    if (segmentFilter) {
+      const segRes = await loadSegmentContactsPage(segmentFilter, page, pageSize);
+      finalContactsRows = segRes.rows;
+      finalContactsPagination = segRes.pagination;
+    } else if (finalContactsPagination.page !== page && (filteredContactsCount || 0) > 0) {
+      const { data: clampedRows, error: clampedErr } = await buildContactsQuery(
+        finalContactsPagination.from,
+        finalContactsPagination.to
+      );
+      if (clampedErr) throw clampedErr;
+      finalContactsRows = clampedRows || [];
+    }
+
     return NextResponse.json({
       ok: true,
       providers: (providerRows || []).map(formatProviderForAdmin),
       flows: flowRows || [],
       campaigns: campaignRows || [],
       abandonedCheckouts: checkoutRows || [],
-      contacts: contactsRows || [],
+      contacts: finalContactsRows,
+      contactsPagination: finalContactsPagination,
       tags: sortedTags,
       tagCounts,
+      segments,
+      analytics: {
+        overall: emailAnalytics.overall,
+        byFlow: emailAnalytics.byFlow,
+        byCampaign: emailAnalytics.byCampaign,
+      },
       recentLogs: queueLogs || [],
       brand: brandRow ? normalizeBrandProfile(brandRow) : { ...DEFAULT_EMAIL_BRAND },
       stats: {
@@ -446,6 +685,25 @@ export async function POST(req) {
       return NextResponse.json({ ok: true });
     }
 
+    if (action === 'update_contact_tags') {
+      const id = String(body.id || '').trim();
+      const rawTags = Array.isArray(body.tags) ? body.tags : [];
+      if (!id) {
+        return NextResponse.json({ error: 'Missing contact ID.' }, { status: 400 });
+      }
+      const cleanTags = Array.from(
+        new Set(rawTags.map((t) => normalizeTagName(t, '')).filter(Boolean))
+      ).slice(0, 20);
+      const { data: updated, error: tagUpErr } = await supabaseAdmin
+        .from('email_contacts')
+        .update({ tags: cleanTags, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .select('id, tags')
+        .single();
+      if (tagUpErr) throw tagUpErr;
+      return NextResponse.json({ ok: true, contact: updated });
+    }
+
     if (action === 'delete_contact') {
       const id = String(body.id || '').trim();
       if (!id) return NextResponse.json({ error: 'Missing contact ID.' }, { status: 400 });
@@ -477,7 +735,17 @@ export async function POST(req) {
       const tag = String(body.tag || 'all').trim();
       const dailyCap = Number(body.dailyCap) || 200;
       const splitDays = Number(body.splitDays) || 0;
-      const result = await enrollContactsInFlow(supabaseAdmin, { flowId, tag, dailyCap, splitDays });
+      const smartSendHours =
+        body.smartSendHours !== undefined ? Number(body.smartSendHours) : 24;
+      const exitOnPaid = body.exitOnPaid !== undefined ? Boolean(body.exitOnPaid) : true;
+      const result = await enrollContactsInFlow(supabaseAdmin, {
+        flowId,
+        tag,
+        dailyCap,
+        splitDays,
+        smartSendHours,
+        exitOnPaid,
+      });
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
@@ -557,7 +825,14 @@ export async function POST(req) {
       const campaignId = String(body.campaignId || '').trim();
       const dailyCap = Number(body.dailyCap) || 200;
       const splitDays = Number(body.splitDays) || 0;
-      const result = await queueCampaignBlast(supabaseAdmin, { campaignId, dailyCap, splitDays });
+      const smartSendHours =
+        body.smartSendHours !== undefined ? Number(body.smartSendHours) : 24;
+      const result = await queueCampaignBlast(supabaseAdmin, {
+        campaignId,
+        dailyCap,
+        splitDays,
+        smartSendHours,
+      });
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }

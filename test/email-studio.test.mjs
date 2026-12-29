@@ -21,14 +21,29 @@ import {
 import { parseProviderCredentialsCsv } from '../app/lib/smtp-csv-parser.js';
 import {
   buildContactImportGroups,
+  normalizeContactsPagination,
   normalizeTagName,
   sanitizeContactItems,
 } from '../app/lib/contacts-csv.js';
 import {
   LEAD_MAGNET_100_FLOW,
+  attributeEmailRevenue,
   provisionLeadMagnetMagicLink,
   resolveDailyCap,
 } from '../app/lib/email-flows.js';
+import {
+  buildClickTrackUrl,
+  buildOpenPixelUrl,
+  computeEmailAnalytics,
+  createTrackingToken,
+  isSensitiveAuthUrl,
+  verifyTrackingToken,
+} from '../app/lib/email-tracking.js';
+import {
+  EMAIL_SEGMENTS,
+  contactMatchesSegment,
+  parseAudienceTarget,
+} from '../app/lib/email-segments.js';
 import { normalizeConsent } from '../app/lib/cookie-consent.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -662,4 +677,259 @@ test('provisionLeadMagnetMagicLink creates new accounts, handles existing users,
   const flowsSrc = fs.readFileSync(path.join(ROOT, 'app/lib/email-flows.js'), 'utf8');
   assert.match(flowsSrc, /ctaUrl: 'https:\/\/app\.0machine\.com'/);
   assert.match(flowsSrc, /never persist one-time magicLinkUrl in DB queue/);
+});
+
+test('normalizeContactsPagination handles defaults, clamping, empty totals, and 5,030 rows', () => {
+  // Default / invalid inputs
+  const def = normalizeContactsPagination({ page: 'abc', pageSize: 'invalid' });
+  assert.deepEqual(def, {
+    page: 1,
+    pageSize: 100,
+    from: 0,
+    to: 99,
+    totalCount: null,
+    totalPages: 1,
+    showingFrom: 0,
+    showingTo: 0,
+  });
+
+  // Page size bounds [25, 200] and page < 1 clamped
+  const minClamped = normalizeContactsPagination({ page: 0, pageSize: 5, totalCount: 500 });
+  assert.equal(minClamped.page, 1);
+  assert.equal(minClamped.pageSize, 25);
+  assert.equal(minClamped.from, 0);
+  assert.equal(minClamped.to, 24);
+  assert.equal(minClamped.totalPages, 20);
+  assert.equal(minClamped.showingFrom, 1);
+  assert.equal(minClamped.showingTo, 25);
+
+  const maxClamped = normalizeContactsPagination({ page: 999, pageSize: 1000, totalCount: 500 });
+  assert.equal(maxClamped.page, 3);
+  assert.equal(maxClamped.pageSize, 200);
+  assert.equal(maxClamped.from, 400);
+  assert.equal(maxClamped.to, 599);
+  assert.equal(maxClamped.totalPages, 3);
+  assert.equal(maxClamped.showingFrom, 401);
+  assert.equal(maxClamped.showingTo, 500);
+
+  // Empty list
+  const empty = normalizeContactsPagination({ page: 4, pageSize: 100, totalCount: 0 });
+  assert.deepEqual(empty, {
+    page: 1,
+    pageSize: 100,
+    from: 0,
+    to: 99,
+    totalCount: 0,
+    totalPages: 1,
+    showingFrom: 0,
+    showingTo: 0,
+  });
+
+  // 5,030 contacts across page 1, page 2, and final page 51
+  const p1 = normalizeContactsPagination({ page: 1, pageSize: 100, totalCount: 5030 });
+  assert.equal(p1.totalPages, 51);
+  assert.equal(p1.showingFrom, 1);
+  assert.equal(p1.showingTo, 100);
+  assert.equal(p1.from, 0);
+  assert.equal(p1.to, 99);
+
+  const p2 = normalizeContactsPagination({ page: 2, pageSize: 100, totalCount: 5030 });
+  assert.equal(p2.showingFrom, 101);
+  assert.equal(p2.showingTo, 200);
+  assert.equal(p2.from, 100);
+  assert.equal(p2.to, 199);
+
+  const p51 = normalizeContactsPagination({ page: 51, pageSize: 100, totalCount: 5030 });
+  assert.equal(p51.showingFrom, 5001);
+  assert.equal(p51.showingTo, 5030);
+  assert.equal(p51.from, 5000);
+  assert.equal(p51.to, 5099);
+
+  // API route exposes contactsOnly fast path & deterministic tie-break ordering
+  const routeSrc = fs.readFileSync(path.join(ROOT, 'app/api/admin/email/route.js'), 'utf8');
+  assert.match(routeSrc, /contactsOnly/);
+  assert.match(routeSrc, /\.order\('id', \{ ascending: false \}\)/);
+});
+
+test('email tracking tokens, pixel URL, and click URL protect sensitive auth links', () => {
+  const token = createTrackingToken('q_123', '');
+  assert.equal(token.length, 24);
+  assert.equal(verifyTrackingToken('q_123', token, ''), true);
+  assert.equal(verifyTrackingToken('q_123', 'f'.repeat(24), ''), false);
+  assert.equal(verifyTrackingToken('q_999', token, ''), false);
+
+  const pixelUrl = buildOpenPixelUrl('q_123', 'https://www.0machine.com');
+  assert.match(pixelUrl, /^https:\/\/www\.0machine\.com\/api\/email\/track\/open\?q=q_123&t=[0-9a-f]{24}$/);
+
+  const trackedClick = buildClickTrackUrl('q_123', 'https://www.0machine.com/#pricing', 'https://www.0machine.com');
+  assert.match(trackedClick, /^https:\/\/www\.0machine\.com\/api\/email\/track\/click\?q=q_123&u=/);
+
+  const magicUrl = 'https://kfydsuuelaxaffntdjxh.supabase.co/auth/v1/verify?token=abc&type=magiclink&redirect_to=https://app.0machine.com/auth/callback';
+  assert.equal(isSensitiveAuthUrl(magicUrl), true);
+  assert.equal(buildClickTrackUrl('q_123', magicUrl, 'https://www.0machine.com'), magicUrl);
+
+  const renderedWithTracking = renderBrandedEmail({
+    subject: 'Tracked Test',
+    headline: 'Hello',
+    bodyParagraphs: ['Body'],
+    ctaUrl: 'https://www.0machine.com/#pricing',
+    toEmail: 'maker@example.com',
+    tracking: { queueId: 'q_abc' },
+  });
+  assert.match(renderedWithTracking.html, /\/api\/email\/track\/open\?q=q_abc/);
+  assert.match(renderedWithTracking.html, /\/api\/email\/track\/click\?q=q_abc/);
+  assert.doesNotMatch(renderedWithTracking.text, /\/api\/email\/track\/click/);
+});
+
+test('computeEmailAnalytics rolls up open/click rates, revenue, and engaged 30d set', () => {
+  const nowIso = new Date().toISOString();
+  const oldIso = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
+  const roll = computeEmailAnalytics([
+    {
+      status: 'sent',
+      source_type: 'flow',
+      source_id: 'past_buyers_launch',
+      to_email: 'A@Example.com',
+      payload: {
+        tracking: {
+          openedAt: nowIso,
+          openCount: 2,
+          clickedAt: nowIso,
+          clickCount: 1,
+          attributedRevenueUsd: 59,
+          attributedOrderCount: 1,
+        },
+      },
+    },
+    {
+      status: 'sent',
+      source_type: 'campaign',
+      source_id: 'camp_1',
+      to_email: 'b@example.com',
+      payload: {
+        tracking: {
+          openedAt: oldIso,
+          openCount: 1,
+        },
+      },
+    },
+    {
+      status: 'sent',
+      source_type: 'abandoned_checkout',
+      source_id: 'cs_123',
+      to_email: 'c@example.com',
+      payload: {},
+    },
+    {
+      status: 'pending',
+      source_type: 'campaign',
+      source_id: 'camp_1',
+      to_email: 'd@example.com',
+      payload: {},
+    },
+  ]);
+
+  assert.equal(roll.overall.sent, 3);
+  assert.equal(roll.overall.opened, 2);
+  assert.equal(roll.overall.clicked, 1);
+  assert.equal(roll.overall.attributedRevenueUsd, 59);
+  assert.equal(roll.overall.attributedOrders, 1);
+  assert.equal(roll.byFlow.past_buyers_launch.openRate, 100);
+  assert.equal(roll.byFlow.past_buyers_launch.clickRate, 100);
+  assert.equal(roll.byFlow.abandoned_checkout.sent, 1);
+  assert.equal(roll.byCampaign.camp_1.opened, 1);
+  assert.equal(roll.engagedEmails30d.has('a@example.com'), true);
+  assert.equal(roll.engagedEmails30d.has('b@example.com'), false);
+  assert.equal(roll.emailedEmails.has('c@example.com'), true);
+  assert.equal(roll.emailedEmails.has('d@example.com'), false);
+});
+
+test('EMAIL_SEGMENTS, parseAudienceTarget, and contactMatchesSegment cover all 5 smart segments', () => {
+  assert.equal(EMAIL_SEGMENTS.length, 5);
+  assert.deepEqual(parseAudienceTarget('all'), { kind: 'all', value: 'all' });
+  assert.deepEqual(parseAudienceTarget('segment:engaged_30d'), { kind: 'segment', value: 'engaged_30d' });
+  assert.deepEqual(parseAudienceTarget('past_buyer'), { kind: 'tag', value: 'past_buyer' });
+
+  const ctx = {
+    engagedEmails30d: new Set(['lead@example.com']),
+    emailedEmails: new Set(['lead@example.com']),
+  };
+  const freeLead = { email: 'lead@example.com', status: 'subscribed', tags: ['free_100_designs'] };
+  const paidUser = { email: 'paid@example.com', status: 'subscribed', tags: ['free_100_designs', 'paid_customer'] };
+  const pastBuyer = { email: 'old@example.com', status: 'subscribed', tags: ['past_buyer'] };
+  const unsub = { email: 'off@example.com', status: 'unsubscribed', tags: ['free_100_designs'] };
+
+  assert.equal(contactMatchesSegment(freeLead, 'free_not_paid', ctx), true);
+  assert.equal(contactMatchesSegment(paidUser, 'free_not_paid', ctx), false);
+  assert.equal(contactMatchesSegment(unsub, 'free_not_paid', ctx), false);
+  assert.equal(contactMatchesSegment(pastBuyer, 'past_buyers_not_paid', ctx), true);
+  assert.equal(contactMatchesSegment(freeLead, 'engaged_30d', ctx), true);
+  assert.equal(contactMatchesSegment(pastBuyer, 'engaged_30d', ctx), false);
+  assert.equal(contactMatchesSegment(paidUser, 'paid_customers', ctx), true);
+  assert.equal(contactMatchesSegment(pastBuyer, 'never_emailed', ctx), true);
+  assert.equal(contactMatchesSegment(freeLead, 'never_emailed', ctx), false);
+});
+
+test('attributeEmailRevenue prioritizes click > open > send and deduplicates orderId', async () => {
+  const updates = [];
+  const rows = [
+    { id: 'q_sent', source_type: 'campaign', source_id: 'c1', sent_at: new Date().toISOString(), payload: {} },
+    {
+      id: 'q_click',
+      source_type: 'flow',
+      source_id: 'lead_magnet_100_designs',
+      sent_at: new Date(Date.now() - 3600_000).toISOString(),
+      payload: { tracking: { clickedAt: new Date().toISOString(), clickCount: 1 } },
+    },
+  ];
+  const mockSupabase = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            gte: () => ({
+              order: () => ({
+                limit: async () => ({ data: rows, error: null }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      update: (data) => ({
+        eq: async (_col, id) => {
+          updates.push({ id, data });
+          return { error: null };
+        },
+      }),
+    }),
+  };
+
+  const first = await attributeEmailRevenue(mockSupabase, {
+    email: 'buyer@example.com',
+    amountUsd: 149,
+    orderId: 'in_101',
+  });
+  assert.equal(first.attributed, true);
+  assert.equal(first.queueId, 'q_click');
+  assert.equal(first.basis, 'click');
+  assert.equal(updates[0].data.payload.tracking.attributedRevenueUsd, 149);
+
+  // Duplicate order ID is ignored
+  rows[1].payload = updates[0].data.payload;
+  const dup = await attributeEmailRevenue(mockSupabase, {
+    email: 'buyer@example.com',
+    amountUsd: 149,
+    orderId: 'in_101',
+  });
+  assert.equal(dup.duplicate, true);
+  assert.equal(updates.length, 1);
+
+  // Verify tracking routes & Stripe webhook attribution wiring
+  const openRoute = fs.readFileSync(path.join(ROOT, 'app/api/email/track/open/route.js'), 'utf8');
+  const clickRoute = fs.readFileSync(path.join(ROOT, 'app/api/email/track/click/route.js'), 'utf8');
+  const stripeRoute = fs.readFileSync(path.join(ROOT, 'app/api/webhooks/stripe/route.js'), 'utf8');
+  assert.match(openRoute, /TRANSPARENT_GIF_BUFFER/);
+  assert.match(clickRoute, /verifyTrackingToken/);
+  assert.match(stripeRoute, /attributeEmailRevenue/);
+  assert.match(stripeRoute, /amountUsd: subAmountUsd/);
 });

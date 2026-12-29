@@ -22,6 +22,8 @@ import {
   parseContactsCsv,
 } from "../lib/contacts-csv";
 import { DEFAULT_EMAIL_BRAND, normalizeBrandProfile } from "../lib/email-templates";
+import { SEGMENT_PREFIX } from "../lib/email-segments";
+import ContactProfileDrawer from "./ContactProfileDrawer";
 
 const EASE_CLASS = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
@@ -222,8 +224,30 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     campaigns: [],
     abandonedCheckouts: [],
     contacts: [],
+    contactsPagination: {
+      page: 1,
+      pageSize: 100,
+      totalCount: 0,
+      totalPages: 1,
+      showingFrom: 0,
+      showingTo: 0,
+    },
     tags: ["past_buyer", "free_100_designs", "checkout_lead", "paid_customer"],
     tagCounts: [],
+    segments: [],
+    analytics: {
+      overall: {
+        sent: 0,
+        opened: 0,
+        clicked: 0,
+        openRate: 0,
+        clickRate: 0,
+        attributedRevenueUsd: 0,
+        attributedOrders: 0,
+      },
+      byFlow: {},
+      byCampaign: {},
+    },
     recentLogs: [],
     stats: {
       totalContacts: 0,
@@ -250,6 +274,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [enrollTag, setEnrollTag] = useState("past_buyer");
   const [enrollDailyCap, setEnrollDailyCap] = useState(200);
   const [enrollSplitDays, setEnrollSplitDays] = useState(25);
+  const [enrollExitOnPaid, setEnrollExitOnPaid] = useState(true);
+  const [enrollSmartSend, setEnrollSmartSend] = useState(true);
+  const [campaignSmartSend, setCampaignSmartSend] = useState(true);
   const [confirmBlastFlowId, setConfirmBlastFlowId] = useState("");
   const [confirmBlastCampaign, setConfirmBlastCampaign] = useState(false);
   const [flowAiPrompt, setFlowAiPrompt] = useState("");
@@ -288,6 +315,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   const [importRangeEnd, setImportRangeEnd] = useState("");
   const [contactSearch, setContactSearch] = useState("");
   const [contactTagFilter, setContactTagFilter] = useState("all");
+  const [contactSegmentFilter, setContactSegmentFilter] = useState("");
+  const [selectedContactId, setSelectedContactId] = useState("");
+  const [contactPage, setContactPage] = useState(1);
+  const [contactPageSize, setContactPageSize] = useState(100);
+  const [contactPageInput, setContactPageInput] = useState("1");
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const didMountContactsRef = useRef(false);
+  const contactsQueryRef = useRef({ q: "", tag: "all", segment: "", page: 1, pageSize: 100 });
 
   const [providerDrafts, setProviderDrafts] = useState({});
   const [providerCsvNotice, setProviderCsvNotice] = useState({});
@@ -346,22 +381,44 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
   );
 
   const loadData = useCallback(
-    async ({ q = contactSearch, tag = contactTagFilter } = {}) => {
+    async (overrides = {}) => {
       if (!accessToken) {
         setLoading(false);
         return;
       }
+      const q = overrides.q !== undefined ? overrides.q : contactsQueryRef.current.q;
+      const tag = overrides.tag !== undefined ? overrides.tag : contactsQueryRef.current.tag;
+      const segment =
+        overrides.segment !== undefined ? overrides.segment : contactsQueryRef.current.segment;
+      const page = overrides.page !== undefined ? overrides.page : contactsQueryRef.current.page;
+      const pageSize =
+        overrides.pageSize !== undefined ? overrides.pageSize : contactsQueryRef.current.pageSize;
+      contactsQueryRef.current = { q, tag, segment, page, pageSize };
+
       setLoading(true);
       try {
         const params = new URLSearchParams();
         if (q.trim()) params.set("q", q.trim());
-        if (tag && tag !== "all") params.set("tag", tag);
+        if (segment) params.set("segment", segment);
+        else if (tag && tag !== "all") params.set("tag", tag);
+        params.set("page", String(page));
+        params.set("pageSize", String(pageSize));
         const res = await fetch(`/api/admin/email?${params.toString()}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to load Email Studio");
         setData(json);
+        if (json.contactsPagination) {
+          const nextPage = json.contactsPagination.page || 1;
+          contactsQueryRef.current = {
+            ...contactsQueryRef.current,
+            page: nextPage,
+            pageSize: json.contactsPagination.pageSize || pageSize,
+          };
+          setContactPage(nextPage);
+          setContactPageInput(String(nextPage));
+        }
         const drafts = {};
         for (const p of json.providers || []) {
           drafts[p.id] = {
@@ -386,15 +443,71 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         setLoading(false);
       }
     },
-    [accessToken, contactSearch, contactTagFilter, notify]
+    [accessToken, notify]
+  );
+
+  const loadContactsPage = useCallback(
+    async (overrides = {}) => {
+      if (!accessToken) return;
+      const q = overrides.q !== undefined ? overrides.q : contactsQueryRef.current.q;
+      const tag = overrides.tag !== undefined ? overrides.tag : contactsQueryRef.current.tag;
+      const segment =
+        overrides.segment !== undefined ? overrides.segment : contactsQueryRef.current.segment;
+      const page = overrides.page !== undefined ? overrides.page : contactsQueryRef.current.page;
+      const pageSize =
+        overrides.pageSize !== undefined ? overrides.pageSize : contactsQueryRef.current.pageSize;
+      contactsQueryRef.current = { q, tag, segment, page, pageSize };
+
+      setContactsLoading(true);
+      try {
+        const params = new URLSearchParams();
+        params.set("contactsOnly", "1");
+        if (q.trim()) params.set("q", q.trim());
+        if (segment) params.set("segment", segment);
+        else if (tag && tag !== "all") params.set("tag", tag);
+        params.set("page", String(page));
+        params.set("pageSize", String(pageSize));
+        const res = await fetch(`/api/admin/email?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Failed to load contacts");
+        const pagination = json.contactsPagination || {
+          page,
+          pageSize,
+          totalCount: (json.contacts || []).length,
+          totalPages: 1,
+          showingFrom: (json.contacts || []).length ? 1 : 0,
+          showingTo: (json.contacts || []).length,
+        };
+        const resolvedPage = pagination.page || 1;
+        contactsQueryRef.current = {
+          ...contactsQueryRef.current,
+          page: resolvedPage,
+          pageSize: pagination.pageSize || pageSize,
+        };
+        setData((prev) => ({
+          ...prev,
+          contacts: json.contacts || [],
+          contactsPagination: pagination,
+        }));
+        setContactPage(resolvedPage);
+        setContactPageInput(String(resolvedPage));
+      } catch (err) {
+        notify(err.message || "Could not load contacts page", "error");
+      } finally {
+        setContactsLoading(false);
+      }
+    },
+    [accessToken, notify]
   );
 
   useEffect(() => {
     if (!accessToken) return;
     let cancelled = false;
     const params = new URLSearchParams();
-    if (contactSearch.trim()) params.set("q", contactSearch.trim());
-    if (contactTagFilter && contactTagFilter !== "all") params.set("tag", contactTagFilter);
+    params.set("page", "1");
+    params.set("pageSize", String(contactsQueryRef.current.pageSize || 100));
     fetch(`/api/admin/email?${params.toString()}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
@@ -406,6 +519,16 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
       .then((json) => {
         if (cancelled) return;
         setData(json);
+        if (json.contactsPagination) {
+          const nextPage = json.contactsPagination.page || 1;
+          contactsQueryRef.current = {
+            ...contactsQueryRef.current,
+            page: nextPage,
+            pageSize: json.contactsPagination.pageSize || 100,
+          };
+          setContactPage(nextPage);
+          setContactPageInput(String(nextPage));
+        }
         const drafts = {};
         for (const p of json.providers || []) {
           drafts[p.id] = {
@@ -434,7 +557,84 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
     return () => {
       cancelled = true;
     };
-  }, [accessToken, contactSearch, contactTagFilter, notify]);
+  }, [accessToken, notify]);
+
+  useEffect(() => {
+    if (!didMountContactsRef.current) {
+      didMountContactsRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      loadContactsPage({
+        q: contactSearch,
+        tag: contactsQueryRef.current.tag,
+        segment: contactsQueryRef.current.segment,
+        page: 1,
+        pageSize: contactsQueryRef.current.pageSize,
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [contactSearch, loadContactsPage]);
+
+  const handleTagFilterSelect = (nextTag) => {
+    setContactSegmentFilter("");
+    setContactTagFilter(nextTag);
+    setContactPage(1);
+    setContactPageInput("1");
+    loadContactsPage({
+      q: contactSearch,
+      tag: nextTag,
+      segment: "",
+      page: 1,
+      pageSize: contactPageSize,
+    });
+  };
+
+  const handleSegmentFilterSelect = (nextSeg) => {
+    const resolvedSeg = contactSegmentFilter === nextSeg ? "" : nextSeg;
+    setContactSegmentFilter(resolvedSeg);
+    setContactTagFilter("all");
+    setContactPage(1);
+    setContactPageInput("1");
+    loadContactsPage({
+      q: contactSearch,
+      tag: "all",
+      segment: resolvedSeg,
+      page: 1,
+      pageSize: contactPageSize,
+    });
+  };
+
+  const handlePageSizeSelect = (nextSizeRaw) => {
+    const nextSize = Math.max(25, Math.min(200, Math.floor(Number(nextSizeRaw) || 100)));
+    setContactPageSize(nextSize);
+    setContactPage(1);
+    setContactPageInput("1");
+    loadContactsPage({
+      q: contactSearch,
+      tag: contactTagFilter,
+      segment: contactSegmentFilter,
+      page: 1,
+      pageSize: nextSize,
+    });
+  };
+
+  const handleGoToContactPage = (targetPageRaw) => {
+    const totalPages = Math.max(1, data.contactsPagination?.totalPages || 1);
+    const parsed = Math.floor(Number(targetPageRaw));
+    const safeTarget = Number.isFinite(parsed)
+      ? Math.max(1, Math.min(totalPages, parsed))
+      : contactPage;
+    setContactPageInput(String(safeTarget));
+    if (safeTarget === contactPage) return;
+    loadContactsPage({
+      q: contactSearch,
+      tag: contactTagFilter,
+      segment: contactSegmentFilter,
+      page: safeTarget,
+      pageSize: contactPageSize,
+    });
+  };
 
   const apiPost = async (url, payload) => {
     if (!accessToken) {
@@ -732,6 +932,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         tag: blastAll ? "all" : enrollTag,
         dailyCap: blastAll ? 50000 : Number(enrollDailyCap) || 200,
         splitDays: blastAll ? 0 : Number(enrollSplitDays) || 0,
+        exitOnPaid: enrollExitOnPaid,
+        smartSendHours: enrollSmartSend ? 24 : 0,
       });
       if (!res) return;
       setConfirmBlastFlowId("");
@@ -882,6 +1084,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         campaignId: created.campaign.id,
         dailyCap: blastAll ? 50000 : Number(campaignDraft.dailyCap) || 200,
         splitDays: blastAll ? 0 : Number(campaignDraft.splitDays) || 0,
+        smartSendHours: campaignSmartSend ? 24 : 0,
       });
       if (!queued) return;
       setConfirmBlastCampaign(false);
@@ -1084,6 +1287,43 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             </div>
           </div>
 
+          {/* Email performance strip (Open / Click / Attributed revenue) */}
+          <div className="bg-[#111113] border border-white/[0.08] rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+            <div className="px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[12px] text-[#85858B]">Open rate</div>
+                <div className="text-[20px] font-medium tabular-nums text-[#EDEDED] mt-1">
+                  {Number(data.analytics?.overall?.openRate || 0).toFixed(1)}%
+                </div>
+              </div>
+              <div className="text-[12px] font-mono text-[#85858B] tabular-nums text-right">
+                {(data.analytics?.overall?.opened || 0).toLocaleString()} / {(data.analytics?.overall?.sent || 0).toLocaleString()}
+              </div>
+            </div>
+            <div className="px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[12px] text-[#85858B]">Click rate</div>
+                <div className="text-[20px] font-medium tabular-nums text-[#FE7733] mt-1">
+                  {Number(data.analytics?.overall?.clickRate || 0).toFixed(1)}%
+                </div>
+              </div>
+              <div className="text-[12px] font-mono text-[#85858B] tabular-nums text-right">
+                {(data.analytics?.overall?.clicked || 0).toLocaleString()} clicks
+              </div>
+            </div>
+            <div className="px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[12px] text-[#85858B]">Attributed revenue</div>
+                <div className="text-[20px] font-medium tabular-nums text-[#4CC38A] mt-1">
+                  ${Number(data.analytics?.overall?.attributedRevenueUsd || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div className="text-[12px] font-mono text-[#85858B] tabular-nums text-right">
+                {data.analytics?.overall?.attributedOrders || 0} orders (5d)
+              </div>
+            </div>
+          </div>
+
           {/* Send Engine Control Row */}
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -1248,8 +1488,8 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
         <div className="space-y-4">
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-4 flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-wrap items-end gap-4">
-              <div className="w-40">
-                <label htmlFor="flow-enroll-tag" className={LABEL_CLASS}>Enroll tag</label>
+              <div className="w-56">
+                <label htmlFor="flow-enroll-tag" className={LABEL_CLASS}>Audience (segment or tag)</label>
                 <select
                   id="flow-enroll-tag"
                   value={enrollTag}
@@ -1259,11 +1499,22 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   <option value="all">
                     All subscribed ({data.stats.subscribedContacts.toLocaleString()})
                   </option>
-                  {data.tags.map((t) => (
-                    <option key={t} value={t}>
-                      {formatTagOption(t)}
-                    </option>
-                  ))}
+                  {(data.segments || []).length > 0 && (
+                    <optgroup label="Smart segments">
+                      {data.segments.map((seg) => (
+                        <option key={seg.id} value={`${SEGMENT_PREFIX}${seg.id}`}>
+                          {seg.label} ({(seg.count || 0).toLocaleString()})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Tags">
+                    {data.tags.map((t) => (
+                      <option key={t} value={t}>
+                        {formatTagOption(t)}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
               <div className="w-28">
@@ -1322,6 +1573,26 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 className={`${INPUT_CLASS} font-mono`}
               />
             </div>
+            <div className="w-full flex flex-wrap items-center gap-5 pt-2 border-t border-white/[0.06] text-[12px] text-[#A1A1A6]">
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={enrollExitOnPaid}
+                  onChange={(e) => setEnrollExitOnPaid(e.target.checked)}
+                  className="accent-[#FE7733]"
+                />
+                Smart Exit (stop sequence if contact upgrades to paid)
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={enrollSmartSend}
+                  onChange={(e) => setEnrollSmartSend(e.target.checked)}
+                  className="accent-[#FE7733]"
+                />
+                Smart Sending (skip if emailed in last 24h)
+              </label>
+            </div>
           </div>
 
           {data.flows.length === 0 && !loading && (
@@ -1335,12 +1606,13 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             const steps = Array.isArray(flow.steps) ? flow.steps : [];
             const activeStepIdx = Math.min(activeStepIdxByFlow[flow.id] || 0, Math.max(0, steps.length - 1));
             const activeStep = steps[activeStepIdx] || {};
+            const flowStats = data.analytics?.byFlow?.[flow.id] || null;
 
             return (
               <div key={flow.id} className="bg-[#111113] border border-white/[0.08] rounded-xl overflow-hidden">
                 <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-3">
                       <StatusDot color={flow.enabled ? "green" : "muted"} />
                       <h4 className="text-[15px] font-medium text-[#EDEDED]">{flow.name}</h4>
                       <span className="text-[12px] font-mono text-[#85858B] tabular-nums">
@@ -1348,6 +1620,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       </span>
                     </div>
                     <p className="text-[13px] text-[#A1A1A6] max-w-2xl pl-4">{flow.description}</p>
+                    {flowStats && flowStats.sent > 0 && (
+                      <div className="flex flex-wrap items-center gap-3 pl-4 pt-1 text-[12px] font-mono tabular-nums text-[#85858B]">
+                        <span>{flowStats.sent.toLocaleString()} sent</span>
+                        <span>Open <strong className="text-[#EDEDED] font-medium">{flowStats.openRate.toFixed(1)}%</strong></span>
+                        <span>Click <strong className="text-[#FE7733] font-medium">{flowStats.clickRate.toFixed(1)}%</strong></span>
+                        <span className="text-[#4CC38A]">${flowStats.attributedRevenueUsd.toFixed(2)}</span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                     <button
@@ -1366,10 +1646,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                           disabled={busyAction === `enroll_${flow.id}` || busyAction === `enroll_all_${flow.id}`}
                           className={BTN_PRIMARY}
                         >
-                          {busyAction === `enroll_${flow.id}` ? "Enrolling..." : `Enroll ${enrollTag}`}
+                          {busyAction === `enroll_${flow.id}`
+                            ? "Enrolling..."
+                            : `Enroll ${enrollTag.startsWith(SEGMENT_PREFIX) ? enrollTag.slice(SEGMENT_PREFIX.length) : enrollTag}`}
                         </button>
                         {confirmBlastFlowId === flow.id ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => handleEnrollFlow(flow.id, { blastAll: true })}
@@ -1418,6 +1700,19 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
 
                 {expanded && steps.length > 0 && (
                   <div className="border-t border-white/[0.08] p-5 bg-[#0D0D0F] space-y-5">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] font-mono text-[#85858B] tabular-nums">
+                      {steps.map((s, idx) => (
+                        <span key={idx} className="inline-flex items-center gap-2">
+                          <span className="px-2 py-1 rounded-md bg-[#18181B] border border-white/[0.08] text-[#A1A1A6]">
+                            {idx === 0 && Number(s.delayHours || 0) === 0
+                              ? "Immediate"
+                              : `+${s.delayHours || 0}h`}
+                          </span>
+                          {idx < steps.length - 1 && <span className="text-[#52525B]">→</span>}
+                        </span>
+                      ))}
+                      <span className="ml-2 text-[#4CC38A]">· Smart exit on paid</span>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {steps.map((s, idx) => (
                         <button
@@ -1748,7 +2043,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     />
                   </div>
                   <div>
-                    <label htmlFor="camp-tag" className={LABEL_CLASS}>Target tag</label>
+                    <label htmlFor="camp-tag" className={LABEL_CLASS}>Target audience</label>
                     <select
                       id="camp-tag"
                       value={campaignDraft.targetTag}
@@ -1758,11 +2053,22 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                       <option value="all">
                         All subscribed ({data.stats.subscribedContacts.toLocaleString()})
                       </option>
-                      {data.tags.map((t) => (
-                        <option key={t} value={t}>
-                          {formatTagOption(t)}
-                        </option>
-                      ))}
+                      {(data.segments || []).length > 0 && (
+                        <optgroup label="Smart segments">
+                          {data.segments.map((seg) => (
+                            <option key={seg.id} value={`${SEGMENT_PREFIX}${seg.id}`}>
+                              {seg.label} ({(seg.count || 0).toLocaleString()})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="Tags">
+                        {data.tags.map((t) => (
+                          <option key={t} value={t}>
+                            {formatTagOption(t)}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                   </div>
                 </div>
@@ -1876,6 +2182,16 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </div>
               </div>
 
+              <label className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={campaignSmartSend}
+                  onChange={(e) => setCampaignSmartSend(e.target.checked)}
+                  className="accent-[#FE7733]"
+                />
+                Smart Sending (skip if emailed in last 24h)
+              </label>
+
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
@@ -1894,10 +2210,14 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   <Send size={16} strokeWidth={1.5} />
                   {busyAction === "create_campaign"
                     ? "Queueing..."
-                    : `Queue for ${campaignDraft.targetTag}`}
+                    : `Queue for ${
+                        campaignDraft.targetTag.startsWith(SEGMENT_PREFIX)
+                          ? campaignDraft.targetTag.slice(SEGMENT_PREFIX.length)
+                          : campaignDraft.targetTag
+                      }`}
                 </button>
                 {confirmBlastCampaign ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleCreateAndQueueCampaign({ blastAll: true })}
@@ -1950,35 +2270,50 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     <th className="py-2 pr-4 font-normal">Tag</th>
                     <th className="py-2 pr-4 font-normal">Status</th>
                     <th className="py-2 pr-4 font-normal text-right">Progress</th>
+                    <th className="py-2 pr-4 font-normal text-right">Open %</th>
+                    <th className="py-2 pr-4 font-normal text-right">Click %</th>
+                    <th className="py-2 pr-4 font-normal text-right">Revenue</th>
                     <th className="py-2 font-normal text-right">Created</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
                   {data.campaigns.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
+                      <td colSpan={8} className="py-8 text-center text-[13px] text-[#85858B]">
                         No campaigns created yet
                       </td>
                     </tr>
                   ) : (
-                    data.campaigns.map((c) => (
-                      <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
-                        <td className="py-3 pr-4 font-medium">{c.name}</td>
-                        <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1A6]">{c.target_tag}</td>
-                        <td className="py-3 pr-4">
-                          <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
-                            <StatusDot color={c.status === "completed" ? "green" : c.status === "paused" ? "muted" : "orange"} />
-                            {c.status}
-                          </span>
-                        </td>
-                        <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#A1A1A6]">
-                          {c.sent_count}/{c.total_recipients} sent · {c.failed_count} failed
-                        </td>
-                        <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
-                          {new Date(c.created_at).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
+                    data.campaigns.map((c) => {
+                      const cs = data.analytics?.byCampaign?.[c.id];
+                      return (
+                        <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
+                          <td className="py-3 pr-4 font-medium">{c.name}</td>
+                          <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1A6]">{c.target_tag}</td>
+                          <td className="py-3 pr-4">
+                            <span className="inline-flex items-center gap-2 text-[12px] text-[#A1A1A6] capitalize">
+                              <StatusDot color={c.status === "completed" ? "green" : c.status === "paused" ? "muted" : "orange"} />
+                              {c.status}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#A1A1A6]">
+                            {c.sent_count}/{c.total_recipients} sent · {c.failed_count} failed
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#EDEDED]">
+                            {cs ? `${cs.openRate.toFixed(1)}%` : "—"}
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#FE7733]">
+                            {cs ? `${cs.clickRate.toFixed(1)}%` : "—"}
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-[12px] text-right tabular-nums text-[#4CC38A]">
+                            {cs && cs.attributedRevenueUsd > 0 ? `$${cs.attributedRevenueUsd.toFixed(2)}` : "—"}
+                          </td>
+                          <td className="py-3 text-[#85858B] text-[12px] font-mono text-right tabular-nums">
+                            {new Date(c.created_at).toLocaleString()}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -2218,7 +2553,12 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
           <div className="bg-[#111113] border border-white/[0.08] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className="text-[15px] font-medium text-[#EDEDED]">
-                Contacts directory <span className="font-mono text-[12px] text-[#85858B] font-normal ml-1">max 100</span>
+                Contacts directory{" "}
+                <span className="font-mono text-[12px] text-[#85858B] font-normal ml-1 tabular-nums">
+                  {(data.contactsPagination?.totalCount || 0) > 0
+                    ? `${(data.contactsPagination.showingFrom || 0).toLocaleString()}–${(data.contactsPagination.showingTo || 0).toLocaleString()} of ${(data.contactsPagination.totalCount || 0).toLocaleString()}`
+                    : "0"}
+                </span>
               </h4>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative w-52">
@@ -2228,7 +2568,24 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     id="contact-search"
                     type="text"
                     value={contactSearch}
-                    onChange={(e) => setContactSearch(e.target.value)}
+                    onChange={(e) => {
+                      const nextQ = e.target.value;
+                      contactsQueryRef.current = { ...contactsQueryRef.current, q: nextQ, page: 1 };
+                      setContactSearch(nextQ);
+                      setContactPage(1);
+                      setContactPageInput("1");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        loadContactsPage({
+                          q: contactSearch,
+                          tag: contactTagFilter,
+                          page: 1,
+                          pageSize: contactPageSize,
+                        });
+                      }
+                    }}
                     placeholder="Search email"
                     className={`${INPUT_CLASS} pl-9`}
                   />
@@ -2238,7 +2595,7 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   <select
                     id="contact-tag-filter"
                     value={contactTagFilter}
-                    onChange={(e) => setContactTagFilter(e.target.value)}
+                    onChange={(e) => handleTagFilterSelect(e.target.value)}
                     className={INPUT_CLASS}
                   >
                     <option value="all">
@@ -2251,23 +2608,68 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     ))}
                   </select>
                 </div>
+                <div className="w-28">
+                  <label htmlFor="contact-page-size" className="sr-only">Contacts per page</label>
+                  <select
+                    id="contact-page-size"
+                    value={contactPageSize}
+                    onChange={(e) => handlePageSizeSelect(e.target.value)}
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
+                  >
+                    <option value={50}>50 / page</option>
+                    <option value={100}>100 / page</option>
+                    <option value={200}>200 / page</option>
+                  </select>
+                </div>
                 <button
                   type="button"
-                  onClick={() => loadData({ q: contactSearch, tag: contactTagFilter })}
+                  onClick={() =>
+                    loadContactsPage({
+                      q: contactSearch,
+                      tag: contactTagFilter,
+                      page: 1,
+                      pageSize: contactPageSize,
+                    })
+                  }
+                  disabled={contactsLoading}
                   className={BTN_SECONDARY}
                 >
-                  Filter
+                  {contactsLoading ? "Loading…" : "Filter"}
                 </button>
               </div>
             </div>
+
+            {(data.segments || []).length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[12px] text-[#85858B]">Smart segments</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {data.segments.map((seg) => (
+                    <button
+                      key={seg.id}
+                      type="button"
+                      title={seg.description}
+                      onClick={() => handleSegmentFilterSelect(seg.id)}
+                      className={`h-8 px-3 rounded-md border text-[12px] tabular-nums cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        contactSegmentFilter === seg.id
+                          ? "border-white/[0.16] bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                          : "border-white/[0.08] bg-[#18181B] text-[#A1A1A6] hover:text-[#EDEDED]"
+                      }`}
+                    >
+                      {seg.label}{" "}
+                      <span className="font-mono text-[#85858B]">({(seg.count || 0).toLocaleString()})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {(data.tagCounts || []).length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setContactTagFilter("all")}
+                  onClick={() => handleTagFilterSelect("all")}
                   className={`h-8 px-3 rounded-md border text-[12px] font-mono tabular-nums cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    contactTagFilter === "all"
+                    !contactSegmentFilter && contactTagFilter === "all"
                       ? "border-white/[0.16] bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                       : "border-white/[0.08] bg-[#18181B] text-[#A1A1A6] hover:text-[#EDEDED]"
                   }`}
@@ -2278,9 +2680,9 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   <button
                     key={tc.tag}
                     type="button"
-                    onClick={() => setContactTagFilter(tc.tag)}
+                    onClick={() => handleTagFilterSelect(tc.tag)}
                     className={`h-8 px-3 rounded-md border text-[12px] font-mono tabular-nums cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      contactTagFilter === tc.tag
+                      !contactSegmentFilter && contactTagFilter === tc.tag
                         ? "border-white/[0.16] bg-[#27272A] text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                         : "border-white/[0.08] bg-[#18181B] text-[#A1A1A6] hover:text-[#EDEDED]"
                     }`}
@@ -2302,7 +2704,11 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                     <th className="py-2 font-normal text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody
+                  className={`divide-y divide-white/[0.06] transition-opacity duration-150 ${
+                    contactsLoading ? "opacity-60" : "opacity-100"
+                  }`}
+                >
                   {data.contacts.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-[13px] text-[#85858B]">
@@ -2312,7 +2718,15 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                   ) : (
                     data.contacts.map((c) => (
                       <tr key={c.id} className="text-[#EDEDED] hover:bg-white/[0.02]">
-                        <td className="py-3 pr-4 font-mono text-[12px]">{c.email}</td>
+                        <td className="py-3 pr-4 font-mono text-[12px]">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedContactId(c.id)}
+                            className="text-[#EDEDED] hover:text-[#FE7733] hover:underline text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FE7733]/50 rounded-sm"
+                          >
+                            {c.email}
+                          </button>
+                        </td>
                         <td className="py-3 pr-4 text-[#A1A1A6]">{c.full_name || c.first_name || "—"}</td>
                         <td className="py-3 pr-4">
                           <span className="font-mono text-[12px] text-[#85858B]">
@@ -2353,6 +2767,79 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
                 </tbody>
               </table>
             </div>
+
+            {(data.contactsPagination?.totalCount || 0) > 0 && (
+              <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <div className="text-[12px] font-mono text-[#85858B] tabular-nums">
+                  Showing {(data.contactsPagination.showingFrom || 0).toLocaleString()}–
+                  {(data.contactsPagination.showingTo || 0).toLocaleString()} of{" "}
+                  {(data.contactsPagination.totalCount || 0).toLocaleString()}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleGoToContactPage(1)}
+                    disabled={contactsLoading || contactPage <= 1}
+                    className={`${BTN_SECONDARY} h-8 px-3 text-[12px]`}
+                  >
+                    First
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGoToContactPage(contactPage - 1)}
+                    disabled={contactsLoading || contactPage <= 1}
+                    className={`${BTN_SECONDARY} h-8 px-3 text-[12px]`}
+                  >
+                    Prev
+                  </button>
+                  <div className="flex items-center gap-2 text-[12px] font-mono text-[#A1A1A6] tabular-nums">
+                    <label htmlFor="contact-page-jump" className="text-[#85858B]">Page</label>
+                    <input
+                      id="contact-page-jump"
+                      type="number"
+                      min={1}
+                      max={Math.max(1, data.contactsPagination.totalPages || 1)}
+                      value={contactPageInput}
+                      onChange={(e) => setContactPageInput(e.target.value)}
+                      onBlur={() => handleGoToContactPage(contactPageInput)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleGoToContactPage(contactPageInput);
+                        }
+                      }}
+                      disabled={contactsLoading}
+                      className="w-16 h-8 rounded-md bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none px-2 text-center text-[12px] font-mono text-[#EDEDED] tabular-nums"
+                    />
+                    <span className="text-[#85858B]">
+                      / {(data.contactsPagination.totalPages || 1).toLocaleString()}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleGoToContactPage(contactPage + 1)}
+                    disabled={
+                      contactsLoading || contactPage >= (data.contactsPagination.totalPages || 1)
+                    }
+                    className={`${BTN_SECONDARY} h-8 px-3 text-[12px]`}
+                  >
+                    Next
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleGoToContactPage(data.contactsPagination.totalPages || 1)
+                    }
+                    disabled={
+                      contactsLoading || contactPage >= (data.contactsPagination.totalPages || 1)
+                    }
+                    className={`${BTN_SECONDARY} h-8 px-3 text-[12px]`}
+                  >
+                    Last
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2995,6 +3482,16 @@ export default function EmailStudioPanel({ accessToken, adminEmail, showNotifica
             className="xl:sticky xl:top-20"
           />
         </div>
+      )}
+
+      {selectedContactId && (
+        <ContactProfileDrawer
+          contactId={selectedContactId}
+          accessToken={accessToken}
+          onClose={() => setSelectedContactId("")}
+          onUpdated={() => loadContactsPage()}
+          notify={notify}
+        />
       )}
     </div>
   );

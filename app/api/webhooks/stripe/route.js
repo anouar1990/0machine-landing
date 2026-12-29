@@ -11,6 +11,7 @@ import { sendMetaCapiPurchase } from '../../../lib/meta-capi.js';
 import { sendSaleChaChingPush } from '../../../lib/pushover-alerts.js';
 import { sendSaleChaChingBark } from '../../../lib/bark-alerts.js';
 import {
+  attributeEmailRevenue,
   handleCheckoutExpired,
   markCheckoutRecovered,
 } from '../../../lib/email-flows.js';
@@ -251,6 +252,8 @@ export async function POST(req) {
             await markCheckoutRecovered(supabaseAdmin, {
               sessionId: session.id,
               email: customerEmail,
+              amountUsd: subAmountUsd,
+              orderId: String(session.invoice || session.id),
             }).catch((recErr) => {
               console.warn('[STRIPE WEBHOOK] Mark checkout recovered warning:', recErr?.message || recErr);
             });
@@ -346,6 +349,15 @@ export async function POST(req) {
             }).catch((barkErr) => {
               console.warn('[STRIPE WEBHOOK] Bark recharge alert warning:', barkErr?.message || barkErr);
             });
+            if (customerEmail) {
+              await attributeEmailRevenue(supabaseAdmin, {
+                email: customerEmail,
+                amountUsd: rechargeAmountUsd,
+                orderId: paymentRef,
+              }).catch((attrErr) => {
+                console.warn('[STRIPE WEBHOOK] AI recharge attribution warning:', attrErr?.message || attrErr);
+              });
+            }
           }
 
           if (customerEmail) {
