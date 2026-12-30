@@ -63,12 +63,19 @@ export const metadata = {
       "facebook-domain-verification": "nq9iuye9c4rxjv3s1ev6awc05wom58",
     },
   },
+  manifest: "/site.webmanifest?v=2",
+  appleWebApp: {
+    capable: true,
+    title: "0Machine",
+    statusBarStyle: "black-translucent",
+  },
   icons: {
     icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.svg?v=2", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png?v=2", sizes: "32x32", type: "image/png" },
+      { url: "/favicon.ico?v=2", sizes: "any" },
     ],
-    apple: "/apple-icon.png",
+    apple: [{ url: "/apple-icon.png?v=2", sizes: "180x180", type: "image/png" }],
   },
 };
 

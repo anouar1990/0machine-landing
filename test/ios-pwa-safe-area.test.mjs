@@ -7,7 +7,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 
 test('Admin PWA layout declares standalone manifest and viewportFit cover', () => {
   const layoutSrc = fs.readFileSync(path.join(ROOT, 'app/admin/layout.js'), 'utf8');
-  assert.match(layoutSrc, /manifest:\s*"\/admin-manifest\.json"/);
+  assert.match(layoutSrc, /manifest:\s*"\/admin-manifest\.json(\?v=\d+)?"/);
   assert.match(layoutSrc, /statusBarStyle:\s*"black-translucent"/);
   assert.match(layoutSrc, /viewportFit:\s*"cover"/);
 });
