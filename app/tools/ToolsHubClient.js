@@ -9,6 +9,19 @@ import BeforeAfterSlider from "../components/tools/BeforeAfterSlider";
 export default function ToolsHubPage() {
   const tools = [
     {
+      title: "SnapCut 3D — Modular Laser Kit Studio",
+      desc: "Build cars, biplanes, sailboats & desk caddies in 3D from 52 shared 10mm parametric parts. Auto kerf compensation, exploded view & 1:1 LightBurn SVG/DXF export.",
+      href: "/tools/snapcut-3d",
+      icon: Box,
+      badge: "New · 3D Kit Builder",
+      action: "Launch SnapCut 3D →",
+      beforeSrc: "/assets/nanobanana/smart-nesting-sheet.webp",
+      afterSrc: "/assets/nanobanana/parametric-3d-cad.webp",
+      beforeLabel: "2D PARTS",
+      afterLabel: "3D MODEL",
+      features: ["52 Shared Universal 10mm Parts", "Car, Biplane, Sailboat & Caddy Templates", "Live Thickness & Kerf Adaptation", "Free 3D Builder & Kerf Fit-Test"],
+    },
+    {
       title: "Job Cost & Quote Calculator",
       desc: "Calculate true production costs by factoring cutting speeds, pierce times, material unit cost, gas consumption, electricity, and labor.",
       href: "/calculator",

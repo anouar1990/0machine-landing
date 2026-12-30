@@ -9,6 +9,7 @@ export default async function sitemap() {
     { url: BASE_URL, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 1.0 },
     { url: `${BASE_URL}/calculator`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
     { url: `${BASE_URL}/tools`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${BASE_URL}/tools/snapcut-3d`, lastModified: "2026-12-30T00:00:00.000Z", changeFrequency: "weekly", priority: 0.95 },
     { url: `${BASE_URL}/tools/birdhouse-generator`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
     { url: `${BASE_URL}/tools/box-generator`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
     { url: `${BASE_URL}/tools/test-matrix`, lastModified: STATIC_LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
