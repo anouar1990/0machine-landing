@@ -17,6 +17,7 @@ import {
   buildFitTestSvg,
   buildSnapCutDxf,
   buildSnapCutSvg,
+  computePartLabelPlacement,
   packSnapCutSheets,
   validateExportPayload,
 } from "../app/tools/snapcut-3d/lib/SnapCutExporter.js";
@@ -209,4 +210,26 @@ test("Server export route enforces Supabase auth, Pro entitlement, and no-store 
   assert.ok(src.includes("no-store"));
   assert.ok(!src.includes("body.isPro"));
   assert.ok(!src.includes("body.bypass"));
+});
+
+test("Smart P# label placement, lead-magnet exclusion, and Tools Hub WebP assets", () => {
+  // Tiny clips and narrow axles should suppress labels
+  assert.equal(computePartLabelPlacement({ index: 1, x: 10, y: 10, width: 16, height: 14 }), null);
+  assert.equal(computePartLabelPlacement({ index: 2, x: 10, y: 10, width: 60, height: 6 }), null);
+
+  // Standard parts get centered, scaled labels inside bounds
+  const lbl = computePartLabelPlacement({ index: 7, x: 20, y: 30, width: 80, height: 40 });
+  assert.ok(lbl);
+  assert.equal(lbl.text, "P7");
+  assert.equal(lbl.x, 60);
+  assert.ok(lbl.y > 30 && lbl.y < 70);
+  assert.ok(lbl.fontSize >= 2.2 && lbl.fontSize <= 3.6);
+
+  // Lead-magnet popup excludes /tools/snapcut-3d
+  const popupSrc = fs.readFileSync(path.join(rootDir, "app/components/LeadMagnetPopup.js"), "utf8");
+  assert.ok(popupSrc.includes('"/tools/snapcut-3d"'));
+
+  // Dedicated before/after WebP thumbnails exist
+  assert.ok(fs.existsSync(path.join(rootDir, "public/assets/tools-compare/snapcut-before.webp")));
+  assert.ok(fs.existsSync(path.join(rootDir, "public/assets/tools-compare/snapcut-after.webp")));
 });

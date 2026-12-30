@@ -43,6 +43,7 @@ import {
 } from "../lib/SnapCutParts";
 import {
   buildFitTestSvg,
+  computePartLabelPlacement,
   packSnapCutSheets,
 } from "../lib/SnapCutExporter";
 
@@ -181,6 +182,7 @@ function SheetPreviewCanvas({ sheet, showWatermark }) {
         {sheet.placements.map((p) => {
           const outerD =
             p.outer.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x} ${pt.y}`).join(" ") + " Z";
+          const label = computePartLabelPlacement(p);
           return (
             <g key={p.itemId}>
               <path
@@ -203,15 +205,18 @@ function SheetPreviewCanvas({ sheet, showWatermark }) {
                   />
                 );
               })}
-              <text
-                x={p.x + 2}
-                y={p.y + 6}
-                fill="#93C5FD"
-                fontSize="5"
-                fontFamily="monospace"
-              >
-                P{p.index}
-              </text>
+              {label && (
+                <text
+                  x={label.x}
+                  y={label.y}
+                  textAnchor="middle"
+                  fill="#93C5FD"
+                  fontSize={Math.max(3.6, label.fontSize * 1.25)}
+                  fontFamily="monospace"
+                >
+                  {label.text}
+                </text>
+              )}
             </g>
           );
         })}

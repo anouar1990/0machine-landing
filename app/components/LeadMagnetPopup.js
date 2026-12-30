@@ -8,7 +8,7 @@ const POPUP_STORAGE_KEY = "0machine_lead_popup_v1";
 const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SHOW_DELAY_MS = 9000;
 const EXIT_INTENT_MIN_MS = 3000;
-const EXCLUDED_PREFIXES = ["/admin", "/login", "/auth", "/success", "/checkout"];
+const EXCLUDED_PREFIXES = ["/admin", "/login", "/auth", "/success", "/checkout", "/tools/snapcut-3d"];
 
 function readPopupState() {
   try {

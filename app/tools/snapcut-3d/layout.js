@@ -14,9 +14,9 @@ export const metadata = {
     type: "website",
     images: [
       {
-        url: "https://www.0machine.com/assets/nanobanana/parametric-3d-cad.webp",
-        width: 1200,
-        height: 900,
+        url: "https://www.0machine.com/assets/tools-compare/snapcut-after.webp",
+        width: 800,
+        height: 600,
         alt: "0Machine SnapCut 3D Modular Laser-Cut Kit Studio",
       },
     ],
@@ -26,7 +26,7 @@ export const metadata = {
     title: "SnapCut 3D — Modular Laser-Cut Kit Builder | 0Machine",
     description:
       "Build cars, planes, boats & organizers in 3D from 52 shared laser-cut parts. Auto kerf compensation & 1:1 SVG/DXF export.",
-    images: ["https://www.0machine.com/assets/nanobanana/parametric-3d-cad.webp"],
+    images: ["https://www.0machine.com/assets/tools-compare/snapcut-after.webp"],
   },
 };
 

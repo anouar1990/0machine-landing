@@ -221,6 +221,25 @@ function pointsToSvgPath(pts) {
 }
 
 /**
+ * Smart label placement for laser-cut parts:
+ * - Suppresses labels on tiny clips/narrow axles (< 20mm wide or < 14mm tall)
+ *   so engrave text never collides with outer cut contours.
+ * - Scales and centers labels inside standard parts.
+ */
+export function computePartLabelPlacement(p) {
+  if (!p || p.width < 20 || p.height < 14) return null;
+  const cx = p.x + p.width / 2;
+  const topOffset = Math.max(4.5, Math.min(p.height * 0.24, 9));
+  const fontSize = Math.max(2.2, Math.min(3.6, Math.min(p.width, p.height) * 0.12));
+  return {
+    x: Number(cx.toFixed(2)),
+    y: Number((p.y + topOffset).toFixed(2)),
+    fontSize: Number(fontSize.toFixed(2)),
+    text: `P${p.index}`,
+  };
+}
+
+/**
  * Generates exact 1:1 millimeter LightBurn-ready SVG stacking sheets vertically.
  */
 export function buildSnapCutSvg(packed, { includeLabels = true, watermarkText = null } = {}) {
@@ -255,11 +274,12 @@ export function buildSnapCutSvg(packed, { includeLabels = true, watermarkText = 
         cutPaths.push(`<path d="${pointsToSvgPath(shiftedHole)}" />`);
       }
       if (includeLabels) {
-        const lx = (p.x + 1.5).toFixed(2);
-        const ly = (p.y + offsetY + 3.2).toFixed(2);
-        engraveItems.push(
-          `<text x="${lx}" y="${ly}" font-family="sans-serif" font-size="2.6" fill="#2563EB">P${p.index}</text>`
-        );
+        const label = computePartLabelPlacement(p);
+        if (label) {
+          engraveItems.push(
+            `<text x="${label.x}" y="${(label.y + offsetY).toFixed(2)}" text-anchor="middle" font-family="sans-serif" font-size="${label.fontSize}" fill="#2563EB">${label.text}</text>`
+          );
+        }
       }
     }
     offsetY += sheet.height + gapY;
@@ -338,13 +358,16 @@ export function buildSnapCutDxf(packed, { includeLabels = true } = {}) {
         });
       }
       if (includeLabels) {
-        texts.push({
-          layer: "ENGRAVE",
-          x: p.x + 1.5,
-          y: totalH - (p.y + offsetY + 3.2),
-          height: 2.4,
-          text: `P${p.index}`,
-        });
+        const label = computePartLabelPlacement(p);
+        if (label) {
+          texts.push({
+            layer: "ENGRAVE",
+            x: label.x,
+            y: totalH - (label.y + offsetY),
+            height: label.fontSize,
+            text: label.text,
+          });
+        }
       }
     }
 
