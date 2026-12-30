@@ -1,230 +1,473 @@
 "use client";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { ArrowRight, Search } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import ParticleField from "../components/ParticleField";
-import { Box, Calculator, Layers, Cpu, ArrowRight, ShieldCheck, Zap, Sparkles, Grid, Home, CircleDot, Puzzle, Grid2x2 } from "lucide-react";
-import Link from "next/link";
 import BeforeAfterSlider from "../components/tools/BeforeAfterSlider";
+import {
+  PRODUCTION_WORKSPACE_URL,
+  buildWorkspaceDestinationUrl,
+  resolveWorkspaceBaseUrl,
+} from "../lib/workspace-url";
 
-export default function ToolsHubPage() {
-  const tools = [
-    {
-      title: "SnapCut 3D — Modular Laser Kit Studio",
-      desc: "Build cars, biplanes, sailboats & desk caddies in 3D from 52 shared 10mm parametric parts. Auto kerf compensation, exploded view & 1:1 LightBurn SVG/DXF export.",
-      href: "/tools/snapcut-3d",
-      icon: Box,
-      badge: "New · 3D Kit Builder",
-      action: "Launch SnapCut 3D →",
-      beforeSrc: "/assets/tools-compare/snapcut-before.webp",
-      afterSrc: "/assets/tools-compare/snapcut-after.webp",
-      beforeLabel: "2D PARTS",
-      afterLabel: "3D MODEL",
-      features: ["52 Shared Universal 10mm Parts", "Car, Biplane, Sailboat & Caddy Templates", "Live Thickness & Kerf Adaptation", "Free 3D Builder & Kerf Fit-Test"],
-    },
-    {
-      title: "Job Cost & Quote Calculator",
-      desc: "Calculate true production costs by factoring cutting speeds, pierce times, material unit cost, gas consumption, electricity, and labor.",
-      href: "/calculator",
-      icon: Calculator,
-      badge: "Profit Optimizer",
-      action: "Open Cost Calculator →",
-      beforeSrc: "/assets/tools-compare/calculator-before.webp",
-      afterSrc: "/assets/tools-compare/calculator-after.webp",
-      beforeLabel: "GUESSWORK",
-      afterLabel: "PRO QUOTE",
-      features: ["Real-Time Selling Price Formula", "Electricity & Machine Wear Rates", "Dynamic Margin Percentage", "Client-Ready PDF Estimates & WhatsApp"],
-    },
-    {
-      title: "Free Laser Box Generator",
-      desc: "Generate custom finger-joint boxes with live 2D preview, kerf compensation, and instant LightBurn SVG & AutoCAD DXF download.",
-      href: "/tools/box-generator",
-      icon: Box,
-      badge: "Most Popular",
-      action: "Launch Box Generator →",
-      beforeSrc: "/assets/tools-compare/box-before.webp",
-      afterSrc: "/assets/tools-compare/box-after.webp",
-      beforeLabel: "2D SHEET",
-      afterLabel: "ASSEMBLED",
-      features: ["Custom W × H × D & Thickness", "Automatic Kerf Offset (0.15mm)", "1-Click DXF & SVG Export", "100% Free · No Sign Up"],
-    },
-    {
-      title: "3D Birdhouse Ornament Generator",
-      desc: "Design custom 9-part wooden laser-cut birdhouse ornaments with live 3D assembly & exploded preview, 36 decorative styles, press-fit bumps, and 1:1 SVG/DXF export.",
-      href: "/tools/birdhouse-generator",
-      icon: Home,
-      badge: "New · 3D Studio",
-      action: "Launch Birdhouse Studio →",
-      beforeSrc: "/assets/tools-compare/birdhouse-before.webp",
-      afterSrc: "/assets/tools-compare/birdhouse-after.webp",
-      beforeLabel: "9-PART CAD",
-      afterLabel: "3D HOUSE",
-      features: ["Live 3D + Exploded & 1:1 Sheet View", "36 Hanger, Roof, Entrance & Base Styles", "Press-Fit Bumps & Kerf Offset", "Cut-Ready 1:1 SVG & AutoCAD DXF"],
-    },
-    {
-      title: "Laser Power & Speed Test Matrix",
-      desc: "Generate custom speed vs. power calibration grids with kerf test slits for CO2, Fiber, and Diode lasers. Zero test waste on new material batches.",
-      href: "/tools/test-matrix",
-      icon: Grid,
-      badge: "Zero Guesswork",
-      action: "Generate Test Matrix →",
-      beforeSrc: "/assets/tools-compare/test-matrix-before.webp",
-      afterSrc: "/assets/tools-compare/test-matrix-after.webp",
-      beforeLabel: "UNCALIBRATED",
-      afterLabel: "TEST GRID",
-      features: ["Speed & Power Step Grids", "Kerf Slits for Friction Fit", "LightBurn C00/C01 Layer Export", "CO2, Fiber & Diode Calibrated"],
-    },
-    {
-      title: "Laser Living Hinge Generator",
-      desc: "Parametric flexible wood lattice patterns. Bend rigid 3mm–6mm plywood and acrylic into smooth curved boxes, notebook spines, and lamps.",
-      href: "/tools/living-hinge",
-      icon: Layers,
-      badge: "Flexible Wood CAD",
-      action: "Generate Living Hinge →",
-      beforeSrc: "/assets/tools-compare/living-hinge-before.webp",
-      afterSrc: "/assets/tools-compare/living-hinge-after.webp",
-      beforeLabel: "FLAT SLITS",
-      afterLabel: "90° BEND",
-      features: ["Custom Width, Height & Cut Length", "Staggered Lattice Slit Layout", "Instant LightBurn SVG & DXF", "3-6mm Plywood Tolerances"],
-    },
-    {
-      title: "Laser & CNC Sheet Nesting Estimator",
-      desc: "Calculate exact parts per sheet, sheet yield percentage, scrap waste, and material costs. Stop guessing sheet quantities on production runs.",
-      href: "/tools/nesting",
-      icon: Layers,
-      badge: "Scrap Reducer",
-      action: "Estimate Sheet Yield →",
-      beforeSrc: "/assets/tools-compare/nesting-before.webp",
-      afterSrc: "/assets/tools-compare/nesting-after.webp",
-      beforeLabel: "SCATTERED",
-      afterLabel: "NESTED",
-      features: ["Standard Bed Presets (600×400, 1200×600)", "90° Rotational Optimization", "Total Material Cost & Gross Profit", "Instant Scrap Waste %"],
-    },
-    {
-      title: "Photo to Laser SVG Converter",
-      desc: "Convert raster photos (JPG, PNG) into clean, closed vector cut paths with LightBurn Layer C00 compliance and automatic kerf preview.",
-      href: "/tools/photo-to-svg",
-      icon: Sparkles,
-      badge: "Free Vectorizer",
-      action: "Convert Photo to SVG →",
-      beforeSrc: "/assets/tools-compare/photo-to-svg-before.webp",
-      afterSrc: "/assets/tools-compare/photo-to-svg-after.webp",
-      beforeLabel: "B&W PHOTO",
-      afterLabel: "SVG STENCIL",
-      features: ["Client-Side Fast Tracing", "LightBurn C00 Red Layer", "RDP Node Smoothing", "100% Free · Zero Watermark"],
-    },
-    {
-      title: "Image to CAD DXF Converter",
-      desc: "Transform PNG and JPG images into closed AutoCAD R12 DXF polylines calibrated for CNC routers, plasma tables, and laser cutters.",
-      href: "/tools/image-to-dxf",
-      icon: Cpu,
-      badge: "CAD Polylines",
-      action: "Convert Image to DXF →",
-      beforeSrc: "/assets/tools-compare/image-to-dxf-before.webp",
-      afterSrc: "/assets/tools-compare/image-to-dxf-after.webp",
-      beforeLabel: "RASTER",
-      afterLabel: "DXF PATHS",
-      features: ["AutoCAD R12 ASCII Standard", "Millimeter Coordinate Scaling", "Vectric & Fusion 360 Ready", "1-Click DXF Download"],
-    },
-    {
-      title: "Laser Halftone Generator",
-      desc: "Turn any photo into laser-ready halftone dots, squares, diamonds, lines, or crosshatch vectors with inverted slate/metal mode and instant SVG, PNG & 8-bit BMP downloads.",
-      href: "/tools/halftone-generator",
-      icon: CircleDot,
-      badge: "New · Halftone CAD",
-      action: "Open Halftone Studio →",
-      beforeSrc: "/assets/tools-compare/halftone-before.webp",
-      afterSrc: "/assets/tools-compare/halftone-after.webp",
-      beforeLabel: "SOURCE B&W",
-      afterLabel: "HALFTONE",
-      features: ["Dots, Squares, Diamonds, Lines & Crosshatch", "Inverted Dark Slate & Metal Support", "LightBurn SVG (1:1 mm), PNG & 8-bit BMP", "100% Free · Zero Sign Up"],
-    },
-    {
-      title: "Depth Map & 3D Relief Converter",
-      desc: "Generate smooth 2.5D grayscale relief heightmaps in your browser with interactive Three.js 3D preview, edge detail boost, and outer coin bevel feathering.",
-      href: "/tools/depth-map",
-      icon: Layers,
-      badge: "New · 2.5D Relief",
-      action: "Open Depth Map Tool →",
-      beforeSrc: "/assets/tools-compare/depth-map-before.webp",
-      afterSrc: "/assets/tools-compare/depth-map-after.webp",
-      beforeLabel: "MEDALLION",
-      afterLabel: "DEPTH MAP",
-      features: ["Live Interactive Three.js 3D Relief View", "Brass Coin, Birch, Slate & Stamp Presets", "Gaussian Smoothing & Edge Detail Boost", "Instant 8-Bit Grayscale BMP & PNG"],
-    },
-    {
-      title: "Jigsaw Puzzle Maker",
-      desc: "Create custom laser-cut jigsaw puzzles up to 900 pieces (30×30) using single-line continuous cuts with zero double-burns, photo alignment overlay & optional tray frame.",
-      href: "/tools/puzzle-maker",
-      icon: Puzzle,
-      badge: "New · Zero Double-Burn",
-      action: "Create Jigsaw Puzzle →",
-      beforeSrc: "/assets/tools-compare/puzzle-before.webp",
-      afterSrc: "/assets/tools-compare/puzzle-after.webp",
-      beforeLabel: "ARTWORK",
-      afterLabel: "PUZZLE CUT",
-      features: ["Single-Line Continuous Interior Cuts", "2×2 up to 30×30 Grid (900 Pieces)", "Interlocking Tab Size & Jitter Controls", "1:1 mm LightBurn SVG & AutoCAD DXF"],
-    },
-    {
-      title: "Family Crossword Generator",
-      desc: "Automatically arrange family names into a valid intersecting Scrabble-style tile layout with optional point values, inner bevel score lines & backing wall plate.",
-      href: "/tools/family-crossword",
-      icon: Grid2x2,
-      badge: "New · Wall Sign CAD",
-      action: "Build Family Crossword →",
-      beforeSrc: "/assets/tools-compare/crossword-before.webp",
-      afterSrc: "/assets/tools-compare/crossword-after.webp",
-      beforeLabel: "LOOSE TILES",
-      afterLabel: "CROSSWORD",
-      features: ["Auto-Intersecting Family Name Solver", "Optional Scrabble Points & Score Bevels", "Baltic Birch, Walnut & CAD Previews", "1:1 mm LightBurn SVG & AutoCAD DXF"],
-    },
-    {
-      title: "LaserAI Prompt-to-Vector Studio",
-      desc: "Turn text prompts into production-ready closed vector contours with separate Cut (#EF4444) and Engrave (#000000) layers in under 3 seconds.",
-      href: "/#laser-ai",
-      icon: Sparkles,
-      badge: "AI Vector Engine",
-      action: "Generate Vector Now →",
-      beforeSrc: "/assets/tools-compare/laser-ai-before.webp",
-      afterSrc: "/assets/tools-compare/laser-ai-after.webp",
-      beforeLabel: "SKETCH",
-      afterLabel: "SVG VECTOR",
-      features: ["Prompt-to-SVG in 2.1s", "Automatic Kerf Compensation", "Keychain & Stencil Modes", "Direct LightBurn C00/C01 Layers"],
-    },
-  ];
+const EASE = "transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
+const TOOL_CATEGORIES = [
+  { id: "all", label: "All" },
+  { id: "cad", label: "3D & CAD" },
+  { id: "engraving", label: "Engraving & trace" },
+  { id: "costing", label: "Nesting & costing" },
+];
+
+const TOOLS = [
+  {
+    index: "01",
+    featured: true,
+    category: "cad",
+    categoryLabel: "3D & CAD",
+    title: "SnapCut 3D",
+    desc: "Build cars, biplanes, sailboats, and desk caddies in 3D from 52 shared 10mm parametric parts with live kerf calibration.",
+    href: "/tools/snapcut-3d",
+    format: "SVG · DXF",
+    action: "Launch SnapCut 3D",
+    beforeSrc: "/assets/tools-compare/snapcut-before.webp",
+    afterSrc: "/assets/tools-compare/snapcut-after.webp",
+    beforeLabel: "2D parts",
+    afterLabel: "3D model",
+    specs: [
+      "52 shared 10mm parametric parts",
+      "Car, biplane, sailboat, and caddy blueprints",
+      "Free 3D builder and kerf fit-test · Pro 1:1 export",
+    ],
+  },
+  {
+    index: "02",
+    category: "costing",
+    categoryLabel: "Nesting & costing",
+    title: "Job Cost & Quote Calculator",
+    desc: "Calculate real production costs across cutting speed, pierce time, material stock, gas, electricity, and labor margin.",
+    href: "/calculator",
+    format: "PDF · Quote",
+    action: "Open Cost Calculator",
+    beforeSrc: "/assets/tools-compare/calculator-before.webp",
+    afterSrc: "/assets/tools-compare/calculator-after.webp",
+    beforeLabel: "Guesswork",
+    afterLabel: "Pro quote",
+    specs: [
+      "Machine wear and electricity rates",
+      "Client-ready PDF estimates and WhatsApp share",
+    ],
+  },
+  {
+    index: "03",
+    category: "cad",
+    categoryLabel: "3D & CAD",
+    title: "Laser Box Generator",
+    desc: "Generate press-fit finger-joint boxes with live 2D preview, kerf offset, and instant LightBurn SVG or AutoCAD DXF export.",
+    href: "/tools/box-generator",
+    format: "SVG · DXF",
+    action: "Open Box Generator",
+    beforeSrc: "/assets/tools-compare/box-before.webp",
+    afterSrc: "/assets/tools-compare/box-after.webp",
+    beforeLabel: "2D sheet",
+    afterLabel: "Assembled",
+    specs: [
+      "Custom width, height, depth, and thickness",
+      "Automatic kerf offset calibration",
+    ],
+  },
+  {
+    index: "04",
+    category: "cad",
+    categoryLabel: "3D & CAD",
+    title: "3D Birdhouse Generator",
+    desc: "Configure 9-part wooden birdhouse ornaments with live 3D exploded assembly, press-fit bumps, and 36 trim profiles.",
+    href: "/tools/birdhouse-generator",
+    format: "SVG · DXF",
+    action: "Open Birdhouse Studio",
+    beforeSrc: "/assets/tools-compare/birdhouse-before.webp",
+    afterSrc: "/assets/tools-compare/birdhouse-after.webp",
+    beforeLabel: "9-part CAD",
+    afterLabel: "3D house",
+    specs: [
+      "Live 3D, exploded, and 1:1 sheet views",
+      "36 hanger, roof, entrance, and base styles",
+    ],
+  },
+  {
+    index: "05",
+    category: "costing",
+    categoryLabel: "Nesting & costing",
+    title: "Power & Speed Test Matrix",
+    desc: "Build calibrated speed vs. power grids with friction-fit kerf slits for CO2, Fiber, and Diode lasers.",
+    href: "/tools/test-matrix",
+    format: "SVG · DXF",
+    action: "Open Test Matrix",
+    beforeSrc: "/assets/tools-compare/test-matrix-before.webp",
+    afterSrc: "/assets/tools-compare/test-matrix-after.webp",
+    beforeLabel: "Uncalibrated",
+    afterLabel: "Test grid",
+    specs: [
+      "Speed and power step matrices",
+      "LightBurn C00 and C01 layer export",
+    ],
+  },
+  {
+    index: "06",
+    category: "cad",
+    categoryLabel: "3D & CAD",
+    title: "Living Hinge Generator",
+    desc: "Generate flexible lattice slit patterns to bend rigid 3mm–6mm plywood and acrylic into curved boxes and lamp shades.",
+    href: "/tools/living-hinge",
+    format: "SVG · DXF",
+    action: "Open Living Hinge",
+    beforeSrc: "/assets/tools-compare/living-hinge-before.webp",
+    afterSrc: "/assets/tools-compare/living-hinge-after.webp",
+    beforeLabel: "Flat slits",
+    afterLabel: "90° bend",
+    specs: [
+      "Custom width, height, and cut length",
+      "Tuned for 3mm to 6mm plywood tolerances",
+    ],
+  },
+  {
+    index: "07",
+    category: "costing",
+    categoryLabel: "Nesting & costing",
+    title: "Sheet Nesting Estimator",
+    desc: "Estimate parts per sheet, material yield, scrap waste, and stock cost across standard laser bed sizes.",
+    href: "/tools/nesting",
+    format: "Yield plan",
+    action: "Open Nesting Estimator",
+    beforeSrc: "/assets/tools-compare/nesting-before.webp",
+    afterSrc: "/assets/tools-compare/nesting-after.webp",
+    beforeLabel: "Scattered",
+    afterLabel: "Nested",
+    specs: [
+      "Presets for 600×400 and 1200×600 beds",
+      "90° rotation and scrap percentage readout",
+    ],
+  },
+  {
+    index: "08",
+    category: "engraving",
+    categoryLabel: "Engraving & trace",
+    title: "Photo to Laser SVG",
+    desc: "Trace JPG and PNG images directly in your browser into closed vector cut paths on LightBurn Layer C00.",
+    href: "/tools/photo-to-svg",
+    format: "SVG",
+    action: "Open Photo to SVG",
+    beforeSrc: "/assets/tools-compare/photo-to-svg-before.webp",
+    afterSrc: "/assets/tools-compare/photo-to-svg-after.webp",
+    beforeLabel: "B&W photo",
+    afterLabel: "SVG stencil",
+    specs: [
+      "Client-side tracing with RDP smoothing",
+      "Zero watermark, LightBurn C00 red paths",
+    ],
+  },
+  {
+    index: "09",
+    category: "engraving",
+    categoryLabel: "Engraving & trace",
+    title: "Image to CAD DXF",
+    desc: "Convert raster artwork into closed AutoCAD R12 DXF polylines scaled in millimeters for laser and CNC workflows.",
+    href: "/tools/image-to-dxf",
+    format: "DXF",
+    action: "Open Image to DXF",
+    beforeSrc: "/assets/tools-compare/image-to-dxf-before.webp",
+    afterSrc: "/assets/tools-compare/image-to-dxf-after.webp",
+    beforeLabel: "Raster",
+    afterLabel: "DXF paths",
+    specs: [
+      "AutoCAD R12 ASCII polyline standard",
+      "Vectric, Fusion 360, and LightBurn ready",
+    ],
+  },
+  {
+    index: "10",
+    category: "engraving",
+    categoryLabel: "Engraving & trace",
+    title: "Laser Halftone Generator",
+    desc: "Convert portraits into laser-ready dots, squares, diamonds, lines, or crosshatch patterns with inverted slate mode.",
+    href: "/tools/halftone-generator",
+    format: "SVG · BMP · PNG",
+    action: "Open Halftone Studio",
+    beforeSrc: "/assets/tools-compare/halftone-before.webp",
+    afterSrc: "/assets/tools-compare/halftone-after.webp",
+    beforeLabel: "Source B&W",
+    afterLabel: "Halftone",
+    specs: [
+      "Five pattern modes plus dark slate invert",
+      "1:1 mm SVG, PNG, and 8-bit BMP downloads",
+    ],
+  },
+  {
+    index: "11",
+    category: "engraving",
+    categoryLabel: "Engraving & trace",
+    title: "Depth Map & 3D Relief",
+    desc: "Create 2.5D grayscale relief heightmaps in your browser with interactive Three.js preview and coin bevel feathering.",
+    href: "/tools/depth-map",
+    format: "BMP · PNG",
+    action: "Open Depth Map Tool",
+    beforeSrc: "/assets/tools-compare/depth-map-before.webp",
+    afterSrc: "/assets/tools-compare/depth-map-after.webp",
+    beforeLabel: "Medallion",
+    afterLabel: "Depth map",
+    specs: [
+      "Brass coin, birch, slate, and stamp presets",
+      "Gaussian smoothing and edge detail boost",
+    ],
+  },
+  {
+    index: "12",
+    category: "cad",
+    categoryLabel: "3D & CAD",
+    title: "Jigsaw Puzzle Maker",
+    desc: "Generate interlocking puzzles up to 30×30 (900 pieces) with single-line interior cuts to prevent double-burns.",
+    href: "/tools/puzzle-maker",
+    format: "SVG · DXF",
+    action: "Open Puzzle Maker",
+    beforeSrc: "/assets/tools-compare/puzzle-before.webp",
+    afterSrc: "/assets/tools-compare/puzzle-after.webp",
+    beforeLabel: "Artwork",
+    afterLabel: "Puzzle cut",
+    specs: [
+      "Single-line continuous interior cut paths",
+      "Photo alignment overlay and optional frame",
+    ],
+  },
+  {
+    index: "13",
+    category: "cad",
+    categoryLabel: "3D & CAD",
+    title: "Family Crossword Generator",
+    desc: "Arrange family names into an intersecting Scrabble-style tile wall sign with score bevel lines and backing plate.",
+    href: "/tools/family-crossword",
+    format: "SVG · DXF",
+    action: "Open Crossword Builder",
+    beforeSrc: "/assets/tools-compare/crossword-before.webp",
+    afterSrc: "/assets/tools-compare/crossword-after.webp",
+    beforeLabel: "Loose tiles",
+    afterLabel: "Crossword",
+    specs: [
+      "Auto-intersecting name layout solver",
+      "Optional point values and inner score bevels",
+    ],
+  },
+  {
+    index: "14",
+    category: "engraving",
+    categoryLabel: "Engraving & trace",
+    title: "LaserAI Prompt-to-Vector",
+    desc: "Turn text prompts into closed vector contours with separated red Cut and black Engrave layers ready for cutting.",
+    href: "/#laser-ai",
+    format: "SVG",
+    action: "Open LaserAI Studio",
+    beforeSrc: "/assets/tools-compare/laser-ai-before.webp",
+    afterSrc: "/assets/tools-compare/laser-ai-after.webp",
+    beforeLabel: "Sketch",
+    afterLabel: "SVG vector",
+    specs: [
+      "Keychain, stencil, and engraving modes",
+      "LightBurn C00 and C01 separated layers",
+    ],
+  },
+];
+
+const subscribeNoop = () => () => {};
+const getServerWorkspaceUrl = () => PRODUCTION_WORKSPACE_URL;
+const getClientWorkspaceUrl = () => {
+  try {
+    return resolveWorkspaceBaseUrl() || PRODUCTION_WORKSPACE_URL;
+  } catch {
+    return PRODUCTION_WORKSPACE_URL;
+  }
+};
+
+export default function ToolsHubClient() {
+  const [category, setCategory] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const workspaceBase = useSyncExternalStore(
+    subscribeNoop,
+    getClientWorkspaceUrl,
+    getServerWorkspaceUrl
+  );
+  const startFreeHref = useMemo(() => {
+    try {
+      return buildWorkspaceDestinationUrl("dashboard", { baseUrl: workspaceBase, mode: "signup" });
+    } catch {
+      return `${PRODUCTION_WORKSPACE_URL}/?mode=signup`;
+    }
+  }, [workspaceBase]);
+
+  const featuredTool = TOOLS[0];
+  const isDefaultView = category === "all" && searchQuery.trim() === "";
+
+  const categoryCounts = useMemo(() => {
+    const counts = { all: TOOLS.length, cad: 0, engraving: 0, costing: 0 };
+    for (const t of TOOLS) {
+      if (counts[t.category] !== undefined) counts[t.category] += 1;
+    }
+    return counts;
+  }, []);
+
+  const gridTools = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return TOOLS.filter((t) => {
+      if (isDefaultView && t.featured) return false;
+      if (category !== "all" && t.category !== category) return false;
+      if (!q) return true;
+      return (
+        t.title.toLowerCase().includes(q) ||
+        t.desc.toLowerCase().includes(q) ||
+        t.format.toLowerCase().includes(q) ||
+        t.categoryLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [category, searchQuery, isDefaultView]);
 
   return (
     <>
-      <ParticleField />
       <Navbar />
 
-      <main className="min-h-screen pt-32 pb-24 relative z-10 bg-[#09090B] text-zinc-300">
-        <div className="max-w-6xl mx-auto px-6">
-          {/* Header */}
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#FE7733] font-mono font-bold uppercase tracking-[0.2em] bg-[#FE7733]/10 px-4 py-1.5 rounded-full border border-[#FE7733]/25 mb-4">
-              <Zap size={13} />
-              <span>FREE WORKSHOP SUITE</span>
-            </span>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-[Outfit] text-white mb-4">
-              Free Laser &amp; CNC <br />
-              <span className="text-[#FE7733]">Production Tools</span>
-            </h1>
-            <p className="text-zinc-400 text-base sm:text-lg">
-              Engineered for makers, fablabs, and commercial workshops. 100% free online CAD &amp; engraving utilities with zero sign-up required.
+      <main className="min-h-screen bg-[#141415] text-[#EDEDED] pt-24 pb-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          {/* Quiet Left-Aligned Page Header */}
+          <header className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 pb-8 border-b border-[#EDEDED]/[0.08]">
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-medium text-[#EDEDED] tracking-[-0.02em]">
+                Laser and CNC workshop tools
+              </h1>
+              <p className="text-base text-[#A1A1A6] max-w-2xl mt-2 leading-relaxed">
+                Fourteen browser utilities for 3D kits, press-fit boxes, halftone engraving, nesting, and job costing — calibrated for LightBurn, xTool, and Glowforge
+              </p>
+            </div>
+            <p className="text-xs font-mono tabular-nums text-[#94949B] whitespace-nowrap">
+              {`${TOOLS.length} tools · 1:1 mm SVG & DXF · No install`}
             </p>
-          </div>
+          </header>
 
-          {/* Tools Grid */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-20">
-            {tools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <div
-                  key={tool.title}
-                  className="bg-[#131316] border border-white/[0.1] rounded-2xl p-6 sm:p-7 hover:border-[#FE7733]/50 transition-all flex flex-col justify-between group"
-                >
-                  <div>
-                    <div className="mb-4">
+          {/* Featured Flagship Showcase — SnapCut 3D */}
+          {isDefaultView && featuredTool && (
+            <section
+              aria-label="Featured tool: SnapCut 3D"
+              className="mt-8 bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-2xl p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+            >
+              <div className="lg:col-span-5 flex flex-col justify-center">
+                <p className="text-xs font-mono tabular-nums text-[#94949B]">
+                  {featuredTool.index} · Featured tool
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-medium text-[#EDEDED] tracking-[-0.015em] mt-2">
+                  {featuredTool.title}
+                </h2>
+                <p className="text-sm text-[#A1A1A6] mt-3 leading-relaxed">
+                  {featuredTool.desc}
+                </p>
+
+                <ul className="mt-4 space-y-2 text-xs text-[#A1A1A6]">
+                  {featuredTool.specs.map((line) => (
+                    <li key={line} className="flex items-start gap-2">
+                      <span className="text-[#85858B]" aria-hidden="true">·</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex flex-wrap items-center gap-4 mt-6">
+                  <Link
+                    href={featuredTool.href}
+                    className={`inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-[#FE7733] hover:bg-[#e8692a] text-[#0F0F10] text-sm font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] active:scale-[0.98] ${EASE}`}
+                  >
+                    <span>{featuredTool.action}</span>
+                    <ArrowRight size={16} strokeWidth={1.5} className="text-[#0F0F10]" />
+                  </Link>
+                  <a
+                    href="#all-tools"
+                    className={`text-sm text-[#A1A1A6] hover:text-[#EDEDED] ${EASE}`}
+                  >
+                    Browse all tools
+                  </a>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7">
+                <BeforeAfterSlider
+                  beforeSrc={featuredTool.beforeSrc}
+                  afterSrc={featuredTool.afterSrc}
+                  beforeLabel={featuredTool.beforeLabel}
+                  afterLabel={featuredTool.afterLabel}
+                  alt={featuredTool.title}
+                  compact
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Category Filter & Search Toolbar */}
+          <section id="all-tools" className="mt-12 scroll-mt-24">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EDEDED]/[0.08]">
+              <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Tool categories">
+                {TOOL_CATEGORIES.map((cat) => {
+                  const active = cat.id === category;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setCategory(cat.id)}
+                      className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg text-sm font-medium border whitespace-nowrap ${EASE} ${
+                        active
+                          ? "bg-[#232325] border-[#EDEDED]/[0.12] text-[#EDEDED]"
+                          : "bg-transparent border-transparent text-[#A1A1A6] hover:text-[#EDEDED] hover:bg-[#232325]/50"
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span className="text-xs font-mono tabular-nums text-[#85858B]">
+                        {categoryCounts[cat.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search
+                  size={16}
+                  strokeWidth={1.5}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#85858B]"
+                />
+                <input
+                  id="tools-hub-search"
+                  name="toolsSearch"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search tools"
+                  aria-label="Search workshop tools"
+                  className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#0F0F10] border border-[#EDEDED]/[0.08] text-sm text-[#EDEDED] placeholder:text-[#85858B] focus:outline-none focus:border-[#FE7733]/60"
+                />
+              </div>
+            </div>
+
+            {/* Tools Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
+              {gridTools.map((tool) => {
+                const isWideRow = isDefaultView && tool.index === "14";
+                return (
+                  <article
+                    key={tool.href}
+                    className={`group bg-[#19191B] border border-[#EDEDED]/[0.08] hover:border-[#EDEDED]/[0.16] rounded-2xl p-5 ${EASE} ${
+                      isWideRow
+                        ? "md:col-span-2 lg:col-span-3 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+                        : "flex flex-col justify-between"
+                    }`}
+                  >
+                    <div className={isWideRow ? "lg:col-span-5" : ""}>
                       <BeforeAfterSlider
                         beforeSrc={tool.beforeSrc}
                         afterSrc={tool.afterSrc}
@@ -235,64 +478,89 @@ export default function ToolsHubPage() {
                       />
                     </div>
 
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="w-10 h-10 rounded-xl bg-[#0E0E12] border border-white/[0.1] flex items-center justify-center text-[#FE7733]">
-                        <Icon size={20} />
+                    <div className={isWideRow ? "lg:col-span-7 flex flex-col justify-center" : "flex flex-col flex-1 justify-between"}>
+                      <div>
+                        <div className={`flex items-center justify-between gap-2 text-xs font-mono ${isWideRow ? "" : "mt-4"}`}>
+                          <span className="tabular-nums text-[#94949B]">
+                            {tool.index} · {tool.categoryLabel}
+                          </span>
+                          <span className="text-[#A1A1A6]">{tool.format}</span>
+                        </div>
+
+                        <h3 className={`font-medium text-[#EDEDED] mt-2 ${isWideRow ? "text-xl" : "text-base"}`}>
+                          {tool.title}
+                        </h3>
+                        <p className={`text-sm text-[#A1A1A6] mt-2 leading-relaxed ${isWideRow ? "max-w-xl" : ""}`}>
+                          {tool.desc}
+                        </p>
+
+                        <ul className="mt-4 space-y-1 text-xs text-[#94949B]">
+                          {tool.specs.slice(0, 2).map((spec) => (
+                            <li key={spec} className="flex items-start gap-2">
+                              <span aria-hidden="true">·</span>
+                              <span>{spec}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#FE7733]/10 text-[#FE7733] border border-[#FE7733]/25">
-                        {tool.badge}
-                      </span>
+
+                      <Link
+                        href={tool.href}
+                        className={`mt-6 pt-4 border-t border-[#EDEDED]/[0.06] flex items-center justify-between text-sm font-medium text-[#EDEDED] group-hover:text-[#FE7733] ${EASE}`}
+                      >
+                        <span>{tool.action}</span>
+                        <ArrowRight size={16} strokeWidth={1.5} className="text-[#94949B] group-hover:text-[#FE7733]" />
+                      </Link>
                     </div>
+                  </article>
+                );
+              })}
 
-                    <h2 className="text-xl font-bold text-white mb-2 font-[Outfit]">{tool.title}</h2>
-                    <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed mb-6">{tool.desc}</p>
-
-                    <ul className="space-y-2 mb-6">
-                      {tool.features.map((feat, idx) => (
-                        <li key={idx} className="flex items-center gap-2 text-xs text-zinc-300">
-                          <ShieldCheck size={13} className="text-[#FE7733] flex-shrink-0" />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Link
-                    href={tool.href}
-                    className="w-full text-center py-3 px-4 rounded-xl font-bold text-xs bg-white/[0.04] hover:bg-[#FE7733] hover:text-[#09090B] text-zinc-200 border border-white/[0.1] transition-all flex items-center justify-center gap-1.5 group-hover:border-[#FE7733]"
+              {gridTools.length === 0 && (
+                <div className="col-span-full py-16 text-center rounded-2xl border border-dashed border-[#EDEDED]/[0.10] bg-[#19191B]">
+                  <p className="text-sm text-[#A1A1A6]">No tools match that filter</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategory("all");
+                      setSearchQuery("");
+                    }}
+                    className={`mt-4 h-9 px-4 rounded-lg bg-[#232325] border border-[#EDEDED]/[0.10] text-sm font-medium text-[#EDEDED] hover:border-[#EDEDED]/[0.20] ${EASE}`}
                   >
-                    <span>{tool.action}</span>
-                  </Link>
+                    Reset filters
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          </section>
 
-          {/* Bottom Conversion Banner */}
-          <div className="bg-[#131316] border border-white/[0.12] rounded-3xl p-10 text-center max-w-4xl mx-auto">
-            <span className="text-xs font-mono text-[#FE7733] font-extrabold uppercase tracking-widest">RUN SMARTER</span>
-            <h3 className="text-3xl sm:text-4xl font-bold text-white mt-2 mb-3 font-[Outfit]">
-              Manage Your Whole Workshop From One Screen
-            </h3>
-            <p className="text-zinc-400 text-sm sm:text-base max-w-2xl mx-auto mb-8">
-              Keep your inventory synchronized, save client quotes, track live machine jobs, and export nested sheets directly to LightBurn with 0Machine Pro.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          {/* Asymmetric Bottom Conversion Band */}
+          <section className="mt-16 bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-2xl p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div className="max-w-xl">
+              <h2 className="text-2xl font-medium text-[#EDEDED] tracking-[-0.015em]">
+                Manage your workshop from one screen
+              </h2>
+              <p className="text-sm text-[#A1A1A6] mt-2 leading-relaxed">
+                Keep sheet inventory, client quotes, active machine jobs, and nested LightBurn exports synchronized in 0Machine
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 flex-shrink-0">
               <a
-                href="https://app.0machine.com/?mode=signup"
-                className="w-full sm:w-auto px-8 py-3.5 bg-[#FE7733] hover:bg-[#E56625] text-[#09090B] font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-2"
+                href={startFreeHref}
+                className={`inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-[#FE7733] hover:bg-[#e8692a] text-[#0F0F10] text-sm font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] active:scale-[0.98] ${EASE}`}
               >
-                <span>Start Free Forever</span>
-                <ArrowRight size={16} />
+                <span>Start free</span>
+                <ArrowRight size={16} strokeWidth={1.5} className="text-[#0F0F10]" />
               </a>
               <Link
                 href="/calculator"
-                className="w-full sm:w-auto px-8 py-3.5 bg-[#0E0E12] hover:border-white/30 text-white font-bold rounded-xl text-sm border border-white/[0.12] transition-all"
+                className={`text-sm text-[#A1A1A6] hover:text-[#EDEDED] ${EASE}`}
               >
-                Open Cost Calculator
+                Open cost calculator
               </Link>
             </div>
-          </div>
+          </section>
         </div>
       </main>
 
