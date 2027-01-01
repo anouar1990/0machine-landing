@@ -214,3 +214,15 @@ test('normalizeAutoBlogConfig and isAutoBlogDue enforce cadence, jitter, and ret
   assert.match(blogAgent, /run_autopilot_now/);
   assert.equal(vercelCfg.crons.length, 2);
 });
+
+test('AdminAgentDrawer prevents mobile zoom, tracks visualViewport, and keeps send button anchored', () => {
+  const drawer = fs.readFileSync(path.join(ROOT, 'app/admin/AdminAgentDrawer.js'), 'utf8');
+  assert.match(drawer, /text-\[16px\]/);
+  assert.match(drawer, /min-w-0/);
+  assert.match(drawer, /visualViewport/);
+  assert.match(drawer, /100dvh/);
+  assert.match(drawer, /safe-area-inset-top/);
+  assert.match(drawer, /safe-area-inset-bottom/);
+  assert.match(drawer, /break-words/);
+  assert.match(drawer, /aria-label="Send message"[\s\S]*?shrink-0/);
+});

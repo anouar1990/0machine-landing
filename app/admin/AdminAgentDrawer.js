@@ -273,15 +273,53 @@ export default function AdminAgentDrawer({
   const [sending, setSending] = useState(false);
   const [actionStates, setActionStates] = useState({});
   const [actionErrors, setActionErrors] = useState({});
+  const [viewportBox, setViewportBox] = useState({ height: null, top: 0 });
   const endRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const vv = window.visualViewport;
+    let rafId = 0;
+    const syncViewport = () => {
+      if (!vv) {
+        setViewportBox((prev) =>
+          prev.height === null && prev.top === 0 ? prev : { height: null, top: 0 }
+        );
+        return;
+      }
+      const nextHeight = Math.round(vv.height);
+      const nextTop = Math.max(0, Math.round(vv.offsetTop || 0));
+      setViewportBox((prev) =>
+        prev.height === nextHeight && prev.top === nextTop
+          ? prev
+          : { height: nextHeight, top: nextTop }
+      );
+    };
+
+    const scheduleSync = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(syncViewport);
+    };
+
     const onKey = (e) => {
       if (e.key === "Escape") onClose?.();
     };
+
+    scheduleSync();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    vv?.addEventListener("resize", syncViewport);
+    vv?.addEventListener("scroll", syncViewport);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+      vv?.removeEventListener("resize", syncViewport);
+      vv?.removeEventListener("scroll", syncViewport);
+    };
   }, [open, onClose]);
 
   useEffect(() => {
@@ -359,8 +397,16 @@ export default function AdminAgentDrawer({
     }
   };
 
+  const containerStyle =
+    viewportBox.height !== null
+      ? { top: `${viewportBox.top}px`, height: `${viewportBox.height}px` }
+      : { top: 0, bottom: 0, height: "100dvh" };
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div
+      className="fixed inset-x-0 z-50 flex justify-end overflow-x-hidden"
+      style={containerStyle}
+    >
       <div
         className="absolute inset-0 bg-black/70"
         onClick={onClose}
@@ -370,9 +416,12 @@ export default function AdminAgentDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={cfg.title}
-        className="relative w-full max-w-xl h-full bg-[#111113] border-l border-white/[0.08] flex flex-col overflow-hidden"
+        className="relative w-full max-w-full sm:max-w-xl h-full bg-[#111113] sm:border-l border-white/[0.08] flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-start justify-between gap-4">
+        <div
+          className="px-4 sm:px-5 pb-4 border-b border-white/[0.08] flex items-start justify-between gap-4 shrink-0"
+          style={{ paddingTop: "max(16px, env(safe-area-inset-top, 0px))" }}
+        >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[#4CC38A]" />
@@ -434,7 +483,7 @@ export default function AdminAgentDrawer({
                 }`}
               >
                 <div
-                  className={`max-w-[92%] rounded-lg px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[92%] min-w-0 break-words overflow-hidden rounded-lg px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap ${
                     m.role === "user"
                       ? "bg-[#27272A] border border-white/[0.12] text-[#EDEDED]"
                       : m.isError
@@ -480,7 +529,8 @@ export default function AdminAgentDrawer({
             e.preventDefault();
             sendPrompt(input);
           }}
-          className="p-4 border-t border-white/[0.08] flex items-end gap-2"
+          className="px-3 sm:px-4 pt-3 border-t border-white/[0.08] flex items-end gap-2 min-w-0 shrink-0"
+          style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom, 0px))" }}
         >
           <textarea
             rows={2}
@@ -493,13 +543,13 @@ export default function AdminAgentDrawer({
               }
             }}
             placeholder={cfg.placeholder}
-            className="flex-1 rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FE7733]/30 px-3 py-2 text-[13px] text-[#EDEDED] placeholder-[#6B6B73] resize-none transition-colors duration-150"
+            className="flex-1 min-w-0 w-full rounded-lg bg-[#18181B] border border-white/[0.08] hover:border-white/[0.16] focus:border-[#FE7733]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FE7733]/30 px-3 py-2 text-[16px] sm:text-[13px] leading-snug text-[#EDEDED] placeholder-[#6B6B73] resize-none transition-colors duration-150"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
             aria-label="Send message"
-            className={`h-9 w-9 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] disabled:bg-[#232326] disabled:text-[#6B6B73] text-[#111113] inline-flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
+            className={`h-10 w-10 sm:h-9 sm:w-9 rounded-lg bg-[#FE7733] hover:bg-[#ff8547] disabled:bg-[#232326] disabled:text-[#6B6B73] text-[#111113] inline-flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
           >
             <Send size={16} strokeWidth={1.5} />
           </button>
