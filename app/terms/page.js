@@ -12,7 +12,7 @@ export default function TermsOfService() {
         <h1 className="text-4xl sm:text-5xl font-bold text-white font-[Outfit] mb-8">
           Terms of Service
         </h1>
-        <p className="text-sm text-gray-500 mb-8">Last Updated: December 22, 2026</p>
+        <p className="text-sm text-gray-500 mb-8">Last Updated: January 2, 2027</p>
 
         <div className="space-y-6 text-base leading-relaxed">
           <section>
@@ -34,8 +34,13 @@ export default function TermsOfService() {
               AI Vector Studio generations use separately purchased, pay-as-you-go AI Wallet Credit Packs.
             </p>
             <p className="mt-3">
-              Paid subscriptions include a 14-day money-back guarantee. You may manage or cancel your subscription at any time in one click from
-              Settings &rarr; Manage Subscription (Stripe Customer Portal). Access continues until the end of your current billing period.
+              All 0Machine plans and design resources are digital and delivered immediately upon purchase.
+              All sales are final and non-refundable as detailed in our{" "}
+              <a href="/refund" className="text-[#FE7733] hover:underline">
+                Refund Policy
+              </a>
+              . You may evaluate the platform with the Free Plan before upgrading, and cancel anytime in one click from
+              Settings &rarr; Manage Subscription (Stripe Customer Portal) to stop future renewals. Access continues until the end of your current billing period.
             </p>
           </section>
 
