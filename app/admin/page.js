@@ -4590,6 +4590,8 @@ export default function AdminDashboard() {
                                 <img
                                   src={d.thumbnail_url}
                                   alt=""
+                                  loading="lazy"
+                                  decoding="async"
                                   className="w-10 h-10 object-cover rounded-lg border border-white/10"
                                 />
                               ) : (

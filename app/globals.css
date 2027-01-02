@@ -485,7 +485,6 @@ body {
 }
 
 .hero-nest-part {
-  will-change: transform, border-color;
 }
 
 /* Workspace seamless embed mode (?embed=1) for app.0machine.com */
@@ -516,6 +515,11 @@ html[data-embed="true"] main {
 .om-animated-logo .om-part-arrow,
 .om-animated-logo .om-part-slash,
 .om-animated-logo .om-part-word {
+}
+
+.om-animated-logo[data-bursting="true"] .om-part-gear,
+.om-animated-logo[data-bursting="true"] .om-part-arrow,
+.om-animated-logo[data-bursting="true"] .om-part-slash {
   will-change: transform, opacity;
 }
 

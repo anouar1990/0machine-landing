@@ -178,6 +178,8 @@ function ActionCard({
               <img
                 src={action.cover_image}
                 alt={action.title}
+                loading="lazy"
+                decoding="async"
                 className="w-20 h-14 object-cover rounded-md border border-white/[0.08] shrink-0 bg-[#111113]"
               />
             )}
